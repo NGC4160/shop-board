@@ -6,7 +6,9 @@ import {
   SAMPLE_PART_LINE,
   filterParts,
   inferCarrier,
+  isArrivedPartStatus,
   isPartStatus,
+  isShopReceivedPartStatus,
   mergePartLine,
   partIdError,
   parsePartIdInput,
@@ -14,6 +16,7 @@ import {
   sanitizeLoadedParts,
   sanitizePartLine,
   sortParts,
+  summarizeParts,
   trackingUrl,
   upsertPartLine,
 } from "./parts.ts";
@@ -93,6 +96,7 @@ describe("sanitize and upsert", () => {
       "Ordered",
       "Shipped",
       "Out for delivery",
+      "Delivered",
       "Received",
       "Checked in",
       "Problem",
@@ -130,6 +134,78 @@ describe("sanitize and upsert", () => {
     });
     assert.ok(loaded);
     assert.equal(loaded.status, "Checked in");
+  });
+
+  it("stores Delivered as sent and does not alias it to Received", () => {
+    const deliveredIndex = PART_STATUSES.indexOf("Delivered");
+    assert.equal(PART_STATUSES[deliveredIndex - 1], "Out for delivery");
+    assert.equal(PART_STATUSES[deliveredIndex + 1], "Received");
+    assert.equal(isPartStatus("Delivered"), true);
+    assert.equal(isArrivedPartStatus("Delivered"), true);
+    assert.equal(isShopReceivedPartStatus("Delivered"), false);
+    assert.equal(isArrivedPartStatus("Received"), true);
+    assert.equal(isShopReceivedPartStatus("Received"), true);
+    assert.equal(isShopReceivedPartStatus("Checked in"), true);
+    assert.equal(isArrivedPartStatus("Out for delivery"), false);
+    assert.equal(PART_STATUS_CHIP.Delivered, "bg-chip-delivered text-chip-delivered-fg");
+    assert.notEqual(PART_STATUS_CHIP.Delivered, PART_STATUS_CHIP["Out for delivery"]);
+    assert.notEqual(PART_STATUS_CHIP.Delivered, PART_STATUS_CHIP.Received);
+    assert.notEqual(PART_STATUS_CHIP.Delivered, PART_STATUS_CHIP.Shipped);
+
+    const created = upsertPartLine([], {
+      id: "line-delivered",
+      customerName: "SAMPLE Customer",
+      partDescription: "Example charger",
+      status: "  Delivered  ",
+    });
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+    assert.equal(created.line.status, "Delivered");
+    assert.notEqual(created.line.status, "Received");
+    assert.notEqual(created.line.status, "Ordered");
+
+    const loaded = sanitizeLoadedParts(created.parts);
+    assert.equal(loaded.length, 1);
+    assert.equal(loaded[0]?.status, "Delivered");
+
+    const fromReceived = upsertPartLine(created.parts, {
+      id: "line-delivered",
+      status: "Received",
+    });
+    assert.equal(fromReceived.ok, true);
+    if (!fromReceived.ok) return;
+    assert.equal(fromReceived.line.status, "Received");
+
+    const back = upsertPartLine(fromReceived.parts, {
+      id: "line-delivered",
+      status: "Delivered",
+    });
+    assert.equal(back.ok, true);
+    if (!back.ok) return;
+    assert.equal(back.line.status, "Delivered");
+    assert.equal(back.line.customerName, "SAMPLE Customer");
+    assert.equal(back.line.partDescription, "Example charger");
+
+    for (const status of ["Ordered", "Shipped", "Out for delivery", "Checked in", "Problem"] as const) {
+      const kept = upsertPartLine(back.parts, { id: "line-delivered", status });
+      assert.equal(kept.ok, true);
+      if (!kept.ok) return;
+      assert.equal(kept.line.status, status);
+    }
+  });
+
+  it("counts Delivered as arrived and not yet received by the shop", () => {
+    const summary = summarizeParts([
+      { status: "Ordered" },
+      { status: "Shipped" },
+      { status: "Out for delivery" },
+      { status: "Delivered" },
+      { status: "Delivered" },
+      { status: "Received" },
+      { status: "Checked in" },
+      { status: "Problem" },
+    ]);
+    assert.deepEqual(summary, { total: 8, arrived: 4, shopReceived: 2, delivered: 2 });
   });
 
   it("drops unknown statuses and leftover expected-date phrases", () => {
@@ -182,18 +258,21 @@ describe("filter, search, and sort", () => {
     { ...SAMPLE_PART_LINE, id: "b", customerName: "SAMPLE Beta", jobNumber: "S-2", status: "Shipped" as const, expectedDate: "2026-10-08" },
     { ...SAMPLE_PART_LINE, id: "c", customerName: "SAMPLE Gamma", jobNumber: "S-9", status: "Problem" as const, expectedDate: "" },
     { ...SAMPLE_PART_LINE, id: "d", customerName: "SAMPLE Delta", jobNumber: "S-4", status: "Checked in" as const, expectedDate: "2026-09-20" },
+    { ...SAMPLE_PART_LINE, id: "e", customerName: "SAMPLE Echo", jobNumber: "S-3", status: "Delivered" as const, expectedDate: "2026-10-02" },
+    { ...SAMPLE_PART_LINE, id: "f", customerName: "SAMPLE Foxtrot", jobNumber: "S-5", status: "Out for delivery" as const, expectedDate: "2026-10-03" },
   ];
 
   it("filters by status and searches customer or job", () => {
     assert.equal(filterParts(rows, { status: "Shipped", search: "" }).length, 1);
+    assert.equal(filterParts(rows, { status: "Delivered", search: "" })[0]?.id, "e");
     assert.equal(filterParts(rows, { status: "Checked in", search: "" })[0]?.id, "d");
     assert.equal(filterParts(rows, { status: "all", search: "beta" })[0]?.id, "b");
     assert.equal(filterParts(rows, { status: "", search: "s-9" })[0]?.id, "c");
     assert.equal(filterParts(rows, { status: "Ordered", search: "beta" }).length, 0);
   });
 
-  it("sorts incoming work before received, then checked in last", () => {
+  it("sorts incoming work before delivered, then received, then checked in last", () => {
     const sorted = sortParts(rows);
-    assert.deepEqual(sorted.map((row) => row.id), ["b", "c", "a", "d"]);
+    assert.deepEqual(sorted.map((row) => row.id), ["f", "b", "c", "e", "a", "d"]);
   });
 });

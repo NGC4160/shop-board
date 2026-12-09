@@ -69,6 +69,18 @@ describe("parts document isolation", () => {
     assert.equal(parsed.parts[0]?.id, "line-check");
   });
 
+  it("keeps Delivered on load and does not rewrite an existing Received line", () => {
+    const parsed = parseSharedPartsDocument({
+      parts: [
+        { ...SAMPLE_PART_LINE, id: "line-delivered", status: "Delivered" },
+        { ...SAMPLE_PART_LINE, id: "line-received", status: "Received" },
+      ],
+    });
+    assert.ok(parsed);
+    assert.equal(parsed.parts.find((line) => line.id === "line-delivered")?.status, "Delivered");
+    assert.equal(parsed.parts.find((line) => line.id === "line-received")?.status, "Received");
+  });
+
   it("stamps version 2 without a jobs key", () => {
     const doc = emptySharedPartsDocument(1);
     assert.equal(doc.version, 2);
