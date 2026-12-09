@@ -31,6 +31,8 @@
   --color-chip-ready-fg: #c5e0b4;
   --color-chip-check: #14322f;
   --color-chip-check-fg: #8fd4c4;
+  --color-chip-delivered: #16325c;
+  --color-chip-delivered-fg: #d4e4ff;
   --color-flag-hot: #b8954a;
   --color-flag-promised: #d7d0b8;
   --color-flag-waiting: #8aa0ae;

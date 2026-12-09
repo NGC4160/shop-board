@@ -15,6 +15,7 @@ export const PART_STATUSES = [
   "Ordered",
   "Shipped",
   "Out for delivery",
+  "Delivered",
   "Received",
   "Checked in",
   "Problem",
@@ -80,19 +81,32 @@ export const PART_STATUS_CHIP: Record<PartStatus, string> = {
   Ordered: "bg-chip-parts text-chip-parts-fg",
   Shipped: "bg-chip-wait text-chip-wait-fg",
   "Out for delivery": "bg-chip-bay text-chip-bay-fg",
+  Delivered: "bg-chip-delivered text-chip-delivered-fg",
   Received: "bg-chip-ready text-chip-ready-fg",
   "Checked in": "bg-chip-check text-chip-check-fg",
   Problem: "bg-chip-clay text-chip-clay-fg",
 };
 
+/**
+ * Attention order for the sheet. Still-in-transit lines stay ahead of a
+ * carrier delivery confirmation. Delivered is before Received: the package
+ * has arrived, and a person at the shop has not confirmed it is in hand.
+ */
 const STATUS_RANK: Record<PartStatus, number> = {
   "Out for delivery": 0,
   Shipped: 1,
   Ordered: 2,
   Problem: 3,
-  Received: 4,
-  "Checked in": 5,
+  Delivered: 4,
+  Received: 5,
+  "Checked in": 6,
 };
+
+/** Carrier or vendor confirmed arrival, including lines the shop has since taken in. */
+const ARRIVED_PART_STATUSES = new Set<PartStatus>(["Delivered", "Received", "Checked in"]);
+
+/** A person at the shop confirmed the part is in hand. Delivered is not in this set. */
+const SHOP_RECEIVED_PART_STATUSES = new Set<PartStatus>(["Received", "Checked in"]);
 
 /** Obviously fake demo row — not a real customer, order, or tracking number. */
 export const SAMPLE_PART_LINE: PartLine = {
@@ -138,6 +152,36 @@ export function emptyPartLine(id = createPartId(), now = Date.now()): PartLine {
 
 export function isPartStatus(value: string): value is PartStatus {
   return (PART_STATUSES as readonly string[]).includes(value);
+}
+
+export function isArrivedPartStatus(status: string): status is PartStatus {
+  return isPartStatus(status) && ARRIVED_PART_STATUSES.has(status);
+}
+
+export function isShopReceivedPartStatus(status: string): status is PartStatus {
+  return isPartStatus(status) && SHOP_RECEIVED_PART_STATUSES.has(status);
+}
+
+export type PartStatusSummary = {
+  total: number;
+  /** Delivered, Received, and Checked in. */
+  arrived: number;
+  /** Received and Checked in only. Delivered stays out of this count. */
+  shopReceived: number;
+  /** Carrier or vendor delivery confirmation. Not yet received by the shop. */
+  delivered: number;
+};
+
+export function summarizeParts(parts: readonly Pick<PartLine, "status">[]): PartStatusSummary {
+  let arrived = 0;
+  let shopReceived = 0;
+  let delivered = 0;
+  for (const part of parts) {
+    if (part.status === "Delivered") delivered += 1;
+    if (isArrivedPartStatus(part.status)) arrived += 1;
+    if (isShopReceivedPartStatus(part.status)) shopReceived += 1;
+  }
+  return { total: parts.length, arrived, shopReceived, delivered };
 }
 
 export function isPartCarrier(value: string): value is PartCarrier {

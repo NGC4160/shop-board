@@ -10,6 +10,7 @@ import {
   partDescriptionError,
   sortParts,
   filterParts,
+  summarizeParts,
   type PartLine,
 } from "@/lib/parts";
 import { DESTINATION_TYPES, destinationError, type DestinationType } from "@/lib/validate-parts";
@@ -114,6 +115,7 @@ export function PartsApp() {
     () => sortParts(filterParts(board.parts, { status: statusFilter, search })),
     [board.parts, statusFilter, search],
   );
+  const summary = useMemo(() => summarizeParts(board.parts), [board.parts]);
 
   const onChange = (id: string, patch: Partial<PartLine>) => {
     if (draft && id === draft.id) {
@@ -209,7 +211,11 @@ export function PartsApp() {
         <p className="print-only mb-3 px-3 font-display text-2xl font-semibold">
           NGC Parts Board
         </p>
-        <p className="sr-only">Parts spreadsheet · incoming parts and where they are going</p>
+        <p className="sr-only">
+          Parts spreadsheet · incoming parts and where they are going. {summary.total} on the
+          board, {summary.shopReceived} received by the shop, {summary.delivered} delivered and not
+          yet received.
+        </p>
 
         {visible.length === 0 ? (
           <div className="m-3 rounded-lg border border-border bg-surface px-6 py-16 text-center">
