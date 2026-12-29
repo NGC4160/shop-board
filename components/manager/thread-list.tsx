@@ -47,7 +47,7 @@ export function ThreadList({ area }: { area: "manager" | "office" }) {
           <div className="flex items-start justify-between gap-2">
             <p className="font-display text-2xl leading-none">{thread.title}</p>
             {thread.unreadCount > 0 ? (
-              <span className="rounded-full bg-[#8cf675] px-2 py-1 text-xs font-semibold text-[#182b6d]">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[#8cf675] px-2 py-1 text-xs font-semibold text-[#182b6d]">
                 {thread.unreadCount} unread
               </span>
             ) : null}

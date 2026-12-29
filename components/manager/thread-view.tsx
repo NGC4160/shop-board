@@ -136,12 +136,15 @@ export function ThreadView({ threadId, area }: { threadId: string; area: "manage
           placeholder="Write a reply"
           className="min-h-24 rounded-md border px-3 py-2"
         />
-        <input
-          type="file"
-          accept="image/*"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          className="text-sm"
-        />
+        <label className="flex h-12 items-center justify-center rounded-md border border-[#182b6d] bg-white text-[#182b6d]">
+          {file ? file.name : "Add a photo"}
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            className="sr-only"
+          />
+        </label>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <button type="submit" disabled={busy} className="h-12 rounded-md bg-[#8cf675] text-[#182b6d]">
           {busy ? "Sending…" : "Post message"}
