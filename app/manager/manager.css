@@ -1,0 +1,107 @@
+/* Scoped to /manager and /office. Shop boards keep the existing dark stylesheet. */
+@import url("https://fonts.googleapis.com/css2?family=Francois+One&family=Open+Sans:wght@400;600;700&family=Saira:wght@600;700&display=swap");
+
+.manager-app {
+  --color-background: #f3f6fb;
+  --color-foreground: #182b6d;
+  --color-surface: #ffffff;
+  --color-surface-2: #eef2f8;
+  --color-surface-3: #e7fcd4;
+  --color-border: #b7c2dc;
+  --color-border-strong: #182b6d;
+  --color-muted: #2c3b6e;
+  --color-subtle: #3d4d7a;
+  --color-accent: #8cf675;
+  --color-accent-ink: #182b6d;
+  --color-danger: #9b1c1c;
+  --font-sans: "Open Sans", "Segoe UI", sans-serif;
+  --font-display: Saira, "Arial Narrow", sans-serif;
+  --font-nav: "Francois One", sans-serif;
+  min-height: 100dvh;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+html:has(.manager-app),
+body:has(.manager-app) {
+  background: #f3f6fb;
+  color: #182b6d;
+}
+
+.manager-app h1,
+.manager-app h2,
+.manager-app h3,
+.manager-app .font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: #182b6d;
+}
+
+.manager-app button,
+.manager-app nav a,
+.manager-app a.h-12,
+.manager-app a.h-11 {
+  font-family: var(--font-nav);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.manager-app .text-accent {
+  color: #182b6d;
+  font-weight: 600;
+}
+
+.manager-app input,
+.manager-app textarea,
+.manager-app select {
+  color: #182b6d;
+  background: #ffffff;
+  border-color: #182b6d;
+}
+
+.manager-app input::placeholder,
+.manager-app textarea::placeholder {
+  color: #3d4d7a;
+}
+
+.manager-header {
+  background: #182b6d;
+  color: #ffffff;
+}
+
+.manager-app .manager-header h1,
+.manager-app .manager-header .font-display {
+  color: #ffffff;
+}
+
+.manager-header button {
+  border-color: #8cf675;
+  color: #ffffff;
+  background: transparent;
+}
+
+.manager-login-hero {
+  background: #182b6d;
+  color: #ffffff;
+}
+
+.manager-app .manager-login-hero h1,
+.manager-app .manager-login-hero .font-display,
+.manager-app .manager-login-hero p {
+  color: #ffffff;
+}
+
+.manager-guardrail {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin: 0 -1rem -2rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: #182b6d;
+  color: #ffffff;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
