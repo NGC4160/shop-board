@@ -163,7 +163,7 @@ A shop-floor sheet for **incoming parts** — not mixed into the job columns. Ry
 
 Parts live in a **separate** shared Blob file (`ngc-parts-board.json`). Editing a part cannot change a job card. `localStorage` is not the source of truth for parts.
 
-Statuses: **Ordered**, **Shipped**, **Out for delivery**, **Delivered**, **Received**, **Checked in**, **Problem**. Filter by status and search by destination or job #. Tracking numbers link to USPS, UPS, or FedEx when a number is present. **Delivered** means a carrier or vendor confirmed the package arrived. **Received** means someone at the shop confirmed the part is in hand. Automations may set Delivered; people set Received. Marking a line **Checked in** does not delete it — the Parts process removes that id on its next regular update.
+Statuses: **Requested**, **Pulled from stock - deduct**, **Ordered**, **Shipped**, **Out for delivery**, **Delivered**, **Received**, **Checked in**, **Problem**. Filter by status and search by destination or job #. Tracking numbers link to USPS, UPS, or FedEx when a number is present. **Delivered** means a carrier or vendor confirmed the package arrived. **Received** means someone at the shop confirmed the part is in hand. Automations may set Delivered; people set Received. Marking a line **Checked in** does not delete it — the Parts process removes that id on its next regular update.
 
 **Destination** replaces the old Customer column. `destinationType` is `Inventory`, `Customer`, or `Other`. Customer and Other require `destinationName`. Inventory requires that name to be empty. A line still stores legacy `customerName` so an older Parts process keeps working. When a saved line has no destination fields, load maps `customerName`: exact `Inventory` becomes Inventory; `Shop cart` and `Shop display` become Other plus that name; a value starting with `TBD` becomes Other plus the original text; `Kane & Inventory` becomes Other plus the original text (one line — it is not split); anything else becomes Customer plus the name. POST and PUT still accept `customerName` alone and use that same map. An explicit `destinationType` is validated and is not rewritten from `customerName`.
 
@@ -202,7 +202,7 @@ Plus `Content-Type: application/json` and a JSON body with a stable `id`.
 
 Optional conflict check: `If-Match: <revision>` or the legacy `If-Match: <updatedAt>`. Omit `If-Match` and the write still succeeds, same as today. A stale `If-Match` returns **409** with the current `revision` and `updatedAt` and does not write. `GET /api/parts` returns both fields.
 
-Tech-app requests land as status **Requested**. That status is a shop-floor ask, not an order.
+Tech-app stock pulls land as status **Pulled from stock - deduct**. Tech-app order asks land as status **Requested**. Neither status is a vendor order by itself. See `TECH_APP.md` for the Parts bot watch fields.
 
 Shop-floor `PUT /api/parts` stays open, like the job board, so Ryan and Jesse can edit in a browser. The bot token is not put on the page (that would also unlock POST/PATCH/DELETE). A save **merges by line**: a tablet that loaded an older list cannot wipe a row the Parts bot (or another browser) added after that page loaded. The parts page now sends `If-Match` with the last `updatedAt` it loaded.
 

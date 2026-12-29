@@ -234,7 +234,7 @@ export default function TechJobPage() {
           Battery test
         </Link>
         <Link href={`/tech/parts?job=${job.jobNumber}`} className="flex h-12 items-center justify-center rounded-md border border-border font-semibold">
-          Request part
+          Parts
         </Link>
         <Link href={`/tech/jobs/${job.jobNumber}/inspect`} className="flex h-12 items-center justify-center rounded-md border border-border font-semibold">
           7-Point

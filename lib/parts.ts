@@ -13,6 +13,7 @@ export { DESTINATION_TYPES } from "@/lib/validate-parts";
 
 export const PART_STATUSES = [
   "Requested",
+  "Pulled from stock - deduct",
   "Ordered",
   "Shipped",
   "Out for delivery",
@@ -80,6 +81,7 @@ const PART_LINE_KEYS = new Set([
 
 export const PART_STATUS_CHIP: Record<PartStatus, string> = {
   Requested: "bg-chip-wait text-chip-wait-fg",
+  "Pulled from stock - deduct": "bg-chip-parts text-chip-parts-fg",
   Ordered: "bg-chip-parts text-chip-parts-fg",
   Shipped: "bg-chip-wait text-chip-wait-fg",
   "Out for delivery": "bg-chip-bay text-chip-bay-fg",
@@ -96,6 +98,7 @@ export const PART_STATUS_CHIP: Record<PartStatus, string> = {
  */
 const STATUS_RANK: Record<PartStatus, number> = {
   Requested: 0,
+  "Pulled from stock - deduct": 0,
   "Out for delivery": 1,
   Shipped: 2,
   Ordered: 3,

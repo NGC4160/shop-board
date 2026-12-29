@@ -46,18 +46,21 @@ export const MOCK_JOB_DETAILS: Record<string, TechJobDetail> = {
       { id: "c2", title: "Record battery DOM and IR", done: false },
       { id: "c3", title: "Road test after repair", done: false },
     ],
+    approvedWork: true,
   },
   "173902": {
     ...MOCK_JOBS[1]!,
     fredNotes: ["Fred Tomaro: confirm 36V vs 48V before any battery work."],
     otherNotes: [],
     checklist: [{ id: "c4", title: "Load-test the pack", done: false }],
+    approvedWork: false,
   },
   "173903": {
     ...MOCK_JOBS[2]!,
     fredNotes: [],
     otherNotes: ["Unassigned shop-queue cart."],
     checklist: [],
+    approvedWork: false,
   },
 };
 
@@ -65,4 +68,5 @@ export const MOCK_STOCK: TechStockItem[] = [
   { name: "Club Car Precedent brake cable, 39in", location: "Aisle 2- Bay 1", qtyOnHand: 4, partNumber: "CBL-092" },
   { name: "18x8.50-8 tire", location: "Aisle 1- Bay 1- Level 1", qtyOnHand: 2, partNumber: "" },
   { name: "48V solenoid 400A", location: "Aisle 3- Bay 2", qtyOnHand: 1, partNumber: "" },
+  { name: "SAMPLE 10A fuse", location: "Aisle 4- Bay 1", qtyOnHand: 0, partNumber: "FUSE-10" },
 ];
