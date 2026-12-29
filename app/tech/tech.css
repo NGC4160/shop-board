@@ -1,0 +1,100 @@
+/* Scoped to /tech. Shop boards keep the existing dark stylesheet. */
+.tech-app {
+  --color-background: #f3f6fb;
+  --color-foreground: #182b6d;
+  --color-surface: #ffffff;
+  --color-surface-2: #eef2f8;
+  --color-surface-3: #e7fcd4;
+  --color-border: #b7c2dc;
+  --color-border-strong: #182b6d;
+  --color-muted: #2c3b6e;
+  --color-subtle: #3d4d7a;
+  --color-accent: #8cf675;
+  --color-accent-ink: #182b6d;
+  --color-danger: #9b1c1c;
+  --font-sans: var(--font-open-sans), "Open Sans", "Segoe UI", sans-serif;
+  --font-display: var(--font-saira), Saira, "Arial Narrow", sans-serif;
+  --font-nav: var(--font-francois), "Francois One", sans-serif;
+  min-height: 100dvh;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+html:has(.tech-app),
+body:has(.tech-app) {
+  background: #f3f6fb;
+  color: #182b6d;
+}
+
+.tech-app h1,
+.tech-app h2,
+.tech-app h3,
+.tech-app .font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: #182b6d;
+}
+
+.tech-app button,
+.tech-app nav a,
+.tech-app a.h-12,
+.tech-app a.h-11 {
+  font-family: var(--font-nav);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.tech-app .text-accent {
+  color: #182b6d;
+  font-weight: 600;
+}
+
+.tech-app .border-accent,
+.tech-app .border-accent\/50 {
+  border-color: #182b6d;
+  background: #8cf675;
+  color: #182b6d;
+}
+
+.tech-app input,
+.tech-app textarea,
+.tech-app select {
+  color: #182b6d;
+  background: #ffffff;
+  border-color: #182b6d;
+}
+
+.tech-app input::placeholder,
+.tech-app textarea::placeholder {
+  color: #3d4d7a;
+}
+
+.tech-header {
+  background: #182b6d;
+  color: #ffffff;
+}
+
+.tech-app .tech-header h1,
+.tech-app .tech-header .font-display {
+  color: #ffffff;
+}
+
+.tech-header button {
+  border-color: #8cf675;
+  color: #ffffff;
+  background: transparent;
+}
+
+.tech-login-hero {
+  background: #182b6d;
+  color: #ffffff;
+}
+
+.tech-app .tech-login-hero h1,
+.tech-app .tech-login-hero .font-display,
+.tech-app .tech-login-hero p {
+  color: #ffffff;
+}

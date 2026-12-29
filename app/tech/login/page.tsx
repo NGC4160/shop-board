@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 
 type RosterRow = { id: string; name: string; role: string };
@@ -53,10 +54,17 @@ function LoginForm() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Neighborhood Golf Carts</p>
-        <h1 className="font-display text-4xl leading-none">Tech sign-in</h1>
-        <p className="mt-2 text-sm text-muted">Private app. Each person uses their own invite from Ryan or Christine. No shared PIN.</p>
+      <div className="tech-login-hero -mx-4 -mt-4 px-4 py-5">
+        <Image
+          src="/brand/logo-white-transparent.png"
+          alt="Neighborhood Golf Carts"
+          width={112}
+          height={112}
+          className="mx-auto h-28 w-28 object-contain"
+          priority
+        />
+        <h1 className="font-display mt-3 text-4xl leading-none text-white">Tech sign-in</h1>
+        <p className="mt-2 text-sm text-white">Private app. Each person uses their own invite from Ryan or Christine. No shared PIN.</p>
       </div>
       <form onSubmit={(event) => void requestLink(event)} className="flex flex-col gap-3">
         <label className="text-sm text-muted" htmlFor="email">
