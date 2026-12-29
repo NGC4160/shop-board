@@ -22,9 +22,20 @@ No passwords are stored. Each person gets a one-time invite link.
 1. Set `TECH_APP_SESSION_SECRET` on the existing **ngc-shop-board** Vercel project (Production + Preview). Do not change the Vercel plan.
 2. Set the four `TECH_APP_EMAIL_*` values to each person's email. Confirm the addresses with Ryan before sending anything.
 3. Deploy this branch (preview is enough for a first bay test).
-4. Ryan or Christine opens `/tech`, signs in, then **Admin → Issue invite**.
-5. Copy the link to that person. They open it on their phone. The link works once and expires in 7 days.
-6. On Production, `/tech/login` does not create invites from a typed email. Ryan or Christine issues the link from Admin. Local `next dev` can still create a copyable link from the email form.
+4. The first admin cannot use Admin yet. A holder of `CRON_SECRET` creates Ryan's one-time link. Put the address stored in `TECH_APP_EMAIL_RYAN_WHITE` in the JSON body. The link works once and expires in 30 minutes. `PARTS_WRITE_TOKEN` is accepted the same way if `CRON_SECRET` is unavailable.
+
+```bash
+curl -sS -X POST "https://ngc-shop-board.vercel.app/api/tech/bootstrap" \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"REPLACE_WITH_TECH_APP_EMAIL_RYAN_WHITE"}'
+```
+
+The JSON response includes `link`. Ryan opens that link on his phone. After Ryan or Christine has signed in once, this bootstrap request returns 409 and issues nothing. Christine's first link uses the same curl with the address stored in `TECH_APP_EMAIL_CHRISTINE_WHITE`, and only while no admin has signed in yet.
+
+5. Ryan or Christine opens `/tech`, then **Admin → Issue invite** for everyone else, including the other admin.
+6. Copy the link to that person. They open it on their phone. Admin-issued links work once and expire in 7 days.
+7. On Production, `/tech/login` does not create invites from a typed email. Ryan or Christine issues the link from Admin. Local `next dev` can still create a copyable link from the email form.
 
 Local `next dev` can use the roster buttons on `/tech/login` without email. Production mock sign-in stays off unless `TECH_APP_MOCK=1`.
 
@@ -73,7 +84,8 @@ Do not change the Vercel or Supabase plan. Set these on the existing **ngc-shop-
 12. `TECH_BATTERY_HANDOUT_ID` — optional. Default Battery Diagnostic Handout `1XZa1qLAVZC1ypJc1aLOy-unEsBAfTOe_nI1zUD2Ghgo`. Share that file too if it sits outside the Procedures folder.
 13. Leave `TECH_APP_MOCK` and `TECH_APP_SHOW_INVITE_LINK` unset on Production.
 14. Deploy the stacked PRs in order: #44, then #45, then #47, then the Phase 3 PR. Do not merge until Ryan asks.
-15. Ryan or Christine signs in at `/tech`, issues each invite from Admin, and copies the one-time link.
+15. Create Ryan's first admin link with the bootstrap curl in **Sign-in and invites**. He opens the returned `link` within 30 minutes.
+16. After that first admin is signed in, Ryan or Christine issues each remaining invite from Admin and copies the one-time link. Bootstrap stays closed.
 
 Training sign-offs are recorded in the tech app. The DRAFT Tech Advancement Program folder `1aXqkgRY1IqEmXWNmej7XaMYhOQN3k_N9` is not ingested, so pay or HR text in those tracker files cannot leak.
 
