@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -30,15 +31,25 @@ export function TechShell({
 
   return (
     <div className="flex min-h-full flex-col gap-4">
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">NGC Tech</p>
-          <h1 className="font-display text-3xl leading-none">{title}</h1>
+      <header className="tech-header -mx-4 -mt-4 flex items-center justify-between gap-3 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Image
+            src="/brand/logo-white-transparent.png"
+            alt="Neighborhood Golf Carts"
+            width={56}
+            height={56}
+            className="h-14 w-14 shrink-0 object-contain"
+            priority
+          />
+          <div className="min-w-0">
+            <p className="text-xs uppercase tracking-[0.14em] text-[#8cf675]">NGC Tech</p>
+            <h1 className="font-display text-3xl leading-none text-white">{title}</h1>
+          </div>
         </div>
         <button
           type="button"
           onClick={() => void signOut()}
-          className="h-11 rounded-md border border-border px-3 text-sm text-muted"
+          className="h-11 shrink-0 rounded-md border border-[#8cf675] px-3 text-sm text-white"
         >
           Sign out
         </button>
@@ -50,19 +61,20 @@ export function TechShell({
           { href: "/tech/sops", label: "SOPs" },
           { href: "/tech/training", label: "Training" },
           ...(admin ? [{ href: "/tech/admin", label: "Admin" }] : []),
-        ].map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className={`flex h-11 items-center justify-center rounded-md border text-sm font-semibold ${
-              pathname === link.href || (link.href !== "/tech" && pathname.startsWith(`${link.href}/`))
-                ? "border-accent/50 bg-surface-3 text-accent"
-                : "border-border text-muted"
-            }`}
-          >
-            {link.label}
-          </Link>
-        ))}
+        ].map((link) => {
+          const active = pathname === link.href || (link.href !== "/tech" && pathname.startsWith(`${link.href}/`));
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={`flex h-12 items-center justify-center rounded-md border text-base ${
+                active ? "border-[#182b6d] bg-[#8cf675] text-[#182b6d]" : "border-[#182b6d] bg-white text-[#182b6d]"
+              }`}
+            >
+              {link.label}
+            </Link>
+          );
+        })}
       </nav>
       {children}
     </div>

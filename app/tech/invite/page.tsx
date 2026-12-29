@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 
 function InviteAccept() {
@@ -36,7 +37,15 @@ function InviteAccept() {
   }, [token, router]);
 
   return (
-    <div>
+    <div className="grid gap-3">
+      <Image
+        src="/brand/logo-color-transparent.png"
+        alt="Neighborhood Golf Carts"
+        width={80}
+        height={80}
+        className="h-20 w-20 object-contain"
+        priority
+      />
       <h1 className="font-display text-3xl">Opening invite</h1>
       <p className="mt-2 text-sm text-muted">{error || "Signing you in…"}</p>
     </div>
