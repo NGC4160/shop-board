@@ -110,6 +110,8 @@ export async function POST(
     return Response.json({ ok: true, record: updated.record, laborMinutes: laborMinutes(updated.record.clock) });
   }
 
+  const before = await readTechJobRecord(jobNumber);
+  let clockClosed = false;
   const updated = await updateTechJobRecord(jobNumber, (record) => {
     if (typeof body.curtisEquipped === "boolean") record.curtisEquipped = body.curtisEquipped;
     if (typeof body.oemLithium === "boolean") record.oemLithium = body.oemLithium;
@@ -118,6 +120,11 @@ export async function POST(
       if (body.status === "Ready for Pickup") {
         const block = curtisPickupBlock({ ...record, curtisEquipped: typeof body.curtisEquipped === "boolean" ? body.curtisEquipped : record.curtisEquipped });
         if (block) return block;
+        const open = record.clock.find((session) => session.personId === access.person.id && session.endedAt == null);
+        if (open) {
+          open.endedAt = Date.now();
+          clockClosed = true;
+        }
       }
       record.status = body.status;
     }
@@ -127,7 +134,8 @@ export async function POST(
   });
   if (!updated.ok) return Response.json(updated, { status: 400 });
 
-  if (typeof body.status === "string") {
+  const statusChanged = typeof body.status === "string" && updated.record.status !== before.status;
+  if (statusChanged || clockClosed) {
     await postTechJobNote(
       jobNumber,
       formatClockNote({ jobNumber, techName: access.person.name, record: updated.record }),

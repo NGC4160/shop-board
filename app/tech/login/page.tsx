@@ -14,6 +14,7 @@ function LoginForm() {
   const [link, setLink] = useState("");
   const [roster, setRoster] = useState<RosterRow[]>([]);
   const [mock, setMock] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void fetch("/api/tech/session")
@@ -28,27 +29,45 @@ function LoginForm() {
 
   async function requestLink(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setMessage("");
     setLink("");
-    const response = await fetch("/api/tech/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const body = await response.json();
-    setMessage(body.message || body.error || "Could not create invite");
-    if (body.link) setLink(body.link);
+    try {
+      const response = await fetch("/api/tech/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const body = await response.json();
+      setMessage(body.message || body.error || "Could not create invite");
+      if (body.link) setLink(body.link);
+    } catch {
+      setMessage("Could not create invite");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function mockSignIn(personId: string) {
-    const response = await fetch("/api/tech/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mock: true, personId }),
-    });
-    if (response.ok) {
-      router.replace(params.get("next") || "/tech");
-      router.refresh();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/tech/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mock: true, personId }),
+      });
+      if (response.ok) {
+        router.replace(params.get("next") || "/tech");
+        router.refresh();
+        return;
+      }
+      setMessage("Could not sign in");
+    } catch {
+      setMessage("Could not sign in");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -78,7 +97,7 @@ function LoginForm() {
           className="h-12 rounded-md border border-border bg-surface px-3 text-base"
           autoComplete="email"
         />
-        <button type="submit" className="h-12 rounded-md bg-accent font-semibold text-accent-ink">
+        <button type="submit" disabled={busy} className="h-12 rounded-md bg-accent font-semibold text-accent-ink disabled:opacity-50">
           Continue
         </button>
       </form>
@@ -96,8 +115,9 @@ function LoginForm() {
               <button
                 key={person.id}
                 type="button"
+                disabled={busy}
                 onClick={() => void mockSignIn(person.id)}
-                className="h-12 rounded-md border border-border bg-surface-2 px-3 text-left"
+                className="h-12 rounded-md border border-border bg-surface-2 px-3 text-left disabled:opacity-50"
               >
                 {person.name} · {person.role}
               </button>

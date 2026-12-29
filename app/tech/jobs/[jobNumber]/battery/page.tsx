@@ -37,6 +37,7 @@ export default function BatteryTestPage() {
   const [result, setResult] = useState<{ flags?: { level: string; message: string }[]; note?: string; error?: string } | null>(
     null,
   );
+  const [busy, setBusy] = useState(false);
 
   const rows = useMemo(() => readings.slice(0, count), [readings, count]);
 
@@ -51,26 +52,35 @@ export default function BatteryTestPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const response = await fetch(`/api/tech/jobs/${params.jobNumber}/battery`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemVoltage,
-        chemistry,
-        batteryVolts,
-        packVolts,
-        notes,
-        readings: rows,
-      }),
-    });
-    setResult(await response.json());
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/tech/jobs/${params.jobNumber}/battery`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemVoltage,
+          chemistry,
+          batteryVolts,
+          packVolts,
+          notes,
+          readings: rows,
+        }),
+      });
+      const body = await response.json();
+      setResult(response.ok ? body : { error: body.error || "Could not save the battery test" });
+    } catch {
+      setResult({ error: "Could not save the battery test" });
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <TechShell title="Battery test">
       <p className="text-sm text-muted">
         Flags use the 12-month DOM rule, 0.5 mΩ IR matched-pack standard, and the NGC Technician Battery Diagnostic Handout.{" "}
-        <Link href="/tech/sops/battery-handout" className="text-accent">
+        <Link href="/tech/sops/battery-handout" className="inline-flex h-11 items-center text-accent">
           Open handout
         </Link>
       </p>
@@ -182,8 +192,8 @@ export default function BatteryTestPage() {
           className="min-h-20 rounded-md border border-border bg-surface p-3"
           placeholder="Optional tech notes"
         />
-        <button type="submit" className="h-12 rounded-md bg-accent font-semibold text-accent-ink">
-          Save and write HCP note
+        <button type="submit" disabled={busy} className="h-12 rounded-md bg-accent font-semibold text-accent-ink disabled:opacity-50">
+          {busy ? "Saving…" : "Save and write HCP note"}
         </button>
       </form>
       {result?.flags ? (

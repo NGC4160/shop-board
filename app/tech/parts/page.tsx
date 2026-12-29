@@ -27,6 +27,9 @@ function PartsLookup() {
   const [part, setPart] = useState("");
   const [qty, setQty] = useState("1");
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [actionResult, setActionResult] = useState<(ActionState & { key: string }) | null>(null);
   const actionKey = `${jobNumber.trim()}::${part.trim()}`;
   const actions = actionResult?.key === actionKey ? actionResult : null;
@@ -34,11 +37,23 @@ function PartsLookup() {
   useEffect(() => {
     let cancelled = false;
     void fetch(`/api/tech/inventory?q=${encodeURIComponent(query)}`)
-      .then((response) => response.json())
-      .then((body) => {
+      .then(async (response) => {
+        const body = await response.json();
         if (cancelled) return;
+        if (!response.ok) {
+          setLoadError(body.error || "Could not load stock");
+          setItems([]);
+          return;
+        }
+        setLoadError("");
         setItems(body.items ?? []);
         setMock(Boolean(body.mock));
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Could not load stock");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -77,26 +92,35 @@ function PartsLookup() {
   }, [jobNumber, part]);
 
   async function submit(action: "pull" | "order") {
-    const response = await fetch("/api/tech/parts-request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action,
-        jobNumber,
-        partDescription: part,
-        quantity: Number(qty) || 1,
-      }),
-    });
-    const body = await response.json();
-    if (!response.ok) {
-      setMessage(body.error || "Request failed");
-      return;
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/tech/parts-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          jobNumber,
+          partDescription: part,
+          quantity: Number(qty) || 1,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        setMessage(body.error || "Request failed");
+        return;
+      }
+      setMessage(
+        action === "pull"
+          ? "Pulled from stock. Job note posted and the parts board will deduct inventory."
+          : "Needs ordering is on the parts board as Requested.",
+      );
+    } catch {
+      setMessage("Request failed");
+    } finally {
+      setBusy(false);
     }
-    setMessage(
-      action === "pull"
-        ? "Pulled from stock. Job note posted and the parts board will deduct inventory."
-        : "Needs ordering is on the parts board as Requested.",
-    );
   }
 
   function onSubmit(event: FormEvent) {
@@ -106,9 +130,15 @@ function PartsLookup() {
   return (
     <TechShell title="Parts">
       {mock ? <p className="text-sm text-accent">Mock stock until Google Sheets credentials are set. Costs stay hidden.</p> : null}
+      {loading ? <p className="text-sm text-muted">Loading stock…</p> : null}
+      {loadError ? <p className="text-sm text-danger">{loadError}</p> : null}
+      {!loading && !loadError && items.length === 0 ? <p className="text-sm text-muted">No matching stock.</p> : null}
       <input
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setLoading(true);
+          setQuery(event.target.value);
+        }}
         placeholder="Search part name"
         className="h-12 rounded-md border border-border bg-surface px-3"
       />
@@ -159,7 +189,8 @@ function PartsLookup() {
         {actions?.canPull ? (
           <button
             type="button"
-            className="h-12 rounded-md bg-accent font-semibold text-accent-ink"
+            className="h-12 rounded-md bg-accent font-semibold text-accent-ink disabled:opacity-50"
+            disabled={busy}
             onClick={() => void submit("pull")}
           >
             Pull from stock
@@ -168,7 +199,8 @@ function PartsLookup() {
         {actions?.canOrder ? (
           <button
             type="button"
-            className="h-12 rounded-md border border-border font-semibold"
+            className="h-12 rounded-md border border-border font-semibold disabled:opacity-50"
+            disabled={busy}
             onClick={() => void submit("order")}
           >
             Needs ordering

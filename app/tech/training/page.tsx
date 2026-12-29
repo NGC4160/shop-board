@@ -21,16 +21,26 @@ export default function TechTrainingPage() {
   const [matrix, setMatrix] = useState<MatrixPerson[]>([]);
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
+  const [busyKey, setBusyKey] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     void fetch("/api/tech/training")
-      .then((response) => response.json())
-      .then((body) => {
+      .then(async (response) => {
+        const body = await response.json();
         if (cancelled) return;
+        if (!response.ok) {
+          setLoadError(body.error || "Could not load training");
+          return;
+        }
+        setLoadError("");
         setLessons(body.lessons ?? []);
         setCerts(body.certifications ?? []);
         setTraining(body.training ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Could not load training");
       });
     void fetch("/api/tech/training?matrix=1").then(async (response) => {
       if (!response.ok || cancelled) return;
@@ -43,18 +53,28 @@ export default function TechTrainingPage() {
   }, [reload]);
 
   async function signOff(personId: string, certification: string) {
-    const response = await fetch("/api/tech/training", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ personId, certification }),
-    });
-    setMessage(response.ok ? "Sign-off saved." : "Could not save sign-off.");
-    if (response.ok) setReload((value) => value + 1);
+    const key = `${personId}:${certification}`;
+    if (busyKey) return;
+    setBusyKey(key);
+    try {
+      const response = await fetch("/api/tech/training", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ personId, certification }),
+      });
+      setMessage(response.ok ? "Sign-off saved." : "Could not save sign-off.");
+      if (response.ok) setReload((value) => value + 1);
+    } catch {
+      setMessage("Could not save sign-off.");
+    } finally {
+      setBusyKey("");
+    }
   }
 
   return (
     <TechShell title="Training">
       <p className="text-sm text-muted">Your modules and sign-offs. No answer keys, lead-only docs, pay, or HR.</p>
+      {loadError ? <p className="text-sm text-danger">{loadError}</p> : null}
       {training ? (
         <section className="rounded-xl border border-border bg-surface p-4">
           <p>AP-10 modules done: {training.modulesDone.join(", ") || "None yet"}</p>
@@ -91,8 +111,9 @@ export default function TechTrainingPage() {
                     <button
                       key={cert}
                       type="button"
+                      disabled={Boolean(busyKey) || signed}
                       onClick={() => void signOff(person.id, cert)}
-                      className="flex h-11 items-center justify-between rounded-md border border-border px-3 text-sm"
+                      className="flex h-11 items-center justify-between rounded-md border border-border px-3 text-sm disabled:opacity-60"
                     >
                       <span>{cert}</span>
                       <span>{signed ? "Signed off" : "Sign off"}</span>

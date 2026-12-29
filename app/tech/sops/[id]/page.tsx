@@ -33,7 +33,7 @@ function SopDetail() {
           <h2 className="font-semibold">{doc.title}</h2>
           <pre className="mt-3 whitespace-pre-wrap text-sm">{doc.body}</pre>
         </article>
-      ) : (
+      ) : error ? null : (
         <p className="text-muted">Loading procedure…</p>
       )}
     </TechShell>

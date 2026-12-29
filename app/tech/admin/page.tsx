@@ -9,6 +9,7 @@ export default function TechAdminPage() {
   const [people, setPeople] = useState<Person[]>([]);
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState("");
 
   useEffect(() => {
     void fetch("/api/tech/invites")
@@ -24,18 +25,35 @@ export default function TechAdminPage() {
   }, []);
 
   async function issue(personId: string) {
+    if (busyId) return;
+    setBusyId(personId);
     setLink("");
-    const response = await fetch("/api/tech/invites", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ personId }),
-    });
-    const body = await response.json();
-    if (!response.ok) {
-      setError(body.error || "Could not issue invite");
-      return;
+    setError("");
+    try {
+      const response = await fetch("/api/tech/invites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ personId }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        setError(body.error || "Could not issue invite");
+        return;
+      }
+      setLink(body.link);
+    } catch {
+      setError("Could not issue invite");
+    } finally {
+      setBusyId("");
     }
-    setLink(body.link);
+  }
+
+  if (error === "Admin only") {
+    return (
+      <TechShell title="Admin">
+        <p className="text-sm text-danger">Invites are for Ryan or Christine. Ask them if you need a new link.</p>
+      </TechShell>
+    );
   }
 
   return (
@@ -54,8 +72,13 @@ export default function TechAdminPage() {
                 {person.emailSet ? "" : " · email env not set"}
               </p>
             </div>
-            <button type="button" onClick={() => void issue(person.id)} className="h-11 rounded-md bg-accent px-3 font-semibold text-accent-ink">
-              Issue invite
+            <button
+              type="button"
+              disabled={Boolean(busyId)}
+              onClick={() => void issue(person.id)}
+              className="h-11 rounded-md bg-accent px-3 font-semibold text-accent-ink disabled:opacity-50"
+            >
+              {busyId === person.id ? "Issuing…" : "Issue invite"}
             </button>
           </li>
         ))}

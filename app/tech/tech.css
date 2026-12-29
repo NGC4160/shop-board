@@ -98,3 +98,36 @@ body:has(.tech-app) {
 .tech-app .tech-login-hero p {
   color: #ffffff;
 }
+
+.tech-app .tech-fred {
+  border-color: #182b6d;
+  background: #fff8e8;
+  color: #182b6d;
+}
+
+.tech-app .tech-fred h2,
+.tech-app .tech-fred .font-display,
+.tech-app .tech-fred p {
+  color: #182b6d;
+}
+
+.tech-app input[type="checkbox"] {
+  width: 1.35rem;
+  height: 1.35rem;
+  accent-color: #182b6d;
+}
+
+.tech-app .tech-file {
+  min-height: 2.75rem;
+  padding: 0.4rem 0;
+}
+
+.tech-app .tech-file::file-selector-button {
+  min-height: 2.75rem;
+  margin-right: 0.75rem;
+  border: 1px solid #182b6d;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  color: #182b6d;
+  padding: 0 0.75rem;
+}

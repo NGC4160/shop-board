@@ -18,29 +18,50 @@ export default function TechJobsPage() {
   const [mock, setMock] = useState(false);
   const [queue, setQueue] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     void fetch(`/api/tech/jobs${queue ? "?queue=1" : ""}`)
       .then(async (response) => {
         const body = await response.json();
+        if (cancelled) return;
         if (!response.ok) {
           setError(body.error || "Could not load jobs");
+          setJobs([]);
           return;
         }
         setJobs(body.data ?? []);
         setMock(Boolean(body.mock));
       })
-      .catch(() => setError("Could not load jobs"));
+      .catch(() => {
+        if (!cancelled) setError("Could not load jobs");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [queue]);
 
   return (
     <TechShell title="My jobs today">
       {mock ? <p className="text-sm text-accent">Showing mock HCP jobs until HCP_API_KEY is set.</p> : null}
       <label className="flex h-11 items-center gap-2 text-sm text-muted">
-        <input type="checkbox" checked={queue} onChange={(event) => setQueue(event.target.checked)} />
+        <input
+          type="checkbox"
+          checked={queue}
+          onChange={(event) => {
+            setLoading(true);
+            setError("");
+            setQueue(event.target.checked);
+          }}
+        />
         Include shop queue
       </label>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {loading ? <p className="text-sm text-muted">Loading jobs…</p> : null}
       <div className="grid gap-3">
         {jobs.map((job) => (
           <Link
@@ -57,7 +78,7 @@ export default function TechJobsPage() {
             <p className="mt-2 text-sm">{job.complaint || "No complaint on the job."}</p>
           </Link>
         ))}
-        {jobs.length === 0 && !error ? <p className="text-sm text-muted">No assigned jobs right now.</p> : null}
+        {jobs.length === 0 && !error && !loading ? <p className="text-sm text-muted">No assigned jobs right now.</p> : null}
       </div>
     </TechShell>
   );

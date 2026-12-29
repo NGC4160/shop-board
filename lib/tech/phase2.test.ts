@@ -6,6 +6,7 @@ import {
   curtisPickupBlock,
   emptyJobRecord,
   formatFindingsNote,
+  formatLaborClock,
   laborMinutes,
   looksLikeOemLithium,
 } from "./phase2.ts";
@@ -53,5 +54,10 @@ describe("phase 2 tech rules", () => {
       { jobNumber: "173901", status: "In Progress", laborMinutes: 90, clockedOn: false },
     ]);
     assert.equal(JSON.stringify(feed).includes("photo"), false);
+    const short = emptyJobRecord("173901");
+    short.clock = [{ personId: "marlon-gray", personName: "Marlon Gray", startedAt: 0, endedAt: 20_000 }];
+    assert.equal(laborMinutes(short.clock), 1);
+    short.clock = [{ personId: "marlon-gray", personName: "Marlon Gray", startedAt: 0, endedAt: null }];
+    assert.equal(formatLaborClock(short.clock, 65_000), "0h 01m 05s");
   });
 });
