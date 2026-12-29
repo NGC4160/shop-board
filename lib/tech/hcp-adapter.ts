@@ -23,6 +23,8 @@ export type TechJobDetail = TechJobSummary & {
   fredNotes: string[];
   otherNotes: string[];
   checklist: TechChecklistItem[];
+  /** Present on mock jobs. Live approval is resolved from the linked estimate. */
+  approvedWork?: boolean;
 };
 
 export type HcpAdapterResult<T> =

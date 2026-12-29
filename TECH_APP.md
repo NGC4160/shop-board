@@ -13,7 +13,7 @@ Housecall Pro stays the system of record. All HCP calls go through `lib/tech/hcp
 | Marlon Gray | Tech |
 | Hayden Silva | Tech |
 
-Techs see assigned jobs, battery entry, stock qty, and parts requests. They never see prices, invoices, pay, HR, or HCP Misc Job Inputs. Gate-code-looking text is scrubbed before it is shown.
+Techs see assigned jobs, battery entry, stock qty, and the two parts actions. They never see prices, invoices, pay, HR, or HCP Misc Job Inputs. Gate-code-looking text is scrubbed before it is shown.
 
 ## Sign-in and invites
 
@@ -45,7 +45,7 @@ To cut someone off, stop issuing invites and rotate `TECH_APP_SESSION_SECRET`.
 
 - **My jobs today** — assigned HCP jobs, complaint, Fred Tomaro notes, checklist view.
 - **Battery test** — pack and battery voltages, SG, IR, DOM. Flags 12-month DOM, 0.5 mΩ IR matched pack, and Handout thresholds. Writes a price-free note to the HCP job.
-- **Parts** — Actual Inventory name, bin, qty. One-tap **Requested** line on `/api/parts` stamped with the HCP job number. Job card shows board ETAs.
+- **Parts** — Actual Inventory name, bin, qty. **Pull from stock** when qty on hand is greater than 0. **Needs ordering** when the part is out of stock or not stocked, and only on jobs with approved work. Job card shows board ETAs.
 
 HCP cannot tick native checklist boxes from this API. Checklist answers and battery results go back as job notes only.
 
@@ -111,6 +111,35 @@ New for `/tech`:
 | `TECH_APP_SHOW_INVITE_LINK` | No | `1` returns invite URLs from the login API. Local only. |
 | `TECH_SOP_FOLDER_ID` | No | Drive Procedures folder. Default `1-NjzSQxTsbXqlOhbK7ptZzg1H5G2ntdh`. Needs Drive read on the service account. |
 | `TECH_BATTERY_HANDOUT_ID` | No | Battery Diagnostic Handout file. Default `1XZa1qLAVZC1ypJc1aLOy-unEsBAfTOe_nI1zUD2Ghgo`. |
+
+## Parts actions
+
+The job card **Parts** button opens `/tech/parts?job=`. After a tech picks a part, the app re-reads inventory qty on the server.
+
+- **Pull from stock** shows only when the inventory sheet qty on hand is greater than 0 (same name or part number, bins summed). It posts a price-free HCP job note with part, qty, tech, Chicago time, and job number, then writes a parts board line. It does not place an order and it does not show prices. Qty cannot exceed on-hand.
+- **Needs ordering** is for a part that is out of stock (qty 0) or not on the inventory sheet. It writes the existing **Requested** board line with part, qty, tech, HCP job number, and note. It shows only when the job has approved work.
+- On a job without approved work, **Needs ordering** is hidden. The screen points the tech to **Findings to Front Desk** on the 7-Point page.
+
+### Approved work
+
+HCP job `work_status` is only the operational state (`needs scheduling`, `scheduled`, `in progress`, `complete`). Diagnosis can be in progress before a customer approves, so `work_status` is not used as approval.
+
+The reliable HCP signal is estimate option `approval_status`. A job copied from an estimate exposes `original_estimate_id` and `original_estimate_uuids`. The server loads those estimates and treats `approved` or `pro approved` as approved work. Prices on the estimate are never returned to the tech app. If a linked estimate exists and no option is approved, ordering stays blocked even if the shop pipeline already says In Progress.
+
+If the job has no linked estimate, the fallback is the NGC Jobs pipeline stage already used on the shop board (`pipeline_status` or a matching tag). Stages from **Awaiting Deposit** through **Invoice Paid** count as past approval. **Awaiting Estimate**, **Awaiting Approval**, and earlier stages do not. If the estimate lookup fails, ordering fails closed and the tech is sent to Findings.
+
+Mock jobs: `173901` has approved work. `173902` and `173903` do not. Mock stock includes `SAMPLE 10A fuse` at qty 0.
+
+### Parts bot watch fields
+
+`GET /api/parts` is the source. Watch these fields on each line: `id`, `jobNumber`, `partDescription`, `note`, `status`, `customerName`, `destinationName`.
+
+| Tech action | Board `status` | What the Parts bot should do |
+| --- | --- | --- |
+| Pull from stock | `Pulled from stock - deduct` | Deduct the qty in `partDescription` (`Name xQty`) from the Actual Inventory sheet. The `note` also says `Deduct from inventory sheet` and includes tech and Chicago time. Do not place a vendor order. After the sheet is updated, move the line off this status (shop process: **Checked in**, then delete the id on the next regular update). |
+| Needs ordering | `Requested` | Treat as a shop-floor ask to order. `partDescription` is `Name xQty`. `note` starts with the tech name and `requested from tech app`. `jobNumber` is the HCP job. Do not deduct inventory for this status. |
+
+A line with status `Pulled from stock - deduct` is never a `Requested` order. A line with status `Requested` is never a stock pull.
 
 Without HCP or Sheets keys, `/tech` runs on mock data so the screens can be tested.
 

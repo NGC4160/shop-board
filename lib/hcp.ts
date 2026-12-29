@@ -331,7 +331,7 @@ export function phoneFromHcp(customer: unknown): string {
   );
 }
 
-function pipelineStatusFromJob(job: Record<string, unknown>): string | null {
+export function pipelineStatusFromJob(job: Record<string, unknown>): string | null {
   const nested = asRecord(job.pipeline_status);
   if (nested) {
     const name = asString(nested.name) || asString(nested.label);

@@ -241,11 +241,11 @@
     /* Widest content column so descriptions can wrap in place. */
     --parts-part-w: 18rem;
     --parts-vendor-w: 7.5rem;
-    --parts-status-w: 10.25rem;
+    --parts-status-w: 16.75rem;
     --parts-tracking-w: 7.5rem;
     --parts-date-w: 10.25rem;
     --parts-note-w: 5.25rem;
-    --parts-min-w: 83rem;
+    --parts-min-w: 89.5rem;
     table-layout: fixed;
     border-collapse: separate;
     border-spacing: 0;
@@ -407,11 +407,11 @@
       --parts-job-w: 5.25rem;
       --parts-part-w: 16rem;
       --parts-vendor-w: 6.5rem;
-      --parts-status-w: 9.75rem;
+      --parts-status-w: 16.5rem;
       --parts-tracking-w: 7.25rem;
       --parts-date-w: 10rem;
       --parts-note-w: 5rem;
-      --parts-min-w: 74rem;
+      --parts-min-w: 80.75rem;
     }
   }
 
