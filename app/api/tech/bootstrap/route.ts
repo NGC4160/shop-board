@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * One-time first-admin invite. No tech session yet, so the caller proves they
- * hold CRON_SECRET or PARTS_WRITE_TOKEN. Closes after Ryan or Christine signs in.
+ * hold TECH_APP_BOOTSTRAP_SECRET when that is set, otherwise CRON_SECRET or
+ * PARTS_WRITE_TOKEN. Closes after Ryan or Christine signs in.
  */
 export async function POST(request: Request) {
   if (bootstrapSecrets().length === 0) {

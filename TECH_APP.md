@@ -22,11 +22,11 @@ No passwords are stored. Each person gets a one-time invite link.
 1. Set `TECH_APP_SESSION_SECRET` on the existing **ngc-shop-board** Vercel project (Production + Preview). Do not change the Vercel plan.
 2. Set the four `TECH_APP_EMAIL_*` values to each person's email. Confirm the addresses with Ryan before sending anything.
 3. Deploy this branch (preview is enough for a first bay test).
-4. The first admin cannot use Admin yet. A holder of `CRON_SECRET` creates Ryan's one-time link. Put the address stored in `TECH_APP_EMAIL_RYAN_WHITE` in the JSON body. The link works once and expires in 30 minutes. `PARTS_WRITE_TOKEN` is accepted the same way if `CRON_SECRET` is unavailable.
+4. The first admin cannot use Admin yet. Set `TECH_APP_BOOTSTRAP_SECRET` on the Vercel project to a long random value you can read, then create Ryan's one-time link with that secret. Put the address stored in `TECH_APP_EMAIL_RYAN_WHITE` in the JSON body. The link works once and expires in 30 minutes. When `TECH_APP_BOOTSTRAP_SECRET` is set, `CRON_SECRET` and `PARTS_WRITE_TOKEN` are not accepted. If the dedicated secret is unset, those two existing secrets still work.
 
 ```bash
 curl -sS -X POST "https://ngc-shop-board.vercel.app/api/tech/bootstrap" \
-  -H "Authorization: Bearer $CRON_SECRET" \
+  -H "Authorization: Bearer $TECH_APP_BOOTSTRAP_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"email":"REPLACE_WITH_TECH_APP_EMAIL_RYAN_WHITE"}'
 ```
@@ -84,7 +84,7 @@ Do not change the Vercel or Supabase plan. Set these on the existing **ngc-shop-
 12. `TECH_BATTERY_HANDOUT_ID` — optional. Default Battery Diagnostic Handout `1XZa1qLAVZC1ypJc1aLOy-unEsBAfTOe_nI1zUD2Ghgo`. Share that file too if it sits outside the Procedures folder.
 13. Leave `TECH_APP_MOCK` and `TECH_APP_SHOW_INVITE_LINK` unset on Production.
 14. Deploy the stacked PRs in order: #44, then #45, then #47, then the Phase 3 PR. Do not merge until Ryan asks.
-15. Create Ryan's first admin link with the bootstrap curl in **Sign-in and invites**. He opens the returned `link` within 30 minutes.
+15. Set `TECH_APP_BOOTSTRAP_SECRET`, then create Ryan's first admin link with the bootstrap curl in **Sign-in and invites**. He opens the returned `link` within 30 minutes.
 16. After that first admin is signed in, Ryan or Christine issues each remaining invite from Admin and copies the one-time link. Bootstrap stays closed.
 
 Training sign-offs are recorded in the tech app. The DRAFT Tech Advancement Program folder `1aXqkgRY1IqEmXWNmej7XaMYhOQN3k_N9` is not ingested, so pay or HR text in those tracker files cannot leak.
@@ -98,6 +98,7 @@ New for `/tech`:
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `TECH_APP_SESSION_SECRET` | Yes on Vercel | Signs the HttpOnly session cookie. |
+| `TECH_APP_BOOTSTRAP_SECRET` | Yes for the first admin link | Bearer secret for `POST /api/tech/bootstrap`. Preferred when set. If unset, bootstrap falls back to `CRON_SECRET` or `PARTS_WRITE_TOKEN`. |
 | `TECH_APP_EMAIL_RYAN_WHITE` | Yes to invite Ryan | Login email match. |
 | `TECH_APP_EMAIL_CHRISTINE_WHITE` | Yes to invite Christine | Login email match. |
 | `TECH_APP_EMAIL_MARLON_GRAY` | Yes to invite Marlon | Login email match. |

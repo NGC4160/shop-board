@@ -18,13 +18,19 @@ function readBearer(request: Request): string {
   return "";
 }
 
+/**
+ * When TECH_APP_BOOTSTRAP_SECRET is set, it is the only accepted bootstrap secret.
+ * Otherwise the caller may use CRON_SECRET or PARTS_WRITE_TOKEN.
+ */
 export function bootstrapSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
+  const dedicated = env.TECH_APP_BOOTSTRAP_SECRET?.trim() ?? "";
+  if (dedicated) return [dedicated];
   return [env.CRON_SECRET, env.PARTS_WRITE_TOKEN]
     .map((value) => value?.trim() ?? "")
     .filter(Boolean);
 }
 
-/** True when the caller presents CRON_SECRET or PARTS_WRITE_TOKEN as a Bearer token. */
+/** True when the caller presents the preferred bootstrap secret as a Bearer token. */
 export function authorizeTechBootstrap(request: Request, env: NodeJS.ProcessEnv = process.env): boolean {
   const presented = readBearer(request);
   if (!presented) return false;

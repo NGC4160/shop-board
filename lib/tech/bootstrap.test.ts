@@ -9,6 +9,7 @@ import { BOOTSTRAP_INVITE_TTL_MS, consumeInvite, issueFirstAdminInvite } from ".
 
 const ENV_KEYS = [
   "CRON_SECRET",
+  "TECH_APP_BOOTSTRAP_SECRET",
   "TECH_APP_SESSION_SECRET",
   "TECH_APP_EMAIL_RYAN_WHITE",
   "TECH_APP_EMAIL_CHRISTINE_WHITE",
@@ -26,6 +27,7 @@ describe("first admin bootstrap", () => {
     tempDir = await mkdtemp(path.join(tmpdir(), "ngc-bootstrap-"));
     process.env.TECH_INVITE_DATA_DIR = tempDir;
     process.env.CRON_SECRET = "cron-bootstrap-secret";
+    delete process.env.TECH_APP_BOOTSTRAP_SECRET;
     process.env.TECH_APP_SESSION_SECRET = "session-bootstrap-secret";
     process.env.TECH_APP_EMAIL_RYAN_WHITE = "ryan@example.test";
     process.env.TECH_APP_EMAIL_CHRISTINE_WHITE = "christine@example.test";
@@ -58,6 +60,26 @@ describe("first admin bootstrap", () => {
     assert.equal(authorizeTechBootstrap(parts, env), true);
     assert.equal(authorizeTechBootstrap(missing, env), false);
     assert.equal(authorizeTechBootstrap(wrong, env), false);
+  });
+
+  it("prefers TECH_APP_BOOTSTRAP_SECRET when it is set", () => {
+    const env = {
+      TECH_APP_BOOTSTRAP_SECRET: "dedicated-bootstrap-secret",
+      CRON_SECRET: "cron-bootstrap-secret",
+      PARTS_WRITE_TOKEN: "parts-bootstrap-secret",
+    };
+    const dedicated = new Request("http://localhost/api/tech/bootstrap", {
+      headers: { authorization: "Bearer dedicated-bootstrap-secret" },
+    });
+    const cron = new Request("http://localhost/api/tech/bootstrap", {
+      headers: { authorization: "Bearer cron-bootstrap-secret" },
+    });
+    const parts = new Request("http://localhost/api/tech/bootstrap", {
+      headers: { authorization: "Bearer parts-bootstrap-secret" },
+    });
+    assert.equal(authorizeTechBootstrap(dedicated, env), true);
+    assert.equal(authorizeTechBootstrap(cron, env), false);
+    assert.equal(authorizeTechBootstrap(parts, env), false);
   });
 
   it("allows only the configured Ryan or Christine email", () => {
