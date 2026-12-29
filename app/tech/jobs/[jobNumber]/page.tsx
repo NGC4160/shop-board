@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { TechShell } from "@/components/tech/tech-shell";
+import { cartScopeUrl, TECH_JOB_STATUSES, formatLaborHours } from "@/lib/tech/phase2";
 
 type JobDetail = {
   jobNumber: string;
@@ -31,6 +32,17 @@ export default function TechJobPage() {
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [work, setWork] = useState<{
+    record?: {
+      curtisEquipped: boolean | null;
+      oemLithium: boolean;
+      status: string;
+      photos: { id: string; kind: string }[];
+    };
+    laborMinutes?: number;
+    otherClock?: { jobNumber: string } | null;
+    pickupBlock?: string | null;
+  } | null>(null);
 
   useEffect(() => {
     void fetch(`/api/tech/jobs/${jobNumber}`)
@@ -44,7 +56,39 @@ export default function TechJobPage() {
         setParts(body.parts ?? []);
       })
       .catch(() => setError("Could not load job"));
+    void fetch(`/api/tech/jobs/${jobNumber}/work`)
+      .then((response) => response.json())
+      .then((body) => setWork(body));
   }, [jobNumber]);
+
+  async function postWork(payload: Record<string, unknown>) {
+    const response = await fetch(`/api/tech/jobs/${jobNumber}/work`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      setMessage(body.error || "Could not update job");
+      return;
+    }
+    setWork((current) => ({ ...current, ...body }));
+    setMessage("Saved.");
+  }
+
+  async function uploadPhoto(kind: string, file: File | undefined) {
+    if (!file) return;
+    const form = new FormData();
+    form.set("file", file);
+    form.set("kind", kind);
+    const response = await fetch(`/api/tech/jobs/${jobNumber}/photos`, { method: "POST", body: form });
+    const body = await response.json();
+    setMessage(response.ok ? "Photo saved to the job." : body.error || "Photo failed");
+    if (response.ok) {
+      const refreshed = await fetch(`/api/tech/jobs/${jobNumber}/work`).then((item) => item.json());
+      setWork(refreshed);
+    }
+  }
 
   async function saveNote(event: FormEvent) {
     event.preventDefault();
@@ -71,7 +115,84 @@ export default function TechJobPage() {
         <p className="font-semibold">{job.customerName}</p>
         <p className="text-sm text-muted">{job.cart}</p>
         <p className="mt-2">{job.complaint}</p>
-        <p className="mt-2 text-xs text-muted">{job.status}</p>
+        <p className="mt-2 text-xs text-muted">HCP status: {job.status}</p>
+        {work?.record?.status ? <p className="text-xs text-accent">Tech status: {work.record.status}</p> : null}
+        {work?.record?.oemLithium ? (
+          <p className="mt-2 text-sm text-accent">
+            Club Car factory OEM lithium: mechanical and maintenance only. No electrical work. Refer to a Club Car dealer.
+          </p>
+        ) : null}
+      </section>
+      <section className="rounded-xl border border-border bg-surface p-4">
+        <h2 className="font-display text-2xl">Time and status</h2>
+        <p className="text-sm text-muted">Labor {formatLaborHours(work?.laborMinutes ?? 0)}</p>
+        {work?.otherClock ? (
+          <p className="text-sm text-danger">You are still clocked on to job {work.otherClock.jobNumber}.</p>
+        ) : null}
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => void postWork({ action: "clock-on" })} className="h-12 rounded-md bg-accent font-semibold text-accent-ink">
+            Clock on
+          </button>
+          <button type="button" onClick={() => void postWork({ action: "clock-off" })} className="h-12 rounded-md border border-border font-semibold">
+            Clock off
+          </button>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {TECH_JOB_STATUSES.map((status) => (
+            <button
+              key={status}
+              type="button"
+              onClick={() => void postWork({ status })}
+              className={`h-11 rounded-md border text-sm font-semibold ${
+                work?.record?.status === status ? "border-accent text-accent" : "border-border"
+              }`}
+            >
+              {status}
+            </button>
+          ))}
+        </div>
+        {work?.pickupBlock ? <p className="mt-2 text-sm text-muted">{work.pickupBlock}</p> : null}
+      </section>
+      <section className="rounded-xl border border-border bg-surface p-4">
+        <h2 className="font-display text-2xl">Curtis controller?</h2>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => void postWork({ curtisEquipped: true })}
+            aria-pressed={work?.record?.curtisEquipped === true}
+            className={`h-11 rounded-md border font-semibold ${
+              work?.record?.curtisEquipped === true ? "border-accent text-accent" : "border-border"
+            }`}
+          >
+            Yes
+          </button>
+          <button
+            type="button"
+            onClick={() => void postWork({ curtisEquipped: false })}
+            aria-pressed={work?.record?.curtisEquipped === false}
+            className={`h-11 rounded-md border font-semibold ${
+              work?.record?.curtisEquipped === false ? "border-accent text-accent" : "border-border"
+            }`}
+          >
+            No
+          </button>
+        </div>
+        {work?.record?.curtisEquipped ? (
+          <div className="mt-3 grid gap-2">
+            <label className="text-sm">
+              Before scan (intake / 7-point)
+              <input type="file" accept="image/*" capture="environment" className="mt-1 block w-full" onChange={(event) => void uploadPhoto("curtis-before", event.target.files?.[0])} />
+            </label>
+            <label className="text-sm">
+              After scan (post-test-drive / QC)
+              <input type="file" accept="image/*" capture="environment" className="mt-1 block w-full" onChange={(event) => void uploadPhoto("curtis-after", event.target.files?.[0])} />
+            </label>
+          </div>
+        ) : null}
+        <label className="mt-3 block text-sm">
+          Diagnostic photo
+          <input type="file" accept="image/*" capture="environment" className="mt-1 block w-full" onChange={(event) => void uploadPhoto("diagnostic", event.target.files?.[0])} />
+        </label>
       </section>
       {job.fredNotes.length > 0 ? (
         <section className="rounded-xl border border-accent/40 bg-chip-sand p-4 text-chip-sand-fg">
@@ -115,7 +236,21 @@ export default function TechJobPage() {
         <Link href={`/tech/parts?job=${job.jobNumber}`} className="flex h-12 items-center justify-center rounded-md border border-border font-semibold">
           Request part
         </Link>
+        <Link href={`/tech/jobs/${job.jobNumber}/inspect`} className="flex h-12 items-center justify-center rounded-md border border-border font-semibold">
+          7-Point
+        </Link>
+        <Link href={`/tech/jobs/${job.jobNumber}/qc`} className="flex h-12 items-center justify-center rounded-md border border-border font-semibold">
+          QC
+        </Link>
       </div>
+      <a
+        href={cartScopeUrl(job.customerName, job.jobNumber)}
+        className="flex h-12 items-center justify-center rounded-md border border-border font-semibold"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Open in CartScope
+      </a>
       <form onSubmit={(event) => void saveNote(event)} className="grid gap-2">
         <textarea
           value={note}

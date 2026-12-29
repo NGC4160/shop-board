@@ -1,6 +1,7 @@
 import { canSeeJob, requirePerson } from "@/lib/tech/request-auth";
 import { getTechJob, postTechJobNote } from "@/lib/tech/hcp-adapter";
 import { readSharedParts } from "@/lib/parts-board-backend";
+import { scrubOfficeBleed } from "@/lib/tech/scrub";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export async function POST(
     return Response.json({ ok: false, error: "Not assigned to you" }, { status: 403 });
   }
   const body = (await request.json().catch(() => null)) as { note?: string } | null;
-  const note = body?.note?.trim() ?? "";
+  const note = scrubOfficeBleed(body?.note?.trim() ?? "");
   if (!note) return Response.json({ ok: false, error: "Note is required" }, { status: 400 });
   const wrote = await postTechJobNote(jobNumber, `${person.name}: ${note}`);
   if (!wrote.ok) return Response.json(wrote, { status: 502 });
