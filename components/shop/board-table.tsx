@@ -32,9 +32,10 @@ type BoardTableProps = {
   focusId?: string | null;
   /** Same instant the board used to sort, so the Days cell matches that order. */
   now: number;
+  techFeed?: Record<string, { status: string; laborMinutes: number; clockedOn: boolean }>;
 };
 
-export function BoardTable({ jobs, allJobs, onChange, onRemove, focusId, now }: BoardTableProps) {
+export function BoardTable({ jobs, allJobs, onChange, onRemove, focusId, now, techFeed }: BoardTableProps) {
   return (
     <table className="board-sheet text-left">
       <colgroup>
@@ -160,6 +161,12 @@ export function BoardTable({ jobs, allJobs, onChange, onRemove, focusId, now }: 
                   selectClassName={cn("font-semibold", STATUS_CHIP[statusTone(job.status)])}
                   onChange={(status) => onChange(job.id, { status })}
                 />
+                {techFeed?.[job.jobNumber] ? (
+                  <p className="mt-1 text-xs text-muted">
+                    Tech {techFeed[job.jobNumber]?.status} · {techFeed[job.jobNumber]?.laborMinutes} min
+                    {techFeed[job.jobNumber]?.clockedOn ? " · clocked on" : ""}
+                  </p>
+                ) : null}
               </td>
               <td className="border-b border-border px-1 py-1">
                 <NextStepField job={job} onChange={onChange} />

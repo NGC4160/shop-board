@@ -51,6 +51,7 @@ export function ShopApp() {
   const [refreshing, setRefreshing] = useState(false);
   const [lastSyncResult, setLastSyncResult] = useState<ClientHcpSyncResult | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [techFeed, setTechFeed] = useState<Record<string, { status: string; laborMinutes: number; clockedOn: boolean }>>({});
   const timeframe = board.prefs.timeframe ?? "";
   const scrollRef = useRef<HTMLElement>(null);
   useMobileViewportRestore(scrollRef);
@@ -73,6 +74,19 @@ export function ShopApp() {
       return;
     }
     if (forced) toast("Housecall Pro · up to date");
+  }, []);
+
+  useEffect(() => {
+    void fetch("/api/board/tech-feed")
+      .then((response) => response.json())
+      .then((body) => {
+        const next: Record<string, { status: string; laborMinutes: number; clockedOn: boolean }> = {};
+        for (const row of body.jobs ?? []) {
+          if (row?.jobNumber) next[row.jobNumber] = row;
+        }
+        setTechFeed(next);
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -304,6 +318,7 @@ export function ShopApp() {
             jobs={visible}
             allJobs={board.jobs}
             now={now}
+            techFeed={techFeed}
             onChange={onChange}
             onRemove={setPendingRemove}
             focusId={focusId}

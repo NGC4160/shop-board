@@ -1,6 +1,6 @@
 import { hcpApiKey, hcpBaseUrl, jobNumberFromHcp, customerNameFromHcp } from "@/lib/hcp";
 import { MOCK_JOB_DETAILS, MOCK_JOBS } from "@/lib/tech/mock-data";
-import { scrubOfficeBleed } from "@/lib/tech/scrub";
+import { scrubGateCodes, scrubOfficeBleed } from "@/lib/tech/scrub";
 
 export type TechJobSummary = {
   hcpId: string;
@@ -232,12 +232,37 @@ export async function getTechJob(jobNumber: string): Promise<HcpAdapterResult<Te
   }
 }
 
+/** Writes a job attachment only. Never invoices, estimates, or Misc Job Inputs. */
+export async function postTechJobAttachment(
+  jobNumber: string,
+  file: { bytes: Buffer; filename: string; contentType: string },
+): Promise<HcpAdapterResult<{ wrote: boolean }>> {
+  if (shouldUseMock()) return { ok: true, mock: true, data: { wrote: true } };
+  try {
+    const job = await getTechJob(jobNumber);
+    if (!job.ok || !job.data) return { ok: false, mock: false, error: "Job not found" };
+    const apiKey = hcpApiKey();
+    const body = new FormData();
+    body.set("file", new Blob([new Uint8Array(file.bytes)], { type: file.contentType }), file.filename);
+    const headers = authHeaders(apiKey);
+    const response = await fetch(`${hcpBaseUrl()}/jobs/${job.data.hcpId}/attachments`, {
+      method: "POST",
+      headers,
+      body,
+    });
+    if (!response.ok) return { ok: false, mock: false, error: `Housecall Pro ${response.status}` };
+    return { ok: true, mock: false, data: { wrote: true } };
+  } catch (error) {
+    return { ok: false, mock: false, error: error instanceof Error ? error.message : "HCP attachment failed" };
+  }
+}
+
 /** Writes a job note only. Never invoices, estimates, or Misc Job Inputs. */
 export async function postTechJobNote(
   jobNumber: string,
   content: string,
 ): Promise<HcpAdapterResult<{ wrote: boolean }>> {
-  const clean = scrubOfficeBleed(content);
+  const clean = scrubGateCodes(content);
   if (!clean) return { ok: false, mock: shouldUseMock(), error: "Note was empty after scrubbing" };
   if (shouldUseMock()) return { ok: true, mock: true, data: { wrote: true } };
 
