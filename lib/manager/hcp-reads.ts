@@ -90,7 +90,8 @@ function toManagerJob(job: TechJobSummary): ManagerJobSummary {
 export async function listManagerJobs(): Promise<ManagerReadResult<ManagerJobSummary[]>> {
   const result = await listTechJobs({ hcpName: "", admin: true, shopQueue: true });
   if (!result.ok) return result;
-  return { ok: true, mock: result.mock, data: result.data.map(toManagerJob) };
+  const open = result.data.filter((job) => isOpenHcpWorkStatus(job.status)).map(toManagerJob);
+  return { ok: true, mock: result.mock, data: open };
 }
 
 function estimateNumberFromHcp(estimate: Record<string, unknown>): string {
