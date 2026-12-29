@@ -1,4 +1,5 @@
 import { authorizePartsWrite, isPartsWriteConfigured } from "@/lib/parts-auth";
+import { partsRevisionConflict } from "@/lib/parts-revision";
 import { removePartLine, upsertPartLine } from "@/lib/parts";
 import {
   applyIncomingPartsPut,
@@ -37,19 +38,19 @@ function partsWriteUnauthorized(request: Request): Response | null {
   return null;
 }
 
-/**
- * Optional If-Match revision gate. Clients that omit the header keep the
- * updatedAt line merge. A mismatch does not write.
- */
-function revisionConflict(request: Request, current: SharedPartsDocument | null): Response | null {
-  const header = request.headers.get("if-match");
-  if (header == null) return null;
-  const token = header.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
-  if (!token || token === "*") return null;
-  const actual = String(current?.updatedAt ?? 0);
-  if (token === actual) return null;
+function revisionConflictResponse(
+  request: Request,
+  current: SharedPartsDocument | null,
+): Response | null {
+  const conflict = partsRevisionConflict(request, current);
+  if (!conflict.conflict) return null;
   return json(
-    { ok: false, error: "Revision conflict", updatedAt: current?.updatedAt ?? 0 },
+    {
+      ok: false,
+      error: "Revision conflict",
+      revision: conflict.revision,
+      updatedAt: conflict.updatedAt,
+    },
     409,
   );
 }
@@ -90,7 +91,7 @@ export async function GET() {
   }
   try {
     const doc = await readSharedParts();
-    if (!doc) return json({ ok: true, empty: true, configured: true, parts: [] });
+    if (!doc) return json({ ok: true, empty: true, configured: true, parts: [], revision: 0 });
     return json({ ok: true, empty: false, configured: true, ...doc });
   } catch (error) {
     console.error("Shared parts read failed", error);
@@ -110,8 +111,8 @@ export async function GET() {
  * Shop-floor snapshot write. No PARTS_WRITE_TOKEN — same open pattern as
  * PUT /api/board — so Ryan/Jesse can edit in a browser. Putting the bot token
  * on this page would also unlock POST/DELETE. Merges by line so a stale
- * tablet cannot wipe rows added after it loaded. Writes ngc-parts-board.json
- * only — never the job board.
+ * tablet cannot wipe rows added after it loaded. Optional If-Match uses
+ * revision or the legacy updatedAt. Writes ngc-parts-board.json only.
  */
 export async function PUT(request: Request) {
   if (!isPartsStoreConfigured()) {
@@ -136,7 +137,7 @@ export async function PUT(request: Request) {
   return enqueuePartsMutation(async () => {
     try {
       const current = await readSharedParts();
-      const conflict = revisionConflict(request, current);
+      const conflict = revisionConflictResponse(request, current);
       if (conflict) return conflict;
       const result = applyIncomingPartsPut(current, body);
       if (!result.ok) return json({ ok: false, error: result.error }, 400);
@@ -163,12 +164,7 @@ export async function PUT(request: Request) {
   });
 }
 
-/**
- * Token-gated upsert for the Parts process.
- * Authorization: Bearer $PARTS_WRITE_TOKEN
- * Body: one part line with a stable `id`. Merges into the parts store only.
- */
-export async function POST(request: Request) {
+async function upsertFromRequest(request: Request) {
   const denied = partsWriteUnauthorized(request);
   if (denied) return denied;
   const unavailable = partsStoreUnavailable();
@@ -184,6 +180,8 @@ export async function POST(request: Request) {
   return enqueuePartsMutation(async () => {
     try {
       const current = (await readSharedParts()) ?? emptySharedPartsDocument();
+      const conflict = revisionConflictResponse(request, current);
+      if (conflict) return conflict;
       const result = upsertPartLine(current.parts, body);
       if (!result.ok) return json({ ok: false, error: result.error }, 400);
       const next = replacePartsLines(current, result.parts, Date.now());
@@ -211,9 +209,28 @@ export async function POST(request: Request) {
 }
 
 /**
- * Token-gated remove for the Parts process (same Bearer token as POST).
+ * Token-gated upsert for the Parts process.
  * Authorization: Bearer $PARTS_WRITE_TOKEN
+ * Also accepted: Authorization: Token …, X-Parts-Write-Token, X-Api-Key.
+ * Body: one part line with a stable `id`. Merges into the parts store only.
+ * Optional If-Match: current `revision` or legacy `updatedAt`. Mismatch → 409.
+ */
+export async function POST(request: Request) {
+  return upsertFromRequest(request);
+}
+
+/**
+ * Same token and body as POST. Partial update of one line by stable `id`.
+ * Omitted fields stay. Optional If-Match works the same as POST.
+ */
+export async function PATCH(request: Request) {
+  return upsertFromRequest(request);
+}
+
+/**
+ * Token-gated remove for the Parts process (same key as POST).
  * Target: `?id=` or JSON `{ "id": "…" }`. Removes that line only.
+ * Optional If-Match: current `revision` or legacy `updatedAt`.
  */
 export async function DELETE(request: Request) {
   const denied = partsWriteUnauthorized(request);
@@ -227,6 +244,8 @@ export async function DELETE(request: Request) {
   return enqueuePartsMutation(async () => {
     try {
       const current = (await readSharedParts()) ?? emptySharedPartsDocument();
+      const conflict = revisionConflictResponse(request, current);
+      if (conflict) return conflict;
       const result = removePartLine(current.parts, target.incoming);
       if (!result.ok) {
         return json({ ok: false, error: result.error }, result.missing ? 404 : 400);

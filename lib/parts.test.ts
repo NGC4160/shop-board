@@ -93,6 +93,7 @@ describe("sanitize and upsert", () => {
 
   it("accepts Checked in after Received and does not drop the line", () => {
     assert.deepEqual([...PART_STATUSES], [
+      "Requested",
       "Ordered",
       "Shipped",
       "Out for delivery",
@@ -101,6 +102,7 @@ describe("sanitize and upsert", () => {
       "Checked in",
       "Problem",
     ]);
+    assert.equal(isPartStatus("Requested"), true);
     assert.equal(isPartStatus("Checked in"), true);
     assert.equal(isPartStatus("Received"), true);
     assert.equal(isPartStatus("Overnighted"), false);

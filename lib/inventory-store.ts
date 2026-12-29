@@ -124,9 +124,11 @@ function commit(next: InventorySnapshot) {
 async function pushSharedInventory(): Promise<SharedPartsDocument | null> {
   if (!getWindow() || !sharedConfigured || !dirty) return null;
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (acknowledgedUpdatedAt != null) headers["If-Match"] = String(acknowledgedUpdatedAt);
     const response = await fetch("/api/inventory", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers,
       cache: "no-store",
       body: JSON.stringify({
         inventory: snapshot.items,

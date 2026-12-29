@@ -84,7 +84,8 @@ describe("parts document isolation", () => {
   it("stamps version 2 without a jobs key", () => {
     const doc = emptySharedPartsDocument(1);
     assert.equal(doc.version, 2);
-    assert.deepEqual(Object.keys(doc).sort(), ["inventory", "parts", "updatedAt", "version"]);
+    assert.equal(doc.revision, 0);
+    assert.deepEqual(Object.keys(doc).sort(), ["inventory", "parts", "revision", "updatedAt", "version"]);
   });
 });
 
