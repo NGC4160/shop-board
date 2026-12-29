@@ -1,0 +1,66 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { TechShell } from "@/components/tech/tech-shell";
+
+type Person = { id: string; name: string; role: string; emailSet: boolean };
+
+export default function TechAdminPage() {
+  const [people, setPeople] = useState<Person[]>([]);
+  const [link, setLink] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    void fetch("/api/tech/invites")
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) {
+          setError(body.error || "Admin only");
+          return;
+        }
+        setPeople(body.people ?? []);
+      })
+      .catch(() => setError("Could not load roster"));
+  }, []);
+
+  async function issue(personId: string) {
+    setLink("");
+    const response = await fetch("/api/tech/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ personId }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      setError(body.error || "Could not issue invite");
+      return;
+    }
+    setLink(body.link);
+  }
+
+  return (
+    <TechShell title="Invites">
+      <p className="text-sm text-muted">
+        Ryan or Christine issues a one-time link. The person opens it on their phone and is signed in. No password is stored.
+      </p>
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <ul className="grid gap-2">
+        {people.map((person) => (
+          <li key={person.id} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3">
+            <div>
+              <p className="font-semibold">{person.name}</p>
+              <p className="text-xs text-muted">
+                {person.role}
+                {person.emailSet ? "" : " · email env not set"}
+              </p>
+            </div>
+            <button type="button" onClick={() => void issue(person.id)} className="h-11 rounded-md bg-accent px-3 font-semibold text-accent-ink">
+              Issue invite
+            </button>
+          </li>
+        ))}
+      </ul>
+      {link ? <p className="break-all text-sm text-accent">{link}</p> : null}
+    </TechShell>
+  );
+}
