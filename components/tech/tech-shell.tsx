@@ -43,17 +43,19 @@ export function TechShell({
           Sign out
         </button>
       </header>
-      <nav className={`grid gap-2 ${admin ? "grid-cols-3" : "grid-cols-2"}`}>
+      <nav className="grid grid-cols-2 gap-2">
         {[
           { href: "/tech", label: "Jobs" },
           { href: "/tech/parts", label: "Parts" },
+          { href: "/tech/sops", label: "SOPs" },
+          { href: "/tech/training", label: "Training" },
           ...(admin ? [{ href: "/tech/admin", label: "Admin" }] : []),
         ].map((link) => (
           <Link
             key={link.href}
             href={link.href}
             className={`flex h-11 items-center justify-center rounded-md border text-sm font-semibold ${
-              pathname === link.href
+              pathname === link.href || (link.href !== "/tech" && pathname.startsWith(`${link.href}/`))
                 ? "border-accent/50 bg-surface-3 text-accent"
                 : "border-border text-muted"
             }`}

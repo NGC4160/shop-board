@@ -25,7 +25,7 @@ Every floor field edits **inline**. There is no fat top chrome (no Add cart butt
 
 - **Parts board** at `/parts` — incoming parts and where they are going (separate shared store from jobs)
 - **Inventory** at `/inventory` — on-hand stock stored in that same parts document
-- **Tech app** at `/tech` — private phone app for techs. Phase 1 and Phase 2. See `TECH_APP.md`.
+- **Tech app** at `/tech` — private phone app for techs. Phases 1 through 3. See `TECH_APP.md`.
 - **Wall display** at `/wall` for the shop TV (read-only grouping by stage — not an editing board)
 - **Keyboard:** `N` add cart locally, `Esc` abandon a blank add
 - **Timeframe filter** (calendar date picker in the thin top bar) shows only jobs whose **Date started** is that America/Chicago day. Jobs without a start date (`—`, Unscheduled, or missing `schedule.scheduled_start`) are hidden while the filter is on. Clear the date to see the full board again. The per-row **Timeframe** column is still a local promised date and does not filter the list.
