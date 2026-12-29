@@ -186,9 +186,24 @@ curl -X POST https://ngc-shop-board.vercel.app/api/parts \
   }'
 ```
 
-`GET /api/parts` is open, same as `GET /api/board`. An open `/parts` page refreshes about every 12 seconds and **only reads** — it does not write unless someone on the floor actually edits a line. `POST /api/parts` is token-gated (`PARTS_WRITE_TOKEN`). Re-POST the same `id` to update that line (omitted fields stay). Shop-floor staff mark a line **Checked in** after it is received; the row stays on the shared sheet. The Parts process later takes it off the board with `DELETE /api/parts` (same Bearer token, that `id` — JSON body or `?id=`). An unauthenticated DELETE is rejected. Set the token on the existing **ngc-shop-board** Vercel project (Production + Preview) — do not commit it.
+`GET /api/parts` is open, same as `GET /api/board`. An open `/parts` page refreshes and **only reads** — it does not write unless someone on the floor actually edits a line. `POST /api/parts` and `PATCH /api/parts` are token-gated (`PARTS_WRITE_TOKEN`). Re-POST or PATCH the same `id` to update that line (omitted fields stay). Shop-floor staff mark a line **Checked in** after it is received; the row stays on the shared sheet. The Parts process later takes it off the board with `DELETE /api/parts` (same key, that `id` — JSON body or `?id=`). An unauthenticated POST, PATCH, or DELETE is rejected. Set the token on the existing **ngc-shop-board** Vercel project (Production + Preview) — do not commit it.
 
-Shop-floor `PUT /api/parts` stays open, like the job board, so Ryan and Jesse can edit in a browser. The bot token is not put on the page (that would also unlock POST/DELETE). A save **merges by line**: a tablet that loaded an older list cannot wipe a row the Parts bot (or another browser) added after that page loaded.
+### What a parts writer must send
+
+Existing Parts bot and other NGC bots keep working with the current key. Send **one** of:
+
+- `Authorization: Bearer $PARTS_WRITE_TOKEN` (current documented path)
+- `Authorization: Token $PARTS_WRITE_TOKEN`
+- `X-Parts-Write-Token: $PARTS_WRITE_TOKEN`
+- `X-Api-Key: $PARTS_WRITE_TOKEN`
+
+Plus `Content-Type: application/json` and a JSON body with a stable `id`.
+
+Optional conflict check: `If-Match: <revision>` or the legacy `If-Match: <updatedAt>`. Omit `If-Match` and the write still succeeds, same as today. A stale `If-Match` returns **409** with the current `revision` and `updatedAt` and does not write. `GET /api/parts` returns both fields.
+
+Tech-app requests land as status **Requested**. That status is a shop-floor ask, not an order.
+
+Shop-floor `PUT /api/parts` stays open, like the job board, so Ryan and Jesse can edit in a browser. The bot token is not put on the page (that would also unlock POST/PATCH/DELETE). A save **merges by line**: a tablet that loaded an older list cannot wipe a row the Parts bot (or another browser) added after that page loaded. The parts page now sends `If-Match` with the last `updatedAt` it loaded.
 
 ```bash
 curl -X DELETE https://ngc-shop-board.vercel.app/api/parts \
@@ -218,7 +233,7 @@ Set these on the **ngc-shop-board** project (Production). See `.env.example`.
 | `HOUSECALL_PRO_API_KEY` | Yes, for live sync | Housecall Pro API key (Admin → My Apps → API Key Management). Prefer **read-only**. `HCP_API_KEY` is accepted as an alias. |
 | `BLOB_READ_WRITE_TOKEN` | Yes, for shared storage | Injected when you create a **Vercel Blob** store and connect it to this project. Without it, Production cannot persist board-only fields across devices (`localStorage` still works per browser). |
 | `CRON_SECRET` | Recommended | Vercel sends `Authorization: Bearer $CRON_SECRET` to the cron route. Without it, only Vercel’s cron user-agent (or local `next dev`) can call the stub. |
-| `PARTS_WRITE_TOKEN` | Yes, for the Parts process write API | Long random secret. `POST /api/parts` upserts one part line by a stable `id`. `DELETE /api/parts` removes one line by that same `id`. The same token gates `POST` and `DELETE /api/inventory`. Never commit this value. `GET /api/parts` and `GET /api/inventory` stay open like the job board. Shop-floor edits use `PUT /api/parts` and `PUT /api/inventory` (open, same as jobs — not this token) and write one Blob file (`ngc-parts-board.json`). A stale PUT merges by line instead of replacing the whole list. |
+| `PARTS_WRITE_TOKEN` | Yes, for the Parts process write API | Long random secret. `POST` and `PATCH /api/parts` upsert one part line by a stable `id`. `DELETE /api/parts` removes one line by that same `id`. The same token gates `POST` and `DELETE /api/inventory`. Callers send `Authorization: Bearer $PARTS_WRITE_TOKEN` (also accepted: `Token`, `X-Parts-Write-Token`, `X-Api-Key`). Optional `If-Match` is the document `revision` or legacy `updatedAt`. Never commit this value. `GET /api/parts` and `GET /api/inventory` stay open like the job board. Shop-floor edits use `PUT /api/parts` and `PUT /api/inventory` (open, same as jobs — not this token) and write one Blob file (`ngc-parts-board.json`). A stale PUT merges by line instead of replacing the whole list. |
 
 Create the Blob store: Vercel project **ngc-shop-board** → Storage → Create Database → Blob → connect to this project (Production + Preview). Redeploy after the token appears.
 

@@ -11,6 +11,8 @@ export const SHARED_PARTS_VERSION = 2;
 export type SharedPartsDocument = {
   version: typeof SHARED_PARTS_VERSION;
   updatedAt: number;
+  /** Monotonic write counter. Missing on older blobs; treated as 0. */
+  revision: number;
   parts: PartLine[];
   inventory: InventoryItem[];
 };
@@ -23,15 +25,21 @@ export type SharedPartsPayload = {
   updatedAt?: number | null;
 };
 
-const DOC_KEYS = new Set(["version", "updatedAt", "parts", "inventory", "jobs"]);
+const DOC_KEYS = new Set(["version", "updatedAt", "revision", "parts", "inventory", "jobs"]);
 
 type ParsedPartsBody = {
   parts: PartLine[];
   /** Null when the payload omitted inventory — a parts-only client must not clear it. */
   inventory: InventoryItem[] | null;
   updatedAt: number;
+  revision: number;
   extras: Record<string, unknown>;
 };
+
+function readRevision(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return Math.floor(value);
+  return 0;
+}
 
 function documentExtras(record: Record<string, unknown>): Record<string, unknown> {
   const extras: Record<string, unknown> = {};
@@ -53,7 +61,13 @@ function readPartsBody(value: unknown): ParsedPartsBody | null {
     typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt)
       ? record.updatedAt
       : Date.now();
-  return { parts, inventory, updatedAt, extras: documentExtras(record) };
+  return {
+    parts,
+    inventory,
+    updatedAt,
+    revision: readRevision(record.revision),
+    extras: documentExtras(record),
+  };
 }
 
 /**
@@ -71,6 +85,7 @@ export function parseSharedPartsDocument(value: unknown): SharedPartsDocument | 
     ...parsed.extras,
     version: SHARED_PARTS_VERSION,
     updatedAt: parsed.updatedAt,
+    revision: parsed.revision,
     parts: parsed.parts,
     inventory: parsed.inventory ?? [],
   };
@@ -85,6 +100,7 @@ export function toSharedPartsDocument(
   return {
     version: SHARED_PARTS_VERSION,
     updatedAt,
+    revision: 0,
     parts,
     inventory: syncInventoryFromParts(parts, inventory, updatedAt),
   };
@@ -94,6 +110,7 @@ export function emptySharedPartsDocument(updatedAt = Date.now()): SharedPartsDoc
   return {
     version: SHARED_PARTS_VERSION,
     updatedAt,
+    revision: 0,
     parts: [],
     inventory: [],
   };
@@ -164,6 +181,7 @@ function withSyncedParts(
     ...current,
     version: SHARED_PARTS_VERSION,
     updatedAt: now,
+    revision: readRevision(current.revision) + 1,
     parts,
     inventory: syncInventoryFromParts(parts, inventory, now),
   };
@@ -190,6 +208,7 @@ export function replaceInventoryItems(
     ...base,
     version: SHARED_PARTS_VERSION,
     updatedAt: now,
+    revision: readRevision(base.revision) + 1,
     parts: base.parts,
     inventory: sanitizeLoadedInventory(inventory),
   };
@@ -235,6 +254,7 @@ export function applyIncomingInventoryPut(
       ...base,
       version: SHARED_PARTS_VERSION,
       updatedAt: now,
+      revision: readRevision(base.revision) + 1,
       parts: base.parts,
       inventory: mergeInventoryItems(base.inventory, incoming, basedOn),
     },

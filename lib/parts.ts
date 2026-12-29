@@ -12,6 +12,7 @@ export type { DestinationType };
 export { DESTINATION_TYPES } from "@/lib/validate-parts";
 
 export const PART_STATUSES = [
+  "Requested",
   "Ordered",
   "Shipped",
   "Out for delivery",
@@ -78,6 +79,7 @@ const PART_LINE_KEYS = new Set([
 ]);
 
 export const PART_STATUS_CHIP: Record<PartStatus, string> = {
+  Requested: "bg-chip-wait text-chip-wait-fg",
   Ordered: "bg-chip-parts text-chip-parts-fg",
   Shipped: "bg-chip-wait text-chip-wait-fg",
   "Out for delivery": "bg-chip-bay text-chip-bay-fg",
@@ -93,13 +95,14 @@ export const PART_STATUS_CHIP: Record<PartStatus, string> = {
  * has arrived, and a person at the shop has not confirmed it is in hand.
  */
 const STATUS_RANK: Record<PartStatus, number> = {
-  "Out for delivery": 0,
-  Shipped: 1,
-  Ordered: 2,
-  Problem: 3,
-  Delivered: 4,
-  Received: 5,
-  "Checked in": 6,
+  Requested: 0,
+  "Out for delivery": 1,
+  Shipped: 2,
+  Ordered: 3,
+  Problem: 4,
+  Delivered: 5,
+  Received: 6,
+  "Checked in": 7,
 };
 
 /** Carrier or vendor confirmed arrival, including lines the shop has since taken in. */

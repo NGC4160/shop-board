@@ -133,9 +133,11 @@ function commit(next: PartsSnapshot, remember = false) {
 async function pushSharedParts(): Promise<SharedPartsDocument | null> {
   if (!getWindow() || !sharedConfigured || !dirty) return null;
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (acknowledgedUpdatedAt != null) headers["If-Match"] = String(acknowledgedUpdatedAt);
     const response = await fetch("/api/parts", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers,
       cache: "no-store",
       body: JSON.stringify(exportSharedPartsPayload()),
     });

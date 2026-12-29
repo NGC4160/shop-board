@@ -10,12 +10,27 @@ export function isPartsWriteConfigured(): boolean {
   return Boolean(partsWriteToken());
 }
 
-export function readBearerToken(request: Request): string {
-  const header = request.headers.get("authorization") ?? "";
-  if (header.length >= 7 && header.slice(0, 7).toLowerCase() === "bearer ") {
-    return header.slice(7).trim();
+function readPrefixedToken(header: string, prefix: string): string {
+  if (header.length >= prefix.length && header.slice(0, prefix.length).toLowerCase() === prefix) {
+    return header.slice(prefix.length).trim();
   }
   return "";
+}
+
+/**
+ * Current Parts-bot path: `Authorization: Bearer $PARTS_WRITE_TOKEN`.
+ * Also accepted so existing NGC bots keep working if they send a close variant:
+ * `Authorization: Token $PARTS_WRITE_TOKEN`, `X-Parts-Write-Token`, or `X-Api-Key`.
+ */
+export function readBearerToken(request: Request): string {
+  const header = request.headers.get("authorization") ?? "";
+  return (
+    readPrefixedToken(header, "bearer ") ||
+    readPrefixedToken(header, "token ") ||
+    request.headers.get("x-parts-write-token")?.trim() ||
+    request.headers.get("x-api-key")?.trim() ||
+    ""
+  );
 }
 
 function safeEqual(left: string, right: string): boolean {

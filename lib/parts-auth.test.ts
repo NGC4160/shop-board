@@ -19,6 +19,18 @@ describe("parts write token", () => {
       assert.equal(authorizePartsWrite(ok), true);
       assert.equal(authorizePartsWrite(missing), false);
       assert.equal(authorizePartsWrite(wrong), false);
+      const tokenScheme = new Request("http://localhost/api/parts", {
+        headers: { authorization: "Token shop-parts-secret" },
+      });
+      const altHeader = new Request("http://localhost/api/parts", {
+        headers: { "x-parts-write-token": "shop-parts-secret" },
+      });
+      const apiKey = new Request("http://localhost/api/parts", {
+        headers: { "x-api-key": "shop-parts-secret" },
+      });
+      assert.equal(authorizePartsWrite(tokenScheme), true);
+      assert.equal(authorizePartsWrite(altHeader), true);
+      assert.equal(authorizePartsWrite(apiKey), true);
     } finally {
       if (previous === undefined) delete process.env.PARTS_WRITE_TOKEN;
       else process.env.PARTS_WRITE_TOKEN = previous;

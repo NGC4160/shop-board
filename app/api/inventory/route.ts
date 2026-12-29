@@ -1,4 +1,5 @@
 import { authorizePartsWrite, isPartsWriteConfigured } from "@/lib/parts-auth";
+import { partsRevisionConflict } from "@/lib/parts-revision";
 import { softDeleteInventoryItem, upsertInventoryItem } from "@/lib/inventory";
 import {
   applyIncomingInventoryPut,
@@ -37,19 +38,16 @@ function partsWriteUnauthorized(request: Request): Response | null {
   return null;
 }
 
-/**
- * Optional If-Match revision gate, same as PUT /api/parts. Absent header keeps
- * the updatedAt item merge.
- */
 function revisionConflict(request: Request, current: SharedPartsDocument | null): Response | null {
-  const header = request.headers.get("if-match");
-  if (header == null) return null;
-  const token = header.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
-  if (!token || token === "*") return null;
-  const actual = String(current?.updatedAt ?? 0);
-  if (token === actual) return null;
+  const conflict = partsRevisionConflict(request, current);
+  if (!conflict.conflict) return null;
   return json(
-    { ok: false, error: "Revision conflict", updatedAt: current?.updatedAt ?? 0 },
+    {
+      ok: false,
+      error: "Revision conflict",
+      revision: conflict.revision,
+      updatedAt: conflict.updatedAt,
+    },
     409,
   );
 }
@@ -184,6 +182,8 @@ export async function POST(request: Request) {
   return enqueuePartsMutation(async () => {
     try {
       const current = (await readSharedParts()) ?? emptySharedPartsDocument();
+      const conflict = revisionConflict(request, current);
+      if (conflict) return conflict;
       const result = upsertInventoryItem(current.inventory, body);
       if (!result.ok) return json({ ok: false, error: result.error }, 400);
       const next = replaceInventoryItems(current, result.items, Date.now());
@@ -226,6 +226,8 @@ export async function DELETE(request: Request) {
   return enqueuePartsMutation(async () => {
     try {
       const current = (await readSharedParts()) ?? emptySharedPartsDocument();
+      const conflict = revisionConflict(request, current);
+      if (conflict) return conflict;
       const result = softDeleteInventoryItem(current.inventory, target.incoming);
       if (!result.ok) {
         return json({ ok: false, error: result.error }, result.missing ? 404 : 400);
