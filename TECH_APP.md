@@ -1,4 +1,4 @@
-# NGC Tech — Phase 1 and Phase 2
+# NGC Tech — Phase 1 through Phase 3
 
 Private phone app for Neighborhood Golf Carts technicians. It lives in this repo at **`/tech`** on the existing shop-board deploy (`ngc-shop-board.vercel.app`). That keeps one Vercel project, one Blob store, and a server-side path onto the secured `/api/parts` board. The public shop boards at `/`, `/parts`, `/inventory`, and `/wall` are unchanged.
 
@@ -22,9 +22,20 @@ No passwords are stored. Each person gets a one-time invite link.
 1. Set `TECH_APP_SESSION_SECRET` on the existing **ngc-shop-board** Vercel project (Production + Preview). Do not change the Vercel plan.
 2. Set the four `TECH_APP_EMAIL_*` values to each person's email. Confirm the addresses with Ryan before sending anything.
 3. Deploy this branch (preview is enough for a first bay test).
-4. Ryan or Christine opens `/tech`, signs in, then **Admin → Issue invite**.
-5. Copy the link to that person. They open it on their phone. The link works once and expires in 7 days.
-6. On Production, `/tech/login` does not create invites from a typed email. Ryan or Christine issues the link from Admin. Local `next dev` can still create a copyable link from the email form.
+4. The first admin cannot use Admin yet. Set `TECH_APP_BOOTSTRAP_SECRET` on the Vercel project to a long random value you can read, then create Ryan's one-time link with that secret. Put the address stored in `TECH_APP_EMAIL_RYAN_WHITE` in the JSON body. The link works once and expires in 30 minutes. When `TECH_APP_BOOTSTRAP_SECRET` is set, `CRON_SECRET` and `PARTS_WRITE_TOKEN` are not accepted. If the dedicated secret is unset, those two existing secrets still work.
+
+```bash
+curl -sS -X POST "https://ngc-shop-board.vercel.app/api/tech/bootstrap" \
+  -H "Authorization: Bearer $TECH_APP_BOOTSTRAP_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"REPLACE_WITH_TECH_APP_EMAIL_RYAN_WHITE"}'
+```
+
+The JSON response includes `link`. Ryan opens that link on his phone. After Ryan or Christine has signed in once, this bootstrap request returns 409 and issues nothing. Christine's first link uses the same curl with the address stored in `TECH_APP_EMAIL_CHRISTINE_WHITE`, and only while no admin has signed in yet.
+
+5. Ryan or Christine opens `/tech`, then **Admin → Issue invite** for everyone else, including the other admin.
+6. Copy the link to that person. They open it on their phone. Admin-issued links work once and expire in 7 days.
+7. On Production, `/tech/login` does not create invites from a typed email. Ryan or Christine issues the link from Admin. Local `next dev` can still create a copyable link from the email form.
 
 Local `next dev` can use the roster buttons on `/tech/login` without email. Production mock sign-in stays off unless `TECH_APP_MOCK=1`.
 
@@ -48,6 +59,36 @@ HCP cannot tick native checklist boxes from this API. Checklist answers and batt
 
 Phase 2 uses the same Phase 1 env vars. Live HCP attachments also need an HCP key that can write attachments. Without keys, photo and note writes stay in mock mode.
 
+## What Phase 3 does
+
+- **Procedures** — searchable read-only SOP library. Live mode lists the Drive **Procedures** folder, skips Archive, hiring, markup, estimates, and lead-only files, and opens the approved tech docs. Each 7-point, QC, and battery-test step has a **?** link to that SOP.
+- **Training** — each tech sees AP-10 / SP-00 to SP-12 Trainer lessons, Monday test, retakes, safety hold, and their sign-offs. Ryan or Christine sees the certification matrix and records sign-offs. Answer keys, `AP-20`, `AP-22`, `AP-31`, `AP-99`, `SP-13`, `SP-14`, pay, and HR stay out.
+
+Without Drive credentials, Procedures uses mock SOP text. Live AP-10 tracker files are not copied into the app.
+
+## Go-live setup for #44 through Phase 3
+
+Do not change the Vercel or Supabase plan. Set these on the existing **ngc-shop-board** project, Production and Preview.
+
+1. `PARTS_WRITE_TOKEN` — already required for Parts bot POST/PATCH/DELETE. Keep the current value so existing writers keep working.
+2. `BLOB_READ_WRITE_TOKEN` — existing shared board, parts, invites, tech jobs, photos, and training sign-offs.
+3. `CRON_SECRET` — existing morning HCP sync.
+4. `HOUSECALL_PRO_API_KEY` or `HCP_API_KEY` — read jobs, employees, notes, checklists. The same key must be allowed to write job notes and attachments.
+5. Optional HCP: `HOUSECALL_PRO_AUTH_SCHEME`, `HOUSECALL_PRO_COMPANY_ID`, `HOUSECALL_PRO_API_URL`.
+6. `TECH_APP_SESSION_SECRET` — long random string for the tech login cookie.
+7. `TECH_APP_EMAIL_RYAN_WHITE`, `TECH_APP_EMAIL_CHRISTINE_WHITE`, `TECH_APP_EMAIL_MARLON_GRAY`, `TECH_APP_EMAIL_HAYDEN_SILVA` — confirm the addresses with Ryan. Do not commit them.
+8. `GOOGLE_SERVICE_ACCOUNT_JSON` — service account JSON. Enable the Google Sheets API and Google Drive API on that Google Cloud project. Grant Sheets read and Drive read. Share the inventory sheet and the Procedures folder with that service account email.
+9. `TECH_INVENTORY_SHEET_ID` — optional. Default `1hTchbXbEAtcKgitv2h7p2JQ2Uq7THFRZxFgDD0GDpCQ`, tab `Actual Inventory`.
+10. `GOOGLE_SHEETS_API_KEY` — only if the inventory sheet is link-readable and no service account is used.
+11. `TECH_SOP_FOLDER_ID` — optional. Default Procedures folder `1-NjzSQxTsbXqlOhbK7ptZzg1H5G2ntdh`.
+12. `TECH_BATTERY_HANDOUT_ID` — optional. Default Battery Diagnostic Handout `1XZa1qLAVZC1ypJc1aLOy-unEsBAfTOe_nI1zUD2Ghgo`. Share that file too if it sits outside the Procedures folder.
+13. Leave `TECH_APP_MOCK` and `TECH_APP_SHOW_INVITE_LINK` unset on Production.
+14. Deploy the stacked PRs in order: #44, then #45, then #47, then the Phase 3 PR. Do not merge until Ryan asks.
+15. Set `TECH_APP_BOOTSTRAP_SECRET`, then create Ryan's first admin link with the bootstrap curl in **Sign-in and invites**. He opens the returned `link` within 30 minutes.
+16. After that first admin is signed in, Ryan or Christine issues each remaining invite from Admin and copies the one-time link. Bootstrap stays closed.
+
+Training sign-offs are recorded in the tech app. The DRAFT Tech Advancement Program folder `1aXqkgRY1IqEmXWNmej7XaMYhOQN3k_N9` is not ingested, so pay or HR text in those tracker files cannot leak.
+
 ## Environment variables
 
 Existing shop-board vars still apply: `HOUSECALL_PRO_API_KEY` (or `HCP_API_KEY`), `BLOB_READ_WRITE_TOKEN`, `PARTS_WRITE_TOKEN`, `CRON_SECRET`.
@@ -57,16 +98,19 @@ New for `/tech`:
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `TECH_APP_SESSION_SECRET` | Yes on Vercel | Signs the HttpOnly session cookie. |
+| `TECH_APP_BOOTSTRAP_SECRET` | Yes for the first admin link | Bearer secret for `POST /api/tech/bootstrap`. Preferred when set. If unset, bootstrap falls back to `CRON_SECRET` or `PARTS_WRITE_TOKEN`. |
 | `TECH_APP_EMAIL_RYAN_WHITE` | Yes to invite Ryan | Login email match. |
 | `TECH_APP_EMAIL_CHRISTINE_WHITE` | Yes to invite Christine | Login email match. |
 | `TECH_APP_EMAIL_MARLON_GRAY` | Yes to invite Marlon | Login email match. |
 | `TECH_APP_EMAIL_HAYDEN_SILVA` | Yes to invite Hayden | Login email match. |
 | `HCP_API_KEY` / `HOUSECALL_PRO_API_KEY` | Yes for live jobs | Read jobs, employees, notes, checklists. Writes job notes and photo attachments. Prefer a key that can write both. |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | Yes for a private sheet | Service-account JSON with Sheets read access. Share the inventory sheet with that service account email. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Yes for a private sheet or live SOPs | Service-account JSON with Sheets read and Drive read. Share the inventory sheet and Procedures folder with that service account email. |
 | `GOOGLE_SHEETS_API_KEY` | Only if the sheet is link-readable | Fallback when no service account is set. Cost columns are dropped. |
 | `TECH_INVENTORY_SHEET_ID` | No | Defaults to that sheet id. |
 | `TECH_APP_MOCK` | No | `1` forces mock jobs/stock and local roster sign-in. |
 | `TECH_APP_SHOW_INVITE_LINK` | No | `1` returns invite URLs from the login API. Local only. |
+| `TECH_SOP_FOLDER_ID` | No | Drive Procedures folder. Default `1-NjzSQxTsbXqlOhbK7ptZzg1H5G2ntdh`. Needs Drive read on the service account. |
+| `TECH_BATTERY_HANDOUT_ID` | No | Battery Diagnostic Handout file. Default `1XZa1qLAVZC1ypJc1aLOy-unEsBAfTOe_nI1zUD2Ghgo`. |
 
 Without HCP or Sheets keys, `/tech` runs on mock data so the screens can be tested.
 

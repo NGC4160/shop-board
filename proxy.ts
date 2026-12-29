@@ -12,7 +12,7 @@ export function proxy(request: NextRequest) {
   if (OPEN_TECH_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
     return NextResponse.next();
   }
-  if (pathname === "/api/tech/session") {
+  if (pathname === "/api/tech/session" || pathname === "/api/tech/bootstrap") {
     return NextResponse.next();
   }
 

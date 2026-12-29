@@ -2,6 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { TechShell } from "@/components/tech/tech-shell";
 
 type Reading = {
@@ -68,7 +69,10 @@ export default function BatteryTestPage() {
   return (
     <TechShell title="Battery test">
       <p className="text-sm text-muted">
-        Flags use the 12-month DOM rule, 0.5 mΩ IR matched-pack standard, and the NGC Technician Battery Diagnostic Handout.
+        Flags use the 12-month DOM rule, 0.5 mΩ IR matched-pack standard, and the NGC Technician Battery Diagnostic Handout.{" "}
+        <Link href="/tech/sops/battery-handout" className="text-accent">
+          Open handout
+        </Link>
       </p>
       <form onSubmit={(event) => void submit(event)} className="grid gap-3">
         <label className="grid gap-1 text-sm">
@@ -107,7 +111,16 @@ export default function BatteryTestPage() {
           </select>
         </label>
         <label className="grid gap-1 text-sm">
-          Pack voltage
+          <span className="flex items-center justify-between gap-2">
+            Pack voltage
+            <Link
+              href="/tech/sops/battery-handout?item=Pack%20voltage"
+              className="flex size-11 items-center justify-center rounded-md border border-border text-sm font-semibold"
+              aria-label="Open battery handout for pack voltage"
+            >
+              ?
+            </Link>
+          </span>
           <input
             value={packVolts}
             onChange={(event) => setPackVolts(event.target.value)}
@@ -139,7 +152,16 @@ export default function BatteryTestPage() {
               ] as const
             ).map(([key, label]) => (
               <label key={key} className="grid gap-1 text-sm">
-                {label}
+                <span className="flex items-center justify-between gap-2">
+                  {label}
+                  <Link
+                    href={`/tech/sops/battery-handout?item=${encodeURIComponent(`${row.label} ${label}`)}`}
+                    className="flex size-11 items-center justify-center rounded-md border border-border text-sm font-semibold"
+                    aria-label={`Open battery handout for ${row.label} ${label}`}
+                  >
+                    ?
+                  </Link>
+                </span>
                 <input
                   value={row[key]}
                   onChange={(event) => {

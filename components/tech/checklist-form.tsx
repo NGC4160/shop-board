@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { TechShell } from "@/components/tech/tech-shell";
+import { sopIdForChecklistItem } from "@/lib/tech/sops";
 
 type Item = { id: string; title: string };
 type Answer = { id: string; result: string; note: string; photoIds: string[] };
@@ -73,7 +75,16 @@ export function ChecklistForm({
         const answer = answers.find((row) => row.id === item.id);
         return (
           <section key={item.id} className="grid gap-2 rounded-xl border border-border bg-surface p-3">
-            <h2 className="font-semibold">{item.title}</h2>
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="font-semibold">{item.title}</h2>
+              <Link
+                href={`/tech/sops/${sopIdForChecklistItem(field === "qc" ? "qc" : "inspection", item.id)}?item=${encodeURIComponent(item.title)}`}
+                className="flex size-11 items-center justify-center rounded-md border border-border text-sm font-semibold"
+                aria-label={`Open SOP for ${item.title}`}
+              >
+                ?
+              </Link>
+            </div>
             <div className="grid grid-cols-3 gap-2">
               {(["pass", "fail", "na"] as const).map((result) => (
                 <button
