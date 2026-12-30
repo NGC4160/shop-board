@@ -6,6 +6,7 @@ import {
   needsFrontDeskReply,
   publicThread,
   replaceThread,
+  setFrontDeskTyping,
   setThreadStatus,
   sortThreads,
 } from "@/lib/manager/threads";
@@ -58,6 +59,21 @@ export async function postFrontDeskReply(threadId: string, body: unknown) {
     });
     if (typeof next === "string") return next;
     return replaceThread(doc, next);
+  });
+  if (!updated.ok) {
+    return json({ ok: false, error: updated.error }, updated.error === "Thread not found" ? 404 : 400);
+  }
+  const thread = findThread(updated.doc, threadId);
+  return json({ ok: true, thread: thread ? publicThread(thread) : null });
+}
+
+export async function setFrontDeskTypingState(threadId: string, body: unknown) {
+  const record = body && typeof body === "object" ? (body as { typing?: unknown }) : {};
+  const typing = record.typing !== false;
+  const updated = await updateThreadDocument((doc) => {
+    const thread = findThread(doc, threadId);
+    if (!thread) return "Thread not found";
+    return replaceThread(doc, setFrontDeskTyping(thread, typing));
   });
   if (!updated.ok) {
     return json({ ok: false, error: updated.error }, updated.error === "Thread not found" ? 404 : 400);

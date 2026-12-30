@@ -56,6 +56,8 @@ export type ManagerThread = {
   createdByPersonId: string | null;
   messages: ThreadMessage[];
   lastReadAt: Record<string, number>;
+  /** Epoch ms when Front Desk typing expires. Null when the bot is not typing. */
+  frontDeskTypingUntil: number | null;
 };
 
 export type ThreadDocument = {
@@ -64,6 +66,8 @@ export type ThreadDocument = {
 };
 
 export const GUARDRAIL_NOTE = "Customer sends, pricing and approvals still go through Ryan.";
+export const FRONT_DESK_TYPING_TTL_MS = 90_000;
+export const FRONT_DESK_TYPING_LABEL = "Front Desk is typing…";
 
 const HCP_NUMBER = /^\d{3,8}(?:-\d{1,3})?$/;
 
@@ -161,7 +165,26 @@ export function publicThread(thread: ManagerThread, personId?: string) {
       ...message,
       authorLabel: AUTHOR_KIND_LABELS[message.authorKind],
     })),
+    typing: isFrontDeskTyping(thread),
+    typingLabel: isFrontDeskTyping(thread) ? FRONT_DESK_TYPING_LABEL : null,
+    typingUntil: isFrontDeskTyping(thread) ? thread.frontDeskTypingUntil : null,
   };
+}
+
+export function isFrontDeskTyping(thread: Pick<ManagerThread, "frontDeskTypingUntil">, now = Date.now()): boolean {
+  return typeof thread.frontDeskTypingUntil === "number" && thread.frontDeskTypingUntil > now;
+}
+
+export function setFrontDeskTyping(thread: ManagerThread, typing: boolean, now = Date.now()): ManagerThread {
+  return {
+    ...thread,
+    frontDeskTypingUntil: typing ? now + FRONT_DESK_TYPING_TTL_MS : null,
+  };
+}
+
+export function clearFrontDeskTyping(thread: ManagerThread): ManagerThread {
+  if (thread.frontDeskTypingUntil == null) return thread;
+  return { ...thread, frontDeskTypingUntil: null };
 }
 
 export function sortThreads(threads: ManagerThread[]): ManagerThread[] {
@@ -225,6 +248,7 @@ export function createThreadRecord(
     createdByPersonId: author.personId,
     messages: [message],
     lastReadAt: author.personId ? { [author.personId]: now } : {},
+    frontDeskTypingUntil: null,
   };
 }
 
@@ -259,6 +283,8 @@ export function appendMessage(
     updatedAt: now,
     messages: [...thread.messages, message],
     lastReadAt,
+    frontDeskTypingUntil:
+      input.authorKind === "front_desk_bot" ? null : (thread.frontDeskTypingUntil ?? null),
   };
 }
 

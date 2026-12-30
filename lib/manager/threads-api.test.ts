@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import { GET as listFrontDesk } from "../../app/api/manager/front-desk/threads/route.ts";
 import { GET as getFrontDesk, PATCH as patchFrontDesk } from "../../app/api/manager/front-desk/threads/[threadId]/route.ts";
 import { POST as postFrontDesk } from "../../app/api/manager/front-desk/threads/[threadId]/messages/route.ts";
+import { POST as postTyping } from "../../app/api/manager/front-desk/threads/[threadId]/typing/route.ts";
 import { GET as listThreads, POST as createThread } from "../../app/api/manager/threads/route.ts";
 import { GET as getThread, PATCH as patchThread } from "../../app/api/manager/threads/[threadId]/route.ts";
 import { POST as postMessage } from "../../app/api/manager/threads/[threadId]/messages/route.ts";
@@ -192,6 +193,68 @@ describe("manager thread API", () => {
       { params: Promise.resolve({ threadId }) },
     );
     assert.equal(botDetail.status, 200);
+  });
+
+  it("sets Front Desk typing and clears it when the bot replies", async () => {
+    const created = await createThread(
+      new Request("http://localhost/api/manager/threads?area=manager", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: cookieHeader("service-manager"),
+        },
+        body: JSON.stringify({
+          kind: "estimate",
+          hcpNumber: "3258",
+          body: "SAMPLE: need a Front Desk read.",
+        }),
+      }),
+    );
+    const createdBody = await created.json();
+    const threadId = createdBody.thread.id as string;
+
+    const missing = await postTyping(
+      new Request(`http://localhost/api/manager/front-desk/threads/${threadId}/typing`, {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ threadId }) },
+    );
+    assert.equal(missing.status, 401);
+
+    const typing = await postTyping(
+      new Request(`http://localhost/api/manager/front-desk/threads/${threadId}/typing`, {
+        method: "POST",
+        headers: { authorization: "Bearer front-desk-secret" },
+      }),
+      { params: Promise.resolve({ threadId }) },
+    );
+    assert.equal(typing.status, 200);
+    const typingBody = await typing.json();
+    assert.equal(typingBody.thread.typing, true);
+    assert.equal(typingBody.thread.typingLabel, "Front Desk is typing…");
+
+    const polled = await getThread(
+      new Request(`http://localhost/api/manager/threads/${threadId}?poll=1`, {
+        headers: { cookie: cookieHeader("service-manager") },
+      }),
+      { params: Promise.resolve({ threadId }) },
+    );
+    const polledBody = await polled.json();
+    assert.equal(polledBody.thread.typing, true);
+
+    const reply = await postFrontDesk(
+      new Request(`http://localhost/api/manager/front-desk/threads/${threadId}/messages`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer front-desk-secret",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ body: "SAMPLE: Front Desk reply." }),
+      }),
+      { params: Promise.resolve({ threadId }) },
+    );
+    const replyBody = await reply.json();
+    assert.equal(replyBody.thread.typing, false);
   });
 
   it("blocks a tech from the thread API", async () => {
