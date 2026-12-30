@@ -188,6 +188,8 @@ curl -X POST https://ngc-shop-board.vercel.app/api/parts \
   }'
 ```
 
+Expected dates are stored as `YYYY-MM-DD` and shown as that America/Chicago calendar day, including the year. The Parts process may also send `M/D/YYYY` or an ISO timestamp; those are normalized on write and on load. Shop-floor date edits save the day picked and can be cleared back to blank. Lines that are Delivered, Received, or Checked in are not marked overdue.
+
 `GET /api/parts` is open, same as `GET /api/board`. An open `/parts` page refreshes and **only reads** — it does not write unless someone on the floor actually edits a line. `POST /api/parts` and `PATCH /api/parts` are token-gated (`PARTS_WRITE_TOKEN`). Re-POST or PATCH the same `id` to update that line (omitted fields stay). Shop-floor staff mark a line **Checked in** after it is received; the row stays on the shared sheet. The Parts process later takes it off the board with `DELETE /api/parts` (same key, that `id` — JSON body or `?id=`). An unauthenticated POST, PATCH, or DELETE is rejected. Set the token on the existing **ngc-shop-board** Vercel project (Production + Preview) — do not commit it.
 
 ### What a parts writer must send

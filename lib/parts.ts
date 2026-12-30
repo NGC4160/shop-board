@@ -1,4 +1,4 @@
-import { isIsoDate, normalizeTimeframe } from "@/lib/jobs";
+import { normalizeExpectedDate } from "@/lib/parts-expected-date";
 import {
   customerNameForDestination,
   deriveDestinationFromCustomerName,
@@ -330,9 +330,7 @@ export function parsePartPatch(value: unknown): { id: string; patch: Partial<Par
   if ("carrier" in record) patch.carrier = normalizeCarrier(record.carrier);
   if ("trackingNumber" in record) patch.trackingNumber = normalizeTrackingNumber(record.trackingNumber);
   if ("expectedDate" in record) {
-    patch.expectedDate = normalizeTimeframe(
-      typeof record.expectedDate === "string" ? record.expectedDate : "",
-    );
+    patch.expectedDate = normalizeExpectedDate(record.expectedDate);
   }
   if ("note" in record) patch.note = clipText(record.note, 160);
   if (typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt)) {
@@ -394,8 +392,8 @@ export function mergePartLine(current: PartLine | null, patch: Partial<PartLine>
         : base.trackingNumber,
     expectedDate:
       patch.expectedDate !== undefined
-        ? normalizeTimeframe(patch.expectedDate)
-        : base.expectedDate,
+        ? normalizeExpectedDate(patch.expectedDate)
+        : normalizeExpectedDate(base.expectedDate),
     note: patch.note !== undefined ? clipText(patch.note, 160) : base.note,
     updatedAt:
       patch.updatedAt !== undefined && Number.isFinite(patch.updatedAt) ? patch.updatedAt : now,
@@ -505,8 +503,8 @@ export function sortParts(parts: readonly PartLine[]): PartLine[] {
   return [...parts].sort((a, b) => {
     const rank = STATUS_RANK[a.status] - STATUS_RANK[b.status];
     if (rank !== 0) return rank;
-    const aDate = isIsoDate(a.expectedDate) ? a.expectedDate : "9999-99-99";
-    const bDate = isIsoDate(b.expectedDate) ? b.expectedDate : "9999-99-99";
+    const aDate = normalizeExpectedDate(a.expectedDate) || "9999-99-99";
+    const bDate = normalizeExpectedDate(b.expectedDate) || "9999-99-99";
     if (aDate !== bDate) return aDate.localeCompare(bDate);
     const names = destinationLabel(a).localeCompare(destinationLabel(b), undefined, { sensitivity: "base" });
     if (names !== 0) return names;

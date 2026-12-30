@@ -11,7 +11,11 @@ import {
   type PartLine,
 } from "@/lib/parts";
 import { DESTINATION_TYPES, type DestinationType } from "@/lib/validate-parts";
-import { formatTimeframe, isIsoDate } from "@/lib/jobs";
+import {
+  expectedDateUrgency,
+  formatExpectedDate,
+  normalizeExpectedDate,
+} from "@/lib/parts-expected-date";
 import { cn } from "@/lib/utils";
 
 type PartsTableProps = {
@@ -387,30 +391,53 @@ function ExpectedDateField({
   part: PartLine;
   onChange: (id: string, patch: Partial<PartLine>) => boolean;
 }) {
-  const iso = isIsoDate(part.expectedDate) ? part.expectedDate : "";
-  const readable = formatTimeframe(iso);
+  const iso = normalizeExpectedDate(part.expectedDate);
+  const readable = formatExpectedDate(iso);
+  const urgency = expectedDateUrgency({ status: part.status, expectedDate: iso });
+  const urgencyLabel = urgency === "overdue" ? "Overdue" : urgency === "due-today" ? "Due today" : "";
 
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      <input
-        type="date"
-        aria-label="Expected date"
-        title={readable || "Expected date"}
-        value={iso}
-        onChange={(event) => onChange(part.id, { expectedDate: event.target.value })}
-        className="board-date h-11 min-w-0 w-full rounded-sm border border-border bg-background px-2 text-base md:text-sm"
-      />
-      {iso ? (
-        <button
-          type="button"
-          onClick={() => onChange(part.id, { expectedDate: "" })}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm border border-border"
-          title="Clear expected date"
+    <div className="parts-expected grid min-w-0 gap-1">
+      {readable ? (
+        <p
+          className={cn(
+            "parts-expected-label px-0.5 text-sm font-semibold leading-tight",
+            urgency === "overdue" && "text-danger",
+            urgency === "due-today" && "text-accent",
+          )}
         >
-          <X className="size-4" />
-          <span className="sr-only">Clear expected date</span>
-        </button>
+          {readable}
+          {urgencyLabel ? ` · ${urgencyLabel}` : ""}
+        </p>
       ) : null}
+      <div className="flex min-w-0 items-center gap-1">
+        <input
+          type="date"
+          aria-label="Expected date"
+          title={readable || "Expected date"}
+          value={iso}
+          onChange={(event) => onChange(part.id, { expectedDate: event.target.value })}
+          className={cn(
+            "board-date parts-expected-input h-11 w-full rounded-sm border bg-background px-2 text-base",
+            urgency === "overdue"
+              ? "border-danger"
+              : urgency === "due-today"
+                ? "border-accent"
+                : "border-border",
+          )}
+        />
+        {iso ? (
+          <button
+            type="button"
+            onClick={() => onChange(part.id, { expectedDate: "" })}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm border border-border"
+            title="Clear expected date"
+          >
+            <X className="size-4" />
+            <span className="sr-only">Clear expected date</span>
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }
