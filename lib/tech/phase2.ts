@@ -115,12 +115,17 @@ export function cartScopeUrl(customerName: string, jobNumber: string): string {
   return url.toString();
 }
 
-export function laborMinutes(sessions: ClockSession[], now = Date.now()): number {
-  const ms = sessions.reduce((sum, session) => {
+export function laborElapsedMs(sessions: ClockSession[], now = Date.now()): number {
+  return sessions.reduce((sum, session) => {
     const end = session.endedAt ?? now;
     return sum + Math.max(0, end - session.startedAt);
   }, 0);
-  return Math.round(ms / 60000);
+}
+
+export function laborMinutes(sessions: ClockSession[], now = Date.now()): number {
+  const ms = laborElapsedMs(sessions, now);
+  if (ms <= 0) return 0;
+  return Math.max(1, Math.round(ms / 60000));
 }
 
 export function openSession(sessions: ClockSession[], personId?: string): ClockSession | null {
@@ -143,6 +148,17 @@ export function formatLaborHours(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
   return `${hours}h ${String(mins).padStart(2, "0")}m`;
+}
+
+/** Live clock display. Seconds show only while a session is still open. */
+export function formatLaborClock(sessions: ClockSession[], now = Date.now()): string {
+  const open = sessions.some((session) => session.endedAt == null);
+  if (!open) return formatLaborHours(laborMinutes(sessions, now));
+  const totalSec = Math.floor(laborElapsedMs(sessions, now) / 1000);
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `${hours}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
 }
 
 function answerLine(

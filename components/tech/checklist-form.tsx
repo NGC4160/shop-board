@@ -23,11 +23,27 @@ export function ChecklistForm({
 }) {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     void fetch(`/api/tech/jobs/${jobNumber}/work`)
-      .then((response) => response.json())
-      .then((body) => setAnswers(body.record?.[field] ?? []));
+      .then(async (response) => {
+        const body = await response.json();
+        if (cancelled) return;
+        if (!response.ok) {
+          setLoadError(body.error || "Could not load this checklist");
+          return;
+        }
+        setAnswers(body.record?.[field] ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Could not load this checklist");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [jobNumber, field]);
 
   function update(id: string, patch: Partial<Answer>) {
@@ -41,36 +57,66 @@ export function ChecklistForm({
       body: JSON.stringify({ [field]: answers }),
     });
     setMessage(response.ok ? "Saved on this job." : "Could not save.");
+    return response.ok;
   }
 
   async function sendFindings() {
-    await save();
-    const response = await fetch(`/api/tech/jobs/${jobNumber}/findings`, { method: "POST" });
-    const body = await response.json();
-    setMessage(response.ok ? "Findings sent to Front Desk as an HCP note. No prices." : body.error || "Could not send.");
+    if (busy) return;
+    setBusy(true);
+    try {
+      const saved = await save();
+      if (!saved) return;
+      const response = await fetch(`/api/tech/jobs/${jobNumber}/findings`, { method: "POST" });
+      const body = await response.json();
+      setMessage(response.ok ? "Findings sent to Front Desk as an HCP note. No prices." : body.error || "Could not send.");
+    } catch {
+      setMessage("Could not send.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveOnly() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await save();
+    } catch {
+      setMessage("Could not save.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function addPhoto(itemId: string, file: File | undefined) {
-    if (!file) return;
+    if (!file || busy) return;
+    setBusy(true);
     const form = new FormData();
     form.set("file", file);
     form.set("kind", photoKind);
     form.set("itemId", itemId);
-    const response = await fetch(`/api/tech/jobs/${jobNumber}/photos`, { method: "POST", body: form });
-    const body = await response.json();
-    if (!response.ok) {
-      setMessage(body.error || "Photo failed");
-      return;
+    try {
+      const response = await fetch(`/api/tech/jobs/${jobNumber}/photos`, { method: "POST", body: form });
+      const body = await response.json();
+      if (!response.ok) {
+        setMessage(body.error || "Photo failed");
+        return;
+      }
+      update(itemId, {
+        photoIds: [...(answers.find((row) => row.id === itemId)?.photoIds ?? []), body.photo.id],
+      });
+      setMessage("Photo saved.");
+    } catch {
+      setMessage("Photo failed");
+    } finally {
+      setBusy(false);
     }
-    update(itemId, {
-      photoIds: [...(answers.find((row) => row.id === itemId)?.photoIds ?? []), body.photo.id],
-    });
-    setMessage("Photo saved.");
   }
 
   return (
     <TechShell title={title}>
       <p className="text-sm text-muted">Techs record findings only. Front Desk builds the estimate. No prices.</p>
+      {loadError ? <p className="text-sm text-danger">{loadError}</p> : null}
       {items.map((item) => {
         const answer = answers.find((row) => row.id === item.id);
         return (
@@ -95,7 +141,7 @@ export function ChecklistForm({
                     answer?.result === result ? "border-accent text-accent" : "border-border"
                   }`}
                 >
-                  {result === "na" ? "N/A" : result}
+                  {result === "na" ? "N/A" : result === "pass" ? "Pass" : "Fail"}
                 </button>
               ))}
             </div>
@@ -111,7 +157,7 @@ export function ChecklistForm({
                 type="file"
                 accept="image/*"
                 capture="environment"
-                className="mt-1 block w-full text-sm"
+                className="tech-file mt-1 block w-full text-sm"
                 onChange={(event) => void addPhoto(item.id, event.target.files?.[0])}
               />
             </label>
@@ -119,10 +165,10 @@ export function ChecklistForm({
           </section>
         );
       })}
-      <button type="button" onClick={() => void save()} className="h-12 rounded-md border border-border font-semibold">
+      <button type="button" disabled={busy} onClick={() => void saveOnly()} className="h-12 rounded-md border border-border font-semibold disabled:opacity-50">
         Save checklist
       </button>
-      <button type="button" onClick={() => void sendFindings()} className="h-12 rounded-md bg-accent font-semibold text-accent-ink">
+      <button type="button" disabled={busy} onClick={() => void sendFindings()} className="h-12 rounded-md bg-accent font-semibold text-accent-ink disabled:opacity-50">
         Send findings to Front Desk
       </button>
       {message ? <p className="text-sm text-muted">{message}</p> : null}

@@ -10,15 +10,29 @@ export default function TechSopsPage() {
   const [query, setQuery] = useState("");
   const [docs, setDocs] = useState<SopRow[]>([]);
   const [mock, setMock] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     void fetch(`/api/tech/sops?q=${encodeURIComponent(query)}`)
-      .then((response) => response.json())
-      .then((body) => {
+      .then(async (response) => {
+        const body = await response.json();
         if (cancelled) return;
+        if (!response.ok) {
+          setError(body.error || "Could not load procedures");
+          setDocs([]);
+          return;
+        }
+        setError("");
         setDocs(body.docs ?? []);
         setMock(Boolean(body.mock));
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load procedures");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -28,9 +42,15 @@ export default function TechSopsPage() {
   return (
     <TechShell title="Procedures">
       {mock ? <p className="text-sm text-accent">Mock SOP index until Drive credentials are set.</p> : null}
+      {loading ? <p className="text-sm text-muted">Loading procedures…</p> : null}
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {!loading && !error && docs.length === 0 ? <p className="text-sm text-muted">No procedures match that search.</p> : null}
       <input
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setLoading(true);
+          setQuery(event.target.value);
+        }}
         placeholder="Search procedures"
         className="h-12 rounded-md border border-border bg-surface px-3"
       />

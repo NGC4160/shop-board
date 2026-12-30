@@ -66,18 +66,37 @@ export async function listTechJobRecords(): Promise<TechJobRecord[]> {
   return Object.values(doc.jobs);
 }
 
+let jobWriteChain: Promise<unknown> = Promise.resolve();
+
+function enqueueJobWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = jobWriteChain.then(task, task);
+  jobWriteChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export async function updateTechJobRecord(
   jobNumber: string,
   mutate: (record: TechJobRecord) => TechJobRecord | string,
 ): Promise<{ ok: true; record: TechJobRecord } | { ok: false; error: string }> {
-  const doc = await readDoc();
-  const current = doc.jobs[jobNumber] ?? emptyJobRecord(jobNumber);
-  const next = mutate({ ...current, clock: [...current.clock], photos: [...current.photos] });
-  if (typeof next === "string") return { ok: false, error: next };
-  next.updatedAt = Date.now();
-  doc.jobs[jobNumber] = next;
-  await writeDoc(doc);
-  return { ok: true, record: next };
+  return enqueueJobWrite(async () => {
+    const doc = await readDoc();
+    const current = doc.jobs[jobNumber] ?? emptyJobRecord(jobNumber);
+    const next = mutate({
+      ...current,
+      clock: current.clock.map((session) => ({ ...session })),
+      photos: [...current.photos],
+      inspection: current.inspection.map((row) => ({ ...row, photoIds: [...row.photoIds] })),
+      qc: current.qc.map((row) => ({ ...row, photoIds: [...row.photoIds] })),
+    });
+    if (typeof next === "string") return { ok: false, error: next };
+    next.updatedAt = Date.now();
+    doc.jobs[jobNumber] = next;
+    await writeDoc(doc);
+    return { ok: true, record: next };
+  });
 }
 
 export async function saveTechPhoto(meta: TechPhotoMeta, bytes: Buffer): Promise<void> {
