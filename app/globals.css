@@ -248,9 +248,9 @@
     --parts-vendor-w: 7.5rem;
     --parts-status-w: 16.75rem;
     --parts-tracking-w: 7.5rem;
-    --parts-date-w: 10.25rem;
+    --parts-date-w: 16.5rem;
     --parts-note-w: 5.25rem;
-    --parts-min-w: 89.5rem;
+    --parts-min-w: 95.75rem;
     table-layout: fixed;
     border-collapse: separate;
     border-spacing: 0;
@@ -364,6 +364,14 @@
     color-scheme: dark;
   }
 
+  .parts-expected-input {
+    min-width: 11.75rem;
+  }
+
+  .parts-expected-label {
+    white-space: nowrap;
+  }
+
   .board-date::-webkit-calendar-picker-indicator {
     cursor: pointer;
     opacity: 0.85;
@@ -414,9 +422,9 @@
       --parts-vendor-w: 6.5rem;
       --parts-status-w: 16.5rem;
       --parts-tracking-w: 7.25rem;
-      --parts-date-w: 10rem;
+      --parts-date-w: 16.25rem;
       --parts-note-w: 5rem;
-      --parts-min-w: 80.75rem;
+      --parts-min-w: 87rem;
     }
   }
 
