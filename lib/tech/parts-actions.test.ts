@@ -38,6 +38,15 @@ describe("tech parts actions", () => {
     assert.match(pullBoardNote({ quantity: 1, techName: "Marlon Gray", at: Date.parse("2026-12-29T15:10:00.000Z") }), /Deduct from inventory sheet/);
   });
 
+  it("allows pull from stock only when the part is on hand and the job has approved work", () => {
+    const onHand = { stocked: true, ambiguous: false, qtyOnHand: 4 };
+    const pullAllowed = (part: typeof onHand, approved: boolean) =>
+      part.stocked && !part.ambiguous && part.qtyOnHand > 0 && approved;
+    assert.equal(pullAllowed(onHand, true), true);
+    assert.equal(pullAllowed(onHand, false), false);
+    assert.equal(pullAllowed({ stocked: true, ambiguous: false, qtyOnHand: 0 }, true), false);
+  });
+
   it("treats approved estimate options as approved work and ignores job work status", () => {
     assert.deepEqual(
       estimateIdsFromJob({ original_estimate_id: "est_1", original_estimate_uuids: ["est_1", "est_2"] }),

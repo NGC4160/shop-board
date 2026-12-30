@@ -144,7 +144,12 @@
 
   .board-scroll {
     min-width: 0;
+    max-width: 100%;
     overflow: auto;
+    /* Keep a wide sheet's internal scroll from widening the phone page.
+       Long parts notes give inputs a large scrollWidth that otherwise
+       expands the layout viewport. */
+    contain: paint;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     overscroll-behavior-y: none;
