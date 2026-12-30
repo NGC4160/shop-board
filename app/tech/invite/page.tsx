@@ -25,7 +25,15 @@ function InviteAccept() {
           setError(body?.error || "Invite failed");
           return;
         }
-        router.replace("/tech");
+        const session = await fetch("/api/tech/session").then((row) => row.json()).catch(() => null);
+        const role = session?.person?.role;
+        const next =
+          role === "service_manager" || role === "admin"
+            ? "/manager"
+            : role === "office"
+              ? "/office"
+              : "/tech";
+        router.replace(next);
         router.refresh();
       })
       .catch(() => {

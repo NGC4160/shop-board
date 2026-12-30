@@ -12,6 +12,8 @@ Housecall Pro stays the system of record. All HCP calls go through `lib/tech/hcp
 | Christine White | Admin / office |
 | Marlon Gray | Tech |
 | Hayden Silva | Tech |
+| Service Manager | Service manager (`/manager`) |
+| Office Staff | Office (`/office`) |
 
 Techs see assigned jobs, battery entry, stock qty, and the two parts actions. They never see prices, invoices, pay, HR, or HCP Misc Job Inputs. Gate-code-looking text is scrubbed before it is shown.
 
@@ -20,7 +22,7 @@ Techs see assigned jobs, battery entry, stock qty, and the two parts actions. Th
 No passwords are stored. Each person gets a one-time invite link.
 
 1. Set `TECH_APP_SESSION_SECRET` on the existing **ngc-shop-board** Vercel project (Production + Preview). Do not change the Vercel plan.
-2. Set the four `TECH_APP_EMAIL_*` values to each person's email. Confirm the addresses with Ryan before sending anything.
+2. Set the `TECH_APP_EMAIL_*` values to each person's email, including `TECH_APP_EMAIL_SERVICE_MANAGER` and `TECH_APP_EMAIL_OFFICE_STAFF` when those people need invites. Confirm the addresses with Ryan before sending anything.
 3. Deploy this branch (preview is enough for a first bay test).
 4. The first admin cannot use Admin yet. Set `TECH_APP_BOOTSTRAP_SECRET` on the Vercel project to a long random value you can read, then create Ryan's one-time link with that secret. Put the address stored in `TECH_APP_EMAIL_RYAN_WHITE` in the JSON body. The link works once and expires in 30 minutes. When `TECH_APP_BOOTSTRAP_SECRET` is set, `CRON_SECRET` and `PARTS_WRITE_TOKEN` are not accepted. If the dedicated secret is unset, those two existing secrets still work.
 
@@ -103,6 +105,8 @@ New for `/tech`:
 | `TECH_APP_EMAIL_CHRISTINE_WHITE` | Yes to invite Christine | Login email match. |
 | `TECH_APP_EMAIL_MARLON_GRAY` | Yes to invite Marlon | Login email match. |
 | `TECH_APP_EMAIL_HAYDEN_SILVA` | Yes to invite Hayden | Login email match. |
+| `TECH_APP_EMAIL_SERVICE_MANAGER` | Yes to invite the service manager | Login email match for `/manager`. |
+| `TECH_APP_EMAIL_OFFICE_STAFF` | Yes to invite extra office staff | Login email match for `/office`. |
 | `HCP_API_KEY` / `HOUSECALL_PRO_API_KEY` | Yes for live jobs | Read jobs, employees, notes, checklists. Writes job notes and photo attachments. Prefer a key that can write both. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Yes for a private sheet or live SOPs | Service-account JSON with Sheets read and Drive read. Share the inventory sheet and Procedures folder with that service account email. |
 | `GOOGLE_SHEETS_API_KEY` | Only if the sheet is link-readable | Fallback when no service account is set. Cost columns are dropped. |

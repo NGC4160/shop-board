@@ -26,6 +26,7 @@ Every floor field edits **inline**. There is no fat top chrome (no Add cart butt
 - **Parts board** at `/parts` — incoming parts and where they are going (separate shared store from jobs)
 - **Inventory** at `/inventory` — on-hand stock stored in that same parts document
 - **Tech app** at `/tech` — private phone app for techs. Phases 1 through 3. See `TECH_APP.md`.
+- **Service manager** at `/manager` — mobile threads for the service manager to discuss open jobs and estimates with Front Desk. Office staff use `/office`. See below.
 - **Wall display** at `/wall` for the shop TV (read-only grouping by stage — not an editing board)
 - **Keyboard:** `N` add cart locally, `Esc` abandon a blank add
 - **Timeframe filter** (calendar date picker in the thin top bar) shows only jobs whose **Date started** is that America/Chicago day. Jobs without a start date (`—`, Unscheduled, or missing `schedule.scheduled_start`) are hidden while the filter is on. Clear the date to see the full board again. The per-row **Timeframe** column is still a local promised date and does not filter the list.
@@ -243,6 +244,48 @@ Optional: `HOUSECALL_PRO_AUTH_SCHEME=bearer` if the key is a Bearer token instea
 Without `HOUSECALL_PRO_API_KEY`, job-number sort still ships, and the 7am cron/route still runs as a stub that reports the missing token. Live HCP job refresh is blocked until the key is set.
 
 Generate the key in Housecall Pro (MAX plan, Admin user): **My Apps → API Key Management → Generate API Key**.
+
+## Service manager (`/manager`) and office (`/office`)
+
+Phase 1 is a phone UI for the service manager to see open Housecall Pro jobs and estimates (reads only) and to discuss them with Front Desk. Office staff (Christine and admin) open `/office` to read every thread and join it. Sign-in is the same invite cookie as `/tech`. New roster roles: `service_manager` and `office`. Ryan and Christine stay `admin` and can switch between the two views.
+
+Threads live in the existing Vercel Blob store (`ngc-manager-threads.json`), not a new database. Each thread is tied to an HCP job number, an HCP estimate number, or is general. Replies are labeled **Service Manager**, **Front Desk bot**, or **office staff**, with America/Chicago timestamps, unread counts, and status **Open**, **Waiting on Front Desk**, **Waiting on Service Manager**, or **Resolved**. Photos stay in this app. Nothing here sends HCP messages, estimates, invoices, texts, or emails. Nothing here changes prices or deletes HCP data. Each thread shows: **Customer sends, pricing and approvals still go through Ryan.**
+
+The Front Desk bot is outside this app. It uses a bearer token, same pattern as `/api/parts` writes.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/manager/front-desk/threads` | Threads that need a Front Desk reply. `?needsReply=0` lists every thread. |
+| `GET` | `/api/manager/front-desk/threads/:id` | One thread and its messages. |
+| `GET` | `/api/manager/front-desk/threads/:id/messages` | Same thread payload (messages included). |
+| `POST` | `/api/manager/front-desk/threads/:id/messages` | Post a Front Desk bot reply. JSON `{ "body": "…" }`. |
+| `PATCH` | `/api/manager/front-desk/threads/:id` | Set status. JSON `{ "status": "waiting_on_service_manager" }` (`open`, `waiting_on_front_desk`, `waiting_on_service_manager`, `resolved`). |
+
+```bash
+curl -sS https://ngc-shop-board.vercel.app/api/manager/front-desk/threads \
+  -H "Authorization: Bearer $FRONT_DESK_API_TOKEN"
+
+curl -sS -X POST https://ngc-shop-board.vercel.app/api/manager/front-desk/threads/THREAD_ID/messages \
+  -H "Authorization: Bearer $FRONT_DESK_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"body":"SAMPLE: Front Desk draft only. No customer send."}'
+```
+
+Unauthenticated Front Desk calls return 401. If `FRONT_DESK_API_TOKEN` is unset, those routes return 503.
+
+Optional outbound webhook: when a service manager posts, the app POSTs a signed JSON notification if both `FRONT_DESK_WEBHOOK_URL` and `FRONT_DESK_WEBHOOK_SECRET` are set. Headers: `X-NGC-Timestamp` (unix ms) and `X-NGC-Signature: sha256=<hex HMAC of timestamp.body>`. If either env var is missing, the webhook is a no-op.
+
+Set on the existing **ngc-shop-board** Vercel project (Production + Preview). Never commit the values.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `FRONT_DESK_API_TOKEN` | Yes, for the Front Desk bot | Bearer secret for `/api/manager/front-desk/*`. |
+| `FRONT_DESK_WEBHOOK_URL` | No | Bot URL that receives new service manager messages. |
+| `FRONT_DESK_WEBHOOK_SECRET` | No | HMAC secret for that webhook. Both URL and secret must be set. |
+| `TECH_APP_EMAIL_SERVICE_MANAGER` | Yes to invite the service manager | Login email match. |
+| `TECH_APP_EMAIL_OFFICE_STAFF` | Yes to invite extra office staff | Login email match. Christine can use `/office` as admin. |
+| `TECH_APP_SESSION_SECRET` | Yes | Same cookie secret as `/tech`. |
+| `MANAGER_SAMPLE_THREADS` | No | `1` seeds SAMPLE threads. Preview and local seed by default. `0` disables. |
 
 ## Local run
 

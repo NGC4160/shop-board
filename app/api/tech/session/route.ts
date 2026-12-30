@@ -16,7 +16,10 @@ function secureCookie(request: Request): boolean {
 
 export async function GET(request: Request) {
   const person = personFromRequest(request);
-  const mock = process.env.TECH_APP_MOCK === "1" || process.env.VERCEL !== "1";
+  const mock =
+    process.env.TECH_APP_MOCK === "1" ||
+    process.env.VERCEL_ENV === "preview" ||
+    process.env.VERCEL !== "1";
   return Response.json({
     ok: true,
     person: person
@@ -52,7 +55,9 @@ export async function POST(request: Request) {
 
   const allowMock =
     body.mock === true &&
-    (process.env.TECH_APP_MOCK === "1" || (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "production"));
+    (process.env.TECH_APP_MOCK === "1" ||
+      process.env.VERCEL_ENV === "preview" ||
+      (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "production"));
   if (allowMock && body.personId) {
     const person = findPersonById(body.personId);
     if (!person) return Response.json({ ok: false, error: "Unknown person" }, { status: 401 });
