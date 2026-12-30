@@ -47,7 +47,7 @@ To cut someone off, stop issuing invites and rotate `TECH_APP_SESSION_SECRET`.
 
 - **My jobs today** — assigned HCP jobs, complaint, Fred Tomaro notes, checklist view.
 - **Battery test** — pack and battery voltages, SG, IR, DOM. Flags 12-month DOM, 0.5 mΩ IR matched pack, and Handout thresholds. Writes a price-free note to the HCP job.
-- **Parts** — Actual Inventory name, bin, qty. **Pull from stock** when qty on hand is greater than 0. **Needs ordering** when the part is out of stock or not stocked, and only on jobs with approved work. Job card shows board ETAs.
+- **Parts** — Actual Inventory name, bin, qty. **Pull from stock** when qty on hand is greater than 0 and the job's work or estimate is approved. Otherwise the button stays visible and disabled with a short reason. **Needs ordering** when the part is out of stock or not stocked, and only on jobs with approved work. Job card shows board ETAs.
 
 HCP cannot tick native checklist boxes from this API. Checklist answers and battery results go back as job notes only.
 
@@ -57,7 +57,7 @@ HCP cannot tick native checklist boxes from this API. Checklist answers and batt
 - **Curtis rule** — the job asks whether the cart has a Curtis controller. Yes requires a before scan and an after scan before Ready for Pickup. No hides the Curtis scan prompts.
 - **CartScope** — job card opens `https://cart-scope.vercel.app/` with `lastName` and `job`. CartScope is not rebuilt here.
 - **7-Point and trimmed QC** — mobile findings with photos. **Send findings to Front Desk** writes one HCP note marked for the estimate. Techs never price anything.
-- **Clock and status** — Clock on / Clock off, plus In Progress, Waiting on Parts, Ready for QC, and Ready for Pickup. Stored in the tech app. Clock-off and status changes post a price-free HCP note. The shop board reads `/api/board/tech-feed` for status and labor minutes.
+- **Clock and status** — Clock on / Clock off, plus In Progress, Waiting on Parts, Ready for QC, and Ready for Pickup. Stored in the tech app only. Clock-off and status changes post a price-free HCP note. Tech status is not written to the HCP job work status. The shop board reads `/api/board/tech-feed` for status and labor minutes.
 
 Phase 2 uses the same Phase 1 env vars. Live HCP attachments also need an HCP key that can write attachments. Without keys, photo and note writes stay in mock mode.
 
@@ -120,9 +120,10 @@ New for `/tech`:
 
 The job card **Parts** button opens `/tech/parts?job=`. After a tech picks a part, the app re-reads inventory qty on the server.
 
-- **Pull from stock** shows only when the inventory sheet qty on hand is greater than 0 (same name or part number, bins summed). It posts a price-free HCP job note with part, qty, tech, Chicago time, and job number, then writes a parts board line. It does not place an order and it does not show prices. Qty cannot exceed on-hand.
+- **Pull from stock** is available only when the inventory sheet qty on hand is greater than 0 (same name or part number, bins summed) and the job's work or estimate is approved. It posts a price-free HCP job note with part, qty, tech, Chicago time, and job number, then writes a parts board line. It does not place an order and it does not show prices. Qty cannot exceed on-hand. On a job without approved work, the button stays visible and disabled with a short reason, and the server rejects the pull.
 - **Needs ordering** is for a part that is out of stock (qty 0) or not on the inventory sheet. It writes the existing **Requested** board line with part, qty, tech, HCP job number, and note. It shows only when the job has approved work.
 - On a job without approved work, **Needs ordering** is hidden. The screen points the tech to **Findings to Front Desk** on the 7-Point page.
+- Tech job status stays in the tech app. It posts the job note and is not synced to the HCP work status.
 
 ### Approved work
 

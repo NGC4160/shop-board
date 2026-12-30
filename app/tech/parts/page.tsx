@@ -12,6 +12,8 @@ type ActionState = {
   approvalReason: string;
   findingsPath: string;
   canPull: boolean;
+  onHand: boolean;
+  pullBlockedReason: string;
   canOrder: boolean;
   showFindings: boolean;
   ambiguous: boolean;
@@ -80,6 +82,8 @@ function PartsLookup() {
           approvalReason: body.approvalReason || "",
           findingsPath: body.findingsPath || `/tech/jobs/${jobNumber.trim()}/inspect`,
           canPull: Boolean(body.canPull),
+          onHand: Boolean(body.onHand),
+          pullBlockedReason: body.pullBlockedReason || "",
           canOrder: Boolean(body.canOrder),
           showFindings: Boolean(body.showFindings),
           ambiguous: Boolean(body.ambiguous),
@@ -186,15 +190,25 @@ function PartsLookup() {
             className="h-12 rounded-md border border-border bg-surface-2 px-3 text-foreground"
           />
         </label>
-        {actions?.canPull ? (
-          <button
-            type="button"
-            className="h-12 rounded-md bg-accent font-semibold text-accent-ink disabled:opacity-50"
-            disabled={busy}
-            onClick={() => void submit("pull")}
-          >
-            Pull from stock
-          </button>
+        {actions?.onHand ? (
+          <div className="grid gap-2">
+            <button
+              type="button"
+              className="h-12 rounded-md bg-accent font-semibold text-accent-ink disabled:opacity-50"
+              disabled={busy || !actions.canPull}
+              onClick={() => {
+                if (!actions.canPull) return;
+                void submit("pull");
+              }}
+            >
+              Pull from stock
+            </button>
+            {!actions.canPull ? (
+              <p className="text-sm text-muted">
+                {actions.pullBlockedReason || "This job has no approved work. Send findings to Front Desk."}
+              </p>
+            ) : null}
+          </div>
         ) : null}
         {actions?.canOrder ? (
           <button
@@ -222,7 +236,7 @@ function PartsLookup() {
             </Link>
           </div>
         ) : null}
-        {actions && !actions.canPull && !actions.canOrder && !actions.showFindings && part.trim() && jobNumber.trim() ? (
+        {actions && !actions.onHand && !actions.canOrder && !actions.showFindings && part.trim() && jobNumber.trim() ? (
           <p className="text-sm text-muted">Enter a job and part to see Pull from stock or Needs ordering.</p>
         ) : null}
         {message ? <p className="text-sm text-muted">{message}</p> : null}

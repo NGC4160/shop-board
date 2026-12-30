@@ -88,8 +88,9 @@ export async function GET(request: Request) {
   const match = partDescription ? matchStock(stock.items, partDescription) : null;
   const approval = await resolveApprovedWork(jobNumber);
   const ambiguous = Boolean(match?.ambiguous);
-  const canPull = Boolean(match && match.stocked && !ambiguous && match.qtyOnHand > 0);
-  const needsOrder = Boolean(match && !ambiguous && !canPull);
+  const onHand = Boolean(match && match.stocked && !ambiguous && match.qtyOnHand > 0);
+  const canPull = onHand && approval.approved;
+  const needsOrder = Boolean(match && !ambiguous && !onHand);
   return Response.json({
     ok: true,
     mock: stock.mock,
@@ -99,7 +100,9 @@ export async function GET(request: Request) {
     findingsPath: `/tech/jobs/${jobNumber}/inspect`,
     stock: match,
     ambiguous,
+    onHand,
     canPull,
+    pullBlockedReason: onHand && !approval.approved ? approval.reason : "",
     canOrder: needsOrder && approval.approved,
     showFindings: needsOrder && !approval.approved,
   });
@@ -142,6 +145,17 @@ export async function POST(request: Request) {
       return Response.json(
         { ok: false, error: `Only ${match.qtyOnHand} on hand.` },
         { status: 400 },
+      );
+    }
+    const approval = await resolveApprovedWork(jobNumber);
+    if (!approval.approved) {
+      return Response.json(
+        {
+          ok: false,
+          error: approval.reason,
+          findingsPath,
+        },
+        { status: 403 },
       );
     }
     const at = Date.now();
