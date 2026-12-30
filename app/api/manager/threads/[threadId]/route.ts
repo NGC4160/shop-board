@@ -1,5 +1,5 @@
 import { requireThreadPerson } from "@/lib/manager/request-auth";
-import { updateThreadDocument } from "@/lib/manager/thread-store";
+import { readThreadDocument, updateThreadDocument } from "@/lib/manager/thread-store";
 import {
   findThread,
   markThreadRead,
@@ -17,6 +17,13 @@ export async function GET(
   const person = requireThreadPerson(request);
   if (person instanceof Response) return person;
   const { threadId } = await context.params;
+  const poll = new URL(request.url).searchParams.get("poll") === "1";
+  if (poll) {
+    const doc = await readThreadDocument();
+    const thread = findThread(doc, threadId);
+    if (!thread) return Response.json({ ok: false, error: "Thread not found" }, { status: 404 });
+    return Response.json({ ok: true, thread: publicThread(thread, person.id) });
+  }
   const marked = await updateThreadDocument((doc) => {
     const thread = findThread(doc, threadId);
     if (!thread) return "Thread not found";

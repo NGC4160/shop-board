@@ -9,7 +9,7 @@ import {
   replaceThread,
   type ThreadPhotoMeta,
 } from "@/lib/manager/threads";
-import { notifyFrontDeskOfServiceManagerMessage } from "@/lib/manager/webhook";
+import { buildFrontDeskWebhookPayload, scheduleFrontDeskThreadMessage } from "@/lib/manager/webhook";
 import { scrubGateCodes } from "@/lib/tech/scrub";
 
 export const dynamic = "force-dynamic";
@@ -83,17 +83,23 @@ export async function POST(
     );
   }
   const thread = findThread(updated.doc, threadId);
-  if (thread && authorKind === "service_manager" && messageId) {
-    void notifyFrontDeskOfServiceManagerMessage({
-      event: "service_manager.message",
-      threadId: thread.id,
-      messageId,
-      kind: thread.kind,
-      hcpNumber: thread.hcpNumber,
-      title: thread.title,
-      status: thread.status,
-      createdAt: Date.now(),
-    });
+  const posted = thread?.messages.find((message) => message.id === messageId);
+  if (thread && posted) {
+    scheduleFrontDeskThreadMessage(
+      buildFrontDeskWebhookPayload({
+        threadId: thread.id,
+        messageId: posted.id,
+        authorKind: posted.authorKind,
+        authorName: posted.authorName,
+        body: posted.body,
+        kind: thread.kind,
+        hcpNumber: thread.hcpNumber,
+        title: thread.title,
+        status: thread.status,
+        createdAt: posted.createdAt,
+        messages: thread.messages,
+      }),
+    );
   }
   return Response.json({ ok: true, thread: thread ? publicThread(thread, person.id) : null });
 }

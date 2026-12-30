@@ -28,7 +28,15 @@ function hasBlobToken() {
 
 function normalizeDoc(parsed: Partial<ThreadDocument> | null | undefined): ThreadDocument {
   const threads = Array.isArray(parsed?.threads) ? parsed.threads : [];
-  return { version: 1, threads };
+  return {
+    version: 1,
+    threads: threads.map((thread) => ({
+      ...thread,
+      lastReadAt: thread.lastReadAt && typeof thread.lastReadAt === "object" ? thread.lastReadAt : {},
+      frontDeskTypingUntil:
+        typeof thread.frontDeskTypingUntil === "number" ? thread.frontDeskTypingUntil : null,
+    })),
+  };
 }
 
 async function readRawDoc(): Promise<ThreadDocument | null> {

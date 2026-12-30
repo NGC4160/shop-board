@@ -18,6 +18,7 @@ export function sampleThreadDocument(): ThreadDocument {
     updatedAt: SAMPLE_NOW - 600_000,
     createdByPersonId: "service-manager",
     lastReadAt: { "service-manager": SAMPLE_NOW - 600_000 },
+    frontDeskTypingUntil: null,
     messages: [
       {
         id: "sample-msg-1",
@@ -59,6 +60,7 @@ export function sampleThreadDocument(): ThreadDocument {
     updatedAt: SAMPLE_NOW - 300_000,
     createdByPersonId: "service-manager",
     lastReadAt: {},
+    frontDeskTypingUntil: null,
     messages: [
       {
         id: "sample-msg-4",
@@ -91,6 +93,7 @@ export function sampleThreadDocument(): ThreadDocument {
     updatedAt: SAMPLE_NOW - 10_800_000,
     createdByPersonId: "office-staff",
     lastReadAt: { "office-staff": SAMPLE_NOW - 10_800_000 },
+    frontDeskTypingUntil: null,
     messages: [
       {
         id: "sample-msg-6",

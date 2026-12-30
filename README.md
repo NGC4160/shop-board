@@ -258,11 +258,15 @@ The Front Desk bot is outside this app. It uses a bearer token, same pattern as 
 | `GET` | `/api/manager/front-desk/threads` | Threads that need a Front Desk reply. `?needsReply=0` lists every thread. |
 | `GET` | `/api/manager/front-desk/threads/:id` | One thread and its messages. |
 | `GET` | `/api/manager/front-desk/threads/:id/messages` | Same thread payload (messages included). |
-| `POST` | `/api/manager/front-desk/threads/:id/messages` | Post a Front Desk bot reply. JSON `{ "body": "…" }`. |
+| `POST` | `/api/manager/front-desk/threads/:id/messages` | Post a Front Desk bot reply. JSON `{ "body": "…" }`. Clears typing. |
+| `POST` | `/api/manager/front-desk/threads/:id/typing` | Show **Front Desk is typing…** for about 90 seconds. Optional JSON `{ "typing": false }` clears it. |
 | `PATCH` | `/api/manager/front-desk/threads/:id` | Set status. JSON `{ "status": "waiting_on_service_manager" }` (`open`, `waiting_on_front_desk`, `waiting_on_service_manager`, `resolved`). |
 
 ```bash
 curl -sS https://ngc-shop-board.vercel.app/api/manager/front-desk/threads \
+  -H "Authorization: Bearer $FRONT_DESK_API_TOKEN"
+
+curl -sS -X POST https://ngc-shop-board.vercel.app/api/manager/front-desk/threads/THREAD_ID/typing \
   -H "Authorization: Bearer $FRONT_DESK_API_TOKEN"
 
 curl -sS -X POST https://ngc-shop-board.vercel.app/api/manager/front-desk/threads/THREAD_ID/messages \
@@ -273,14 +277,55 @@ curl -sS -X POST https://ngc-shop-board.vercel.app/api/manager/front-desk/thread
 
 Unauthenticated Front Desk calls return 401. If `FRONT_DESK_API_TOKEN` is unset, those routes return 503.
 
-Optional outbound webhook: when a service manager posts, the app POSTs a signed JSON notification if both `FRONT_DESK_WEBHOOK_URL` and `FRONT_DESK_WEBHOOK_SECRET` are set. Headers: `X-NGC-Timestamp` (unix ms) and `X-NGC-Signature: sha256=<hex HMAC of timestamp.body>`. If either env var is missing, the webhook is a no-op.
+The open `/manager` and `/office` thread view polls every 1.5 seconds while the tab is visible, shows the user's own message immediately, and shows **Front Desk is typing…** when the bot calls the typing endpoint.
+
+Optional outbound webhook: when a service manager or office user posts, the app POSTs a signed JSON notification if both `FRONT_DESK_WEBHOOK_URL` and `FRONT_DESK_WEBHOOK_SECRET` are set. The send is scheduled with Next.js `after()` so the user's post returns immediately. If either env var is missing, the webhook is a no-op.
+
+Header the Grok Bot routine webhook expects:
+
+```
+Stripe-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with FRONT_DESK_WEBHOOK_SECRET>
+```
+
+The app also sends `X-NGC-Timestamp` (unix seconds) and `X-NGC-Signature: sha256=<same hex>`.
+
+Payload:
+
+```json
+{
+  "event": "thread.message",
+  "threadId": "…",
+  "messageId": "…",
+  "author": { "kind": "service_manager", "name": "Service Manager", "label": "Service Manager" },
+  "body": "…",
+  "kind": "job",
+  "hcpNumber": "173901",
+  "jobNumber": "173901",
+  "estimateNumber": null,
+  "title": "Job #173901",
+  "status": "waiting_on_front_desk",
+  "createdAt": 0,
+  "messages": [
+    {
+      "id": "…",
+      "body": "…",
+      "authorKind": "service_manager",
+      "authorName": "Service Manager",
+      "authorLabel": "Service Manager",
+      "createdAt": 0
+    }
+  ]
+}
+```
+
+`messages` is the last 10 messages in the thread, including the one just posted. `kind` is `job`, `estimate`, or `general`.
 
 Set on the existing **ngc-shop-board** Vercel project (Production + Preview). Never commit the values.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `FRONT_DESK_API_TOKEN` | Yes, for the Front Desk bot | Bearer secret for `/api/manager/front-desk/*`. |
-| `FRONT_DESK_WEBHOOK_URL` | No | Bot URL that receives new service manager messages. |
+| `FRONT_DESK_WEBHOOK_URL` | No | Bot URL that receives new service manager or office messages. |
 | `FRONT_DESK_WEBHOOK_SECRET` | No | HMAC secret for that webhook. Both URL and secret must be set. |
 | `TECH_APP_EMAIL_SERVICE_MANAGER` | Yes to invite the service manager | Login email match. |
 | `TECH_APP_EMAIL_OFFICE_STAFF` | Yes to invite extra office staff | Login email match. Christine can use `/office` as admin. |
