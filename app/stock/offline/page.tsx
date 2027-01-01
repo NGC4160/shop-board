@@ -13,6 +13,11 @@ export default function StockOfflinePage() {
         dangerouslySetInnerHTML={{
           __html: `
             (function () {
+              var back = "/stock";
+              try {
+                var saved = sessionStorage.getItem("ngc-stock-back");
+                if (saved && saved.indexOf("/stock") === 0 && saved.indexOf("/stock/offline") !== 0) back = saved;
+              } catch (e) {}
               function count() {
                 try {
                   var rows = JSON.parse(localStorage.getItem("ngc-stock-waiting") || "[]");
@@ -22,12 +27,18 @@ export default function StockOfflinePage() {
               function show() {
                 var n = count();
                 var el = document.getElementById("stock-waiting");
-                if (el) el.textContent = n === 1 ? "1 waiting to send" : n + " waiting to send";
+                if (el) el.textContent = n === 1 ? "1 save waiting to send" : n + " saves waiting to send";
               }
-              function back() { location.replace("/stock"); }
+              function go() { location.replace(back); }
+              function ping() {
+                fetch("/api/stock?revisionOnly=1", { cache: "no-store" }).then(function (res) {
+                  if (res.ok || res.status === 401) go();
+                }).catch(function () {});
+              }
               show();
-              window.addEventListener("online", back);
-              if (navigator.onLine) back();
+              window.addEventListener("online", go);
+              setInterval(function () { show(); ping(); }, 2000);
+              ping();
             })();
           `,
         }}

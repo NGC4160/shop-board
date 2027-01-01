@@ -62,6 +62,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const successRef = useRef<HTMLDivElement>(null);
   const queuedRef = useRef(false);
   const queuedMany = useRef(false);
+  const queuedCount = useRef(0);
   const opener = useRef<"receive" | "use" | "count" | null>(startAction ?? null);
   const receiveBtn = useRef<HTMLButtonElement>(null);
   const useBtn = useRef<HTMLButtonElement>(null);
@@ -129,7 +130,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         setAction(null);
         setPendingQty(null);
         setSuccess({
-          text: queuedMany.current ? "Sent. The waiting saves are saved." : "Sent. The waiting save is saved.",
+          text: queuedCount.current > 1 ? `Sent ${queuedCount.current} changes` : "Sent 1 change",
           movementId: "",
         });
         focusOpener();
@@ -188,6 +189,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       queuedRef.current = true;
       const waiting = waitingCount();
       queuedMany.current = waiting > 1;
+      queuedCount.current = waiting;
       if (item) setPendingQty(pendingOnHand(item.id, item.qtyOnHand));
       setSuccess({
         text:
@@ -226,7 +228,8 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     }
   }
 
-  const status = item ? stockStatus(item.qtyOnHand, item.lowStock) : null;
+  const shownQty = pendingQty ?? item?.qtyOnHand ?? 0;
+  const status = item ? stockStatus(shownQty, item.lowStock || shownQty <= 0) : null;
 
   return (
     <StockShell title={item?.name || "Item"}>

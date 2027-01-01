@@ -262,6 +262,16 @@ body:has(.stock-app) {
   margin-top: 12px;
 }
 
+.stock-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stock-search {
+  margin-bottom: 12px;
+}
+
 .stock-chips {
   display: flex;
   flex-wrap: wrap;

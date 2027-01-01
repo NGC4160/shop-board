@@ -112,7 +112,7 @@ export function StockShell({
           All history
         </Link>
       </div>
-      <div id="stock-main">{children}</div>
+      <div id="stock-main" className="stock-main">{children}</div>
     </div>
   );
 }
