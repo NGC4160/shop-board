@@ -1,0 +1,70 @@
+import {
+  locationsForSession,
+  openSession,
+  presentSession,
+  startMonthlyCount,
+} from "@/lib/stock/monthly";
+import {
+  actorFrom,
+  readJson,
+  readStockDocument,
+  requireStockAdmin,
+  requireStockPerson,
+  stockJson,
+  storeUnavailable,
+  withStockMutation,
+} from "@/lib/stock/http";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const person = requireStockPerson(request);
+  if (person instanceof Response) return person;
+  const unavailable = storeUnavailable();
+  if (unavailable) return unavailable;
+  try {
+    const doc = await readStockDocument();
+    const session = openSession(doc);
+    const reveal = new URL(request.url).searchParams.get("reveal") === "1" && person.role === "admin";
+    return stockJson({
+      ok: true,
+      revision: doc.revision,
+      settings: doc.settings,
+      session: session ? presentSession(session, person.role, reveal) : null,
+      locations: session ? locationsForSession(session) : [],
+      snapshots: doc.snapshots.map((snap) => ({
+        id: snap.id,
+        title: snap.title,
+        monthKey: snap.monthKey,
+        takenAt: snap.takenAt,
+        inventoryAssetCompareCents: snap.inventoryAssetCompareCents,
+        totalValueCents: snap.totalValueCents,
+      })),
+      canStart: person.role === "admin",
+    });
+  } catch (error) {
+    console.error("Monthly count read failed", error instanceof Error ? error.message : "unknown");
+    return stockJson({ ok: false, error: "Could not load the monthly count" }, 502);
+  }
+}
+
+export async function POST(request: Request) {
+  const person = requireStockAdmin(request);
+  if (person instanceof Response) return person;
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  return withStockMutation(
+    request,
+    person,
+    (doc) => {
+      const started = startMonthlyCount(doc, actorFrom(person), parsed.body);
+      if (!started.ok) return started;
+      return {
+        ok: true,
+        doc: started.doc,
+        body: { ok: true, session: presentSession(started.value, person.role, false), revision: started.doc.revision },
+      };
+    },
+    parsed.body,
+  );
+}
