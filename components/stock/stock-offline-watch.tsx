@@ -21,7 +21,7 @@ export function StockOfflineWatch() {
 
   if (!offline) return null;
   return (
-    <p className="stock-error rounded-md p-3 text-base">
+    <p className="stock-offline-banner stock-error rounded-md p-3 text-base">
       No signal. You can keep working. Waiting saves stay on this device and send when the signal returns.
     </p>
   );

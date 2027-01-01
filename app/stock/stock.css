@@ -242,8 +242,24 @@ body:has(.stock-app) {
   font-weight: 700;
 }
 
-.stock-intro {
-  margin-bottom: 0.35rem;
+.stock-intro,
+.stock-search,
+.stock-list-filters,
+.stock-shell-links,
+.stock-success,
+.stock-warn,
+.stock-error {
+  margin-bottom: 12px;
+}
+
+.stock-warn {
+  border: 2px solid #9a3412;
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.stock-offline-banner {
+  margin-top: 12px;
 }
 
 .stock-chips {

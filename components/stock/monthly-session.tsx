@@ -179,7 +179,14 @@ export function MonthlyCountSession({ id }: { id: string }) {
     if (!payload) return;
     window.localStorage.removeItem(draftKey(id, current.itemId));
     const left = (payload.session?.progress?.remaining ?? 1) as number;
-    setMessage(left > 0 ? `Saved ${current.name}. Next item is ready.` : `Saved ${current.name}. Review the differences, then finish.`);
+    const recount = Boolean(payload.line?.recountNeeded);
+    setMessage(
+      recount
+        ? `Saved ${current.name}. Please recount this item.`
+        : left > 0
+          ? `Saved ${current.name}. Next item is ready.`
+          : `Saved ${current.name}. Review the differences, then finish.`,
+    );
     setConflict(null);
     setActiveId(null);
     setQty("");
@@ -206,6 +213,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
         return;
       }
       setSession(body.session);
+      setMessage("");
       setReview(true);
     } finally {
       setBusy(false);

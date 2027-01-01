@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QtyPad } from "@/components/stock/qty-pad";
 import { StockShell, newIdempotencyKey, stockStatus } from "@/components/stock/stock-shell";
-import { stockWrite, waitingCount } from "@/components/stock/stock-queue";
+import { pendingOnHand, stockWrite, waitingCount } from "@/components/stock/stock-queue";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 type Item = {
@@ -61,12 +61,25 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const errorRef = useRef<HTMLParagraphElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const queuedRef = useRef(false);
+  const queuedMany = useRef(false);
+  const opener = useRef<"receive" | "use" | "count" | null>(startAction ?? null);
+  const receiveBtn = useRef<HTMLButtonElement>(null);
+  const useBtn = useRef<HTMLButtonElement>(null);
+  const countBtn = useRef<HTMLButtonElement>(null);
+  const [pendingQty, setPendingQty] = useState<number | null>(null);
+
+  function focusOpener() {
+    const which = opener.current;
+    const button = which === "receive" ? receiveBtn.current : which === "use" ? useBtn.current : countBtn.current;
+    queueMicrotask(() => button?.focus());
+  }
 
   function closeForm() {
     setAction(null);
     setReason("");
     setJobNumber("");
     setError("");
+    focusOpener();
   }
 
   const load = useCallback(async () => {
@@ -98,13 +111,28 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   useStockPoll(load, revision);
 
   useEffect(() => {
+    const refresh = () => {
+      if (!item) return;
+      setPendingQty(pendingOnHand(item.id, item.qtyOnHand));
+    };
+    refresh();
+    window.addEventListener("ngc-stock-queue", refresh);
+    return () => window.removeEventListener("ngc-stock-queue", refresh);
+  }, [item]);
+
+  useEffect(() => {
     const onQueue = () => {
       if (!navigator.onLine || waitingCount() > 0 || !queuedRef.current) return;
       queuedRef.current = false;
       void load().then(() => {
         setError("");
         setAction(null);
-        setSuccess({ text: "Sent. The waiting change is saved.", movementId: "" });
+        setPendingQty(null);
+        setSuccess({
+          text: queuedMany.current ? "Sent. The waiting saves are saved." : "Sent. The waiting save is saved.",
+          movementId: "",
+        });
+        focusOpener();
       });
     };
     window.addEventListener("ngc-stock-queue", onQueue);
@@ -118,6 +146,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   function start(next: "receive" | "use" | "count") {
     setSuccess(null);
     setError("");
+    opener.current = next;
     setAction(next);
     setReason("");
     setJobNumber("");
@@ -131,6 +160,8 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+    // closeForm only resets local form state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action]);
 
   async function submit() {
@@ -153,11 +184,16 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       const verb = action === "receive" ? "Received" : action === "use" ? "Used" : "Counted";
       setSuccess({ text: `${verb}. ${item.name} is now ${body.item.qtyOnHand}.`, movementId: body.movement.id });
       closeForm();
-      queueMicrotask(() => successRef.current?.focus());
     } catch {
       queuedRef.current = true;
+      const waiting = waitingCount();
+      queuedMany.current = waiting > 1;
+      if (item) setPendingQty(pendingOnHand(item.id, item.qtyOnHand));
       setSuccess({
-        text: `Waiting to send: ${action} ${qty}. It will go out when the signal returns.`,
+        text:
+          waiting > 1
+            ? `${waiting} saves waiting to send. They will go out when the signal returns.`
+            : `Waiting to send: ${action} ${qty}. It will go out when the signal returns.`,
         movementId: "",
       });
       closeForm();
@@ -196,7 +232,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     <StockShell title={item?.name || "Item"}>
       {loading ? <p className="text-base text-[#24366e]">Loading this item…</p> : null}
       {success ? (
-        <div ref={successRef} tabIndex={-1} className="stock-success rounded-xl p-4">
+        <div
+          ref={successRef}
+          tabIndex={-1}
+          className={`${success.text.startsWith("Waiting") || success.text.includes("waiting to send") ? "stock-warn" : "stock-success"} rounded-xl p-4`}
+        >
           <p className="font-semibold">{success.text}</p>
           {success.movementId ? (
             <button type="button" onClick={() => void undo(success.movementId)} className="mt-3 h-12 w-full rounded-md border-2 border-[#166534] bg-white">
@@ -211,6 +251,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
           <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
             <p className="text-5xl font-semibold leading-none">{item.qtyOnHand}</p>
             <p className="mt-1 text-base text-[#24366e]">on hand</p>
+            {pendingQty != null ? (
+              <p className="mt-2 text-base font-semibold text-[#9a3412]">
+                {item.qtyOnHand} on hand, {pendingQty} after waiting saves send
+              </p>
+            ) : null}
             {status ? <span className={`stock-chip mt-2 ${status.className}`}>{status.label}</span> : null}
             <p className="mt-3 text-base">{item.location || "No shelf listed"}</p>
             <p className="text-base text-[#24366e]">
@@ -304,13 +349,13 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
             </div>
           </section>
           <div className="stock-dock grid grid-cols-3 gap-2">
-            <button type="button" className="h-14 rounded-md bg-[#8cf675] text-[#14245c]" onClick={() => start("receive")}>
+            <button ref={receiveBtn} type="button" className="h-14 rounded-md bg-[#8cf675] text-[#14245c]" onClick={() => start("receive")}>
               Receive
             </button>
-            <button type="button" className="h-14 rounded-md border-2 border-[#14245c] bg-white" onClick={() => start("use")}>
+            <button ref={useBtn} type="button" className="h-14 rounded-md border-2 border-[#14245c] bg-white" onClick={() => start("use")}>
               Use
             </button>
-            <button type="button" className="h-14 rounded-md border-2 border-[#14245c] bg-white" onClick={() => start("count")}>
+            <button ref={countBtn} type="button" className="h-14 rounded-md border-2 border-[#14245c] bg-white" onClick={() => start("count")}>
               Count
             </button>
           </div>

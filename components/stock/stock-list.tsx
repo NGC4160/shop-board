@@ -63,7 +63,7 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
 
   return (
     <StockShell title={title}>
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="stock-list-filters grid gap-3 md:grid-cols-4">
         <label className="text-sm md:col-span-2">
           Search name or part number
           <input

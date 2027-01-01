@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { flushWaitingSaves, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
+import { StockOfflineWatch } from "@/components/stock/stock-offline-watch";
 
 const LINKS = [
   { href: "/stock", label: "Home" },
@@ -83,6 +84,7 @@ export function StockShell({
           Sign out
         </button>
       </header>
+      <StockOfflineWatch />
       <nav className="grid grid-cols-4 gap-2">
         {LINKS.map((link) => {
           const active =
@@ -100,7 +102,7 @@ export function StockShell({
           );
         })}
       </nav>
-      <div className="flex flex-wrap gap-3">
+      <div className="stock-shell-links flex flex-wrap gap-3">
         {admin ? (
           <Link href="/stock/import" className="stock-link">
             Import a starting list

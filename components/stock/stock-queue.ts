@@ -23,6 +23,33 @@ export function waitingCount(): number {
   return store().read().length;
 }
 
+export function waitingSaves(): WaitingSave[] {
+  return store().read();
+}
+
+export function pendingOnHand(itemId: string, current: number): number | null {
+  let qty = current;
+  let touched = false;
+  for (const row of store().read()) {
+    if (!row.url.includes(`/api/stock/items/${itemId}/`)) continue;
+    const body = row.body as { qty?: unknown; counted?: unknown };
+    if (row.url.endsWith("/receive")) {
+      const amount = Number(body.qty);
+      if (Number.isFinite(amount)) qty += amount;
+      touched = true;
+    } else if (row.url.endsWith("/use")) {
+      const amount = Number(body.qty);
+      if (Number.isFinite(amount)) qty -= amount;
+      touched = true;
+    } else if (row.url.endsWith("/count")) {
+      const amount = Number(body.counted);
+      if (Number.isFinite(amount)) qty = amount;
+      touched = true;
+    }
+  }
+  return touched ? qty : null;
+}
+
 export function enqueueSave(save: WaitingSave) {
   enqueue(store(), save);
   scheduleRetry();
