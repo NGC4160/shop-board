@@ -10,7 +10,6 @@ import {
   readSentNotice,
   readShownQty,
   rememberShownQty,
-  sentChangesLabel,
   stockWrite,
   waitingCount,
 } from "@/components/stock/stock-queue";
@@ -70,8 +69,6 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const errorRef = useRef<HTMLParagraphElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const queuedRef = useRef(false);
-  const queuedMany = useRef(false);
-  const queuedCount = useRef(0);
   const opener = useRef<"receive" | "use" | "count" | null>(startAction ?? null);
   const receiveBtn = useRef<HTMLButtonElement>(null);
   const useBtn = useRef<HTMLButtonElement>(null);
@@ -162,14 +159,10 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       const notice = readSentNotice();
       if (!notice && !queuedRef.current) return;
       queuedRef.current = false;
-      const count = notice?.count ?? queuedCount.current;
       void load().then(() => {
         setError("");
         setAction(null);
-        setSuccess({
-          text: sentChangesLabel(count > 0 ? count : 1),
-          movementId: "",
-        });
+        setSuccess(null);
         focusOpener();
       });
     };
@@ -227,8 +220,6 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     } catch {
       queuedRef.current = true;
       const waiting = waitingCount();
-      queuedMany.current = waiting > 1;
-      queuedCount.current = waiting;
       if (item) {
         const next = pendingOnHand(item.id, item.qtyOnHand);
         setPendingQty(next);
@@ -297,11 +288,9 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
           <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
             <p className="text-5xl font-semibold leading-none">{shownQty}</p>
             <p className="mt-1 text-base text-[#24366e]">on hand</p>
-            {pendingQty != null && pendingQty !== item.qtyOnHand ? (
+            {pendingQty != null && pendingQty !== item.qtyOnHand && waitingCount() > 0 ? (
               <p className="mt-2 text-base font-semibold text-[#9a3412]">
-                {waitingCount() > 0
-                  ? `${item.qtyOnHand} on the books, ${pendingQty} after waiting saves send`
-                  : `${pendingQty} after the saves that just sent`}
+                {item.qtyOnHand} on the books, {pendingQty} after waiting saves send
               </p>
             ) : null}
             {status ? <span className={`stock-chip mt-2 ${status.className}`}>{status.label}</span> : null}

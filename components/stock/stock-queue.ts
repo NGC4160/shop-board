@@ -106,7 +106,13 @@ export function pendingOnHand(itemId: string, current: number): number | null {
   return touched ? qty : null;
 }
 
+export function clearSentNotice() {
+  if (typeof window === "undefined") return;
+  window.sessionStorage.removeItem(SENT_KEY);
+}
+
 export function enqueueSave(save: WaitingSave) {
+  clearSentNotice();
   enqueue(store(), save);
   scheduleRetry();
 }

@@ -38,6 +38,10 @@ export function StockShell({
       .catch(() => undefined);
     const refresh = () => setWaiting(waitingCount());
     const showSent = () => {
+      if (waitingCount() > 0) {
+        setSent("");
+        return;
+      }
       const notice = readSentNotice();
       if (!notice) return;
       setSent(sentChangesLabel(notice.count));
@@ -46,6 +50,7 @@ export function StockShell({
     showSent();
     const stop = watchWaitingSaves();
     window.addEventListener("ngc-stock-queue", refresh);
+    window.addEventListener("ngc-stock-queue", showSent);
     window.addEventListener("ngc-stock-sent", showSent);
     void flushWaitingSaves().then(() => {
       refresh();
@@ -54,6 +59,7 @@ export function StockShell({
     return () => {
       stop();
       window.removeEventListener("ngc-stock-queue", refresh);
+      window.removeEventListener("ngc-stock-queue", showSent);
       window.removeEventListener("ngc-stock-sent", showSent);
     };
   }, []);
