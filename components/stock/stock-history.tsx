@@ -53,14 +53,14 @@ export function StockHistory() {
       {error ? <p className="stock-error rounded-md p-3">{error}</p> : null}
       {loading ? <p>Loading history…</p> : null}
       {!loading && rows.length === 0 ? <p>No changes yet. Receive, use, or count a part to start the history.</p> : null}
-      <div className="grid gap-2">
+      <div className="stock-card-grid grid gap-3">
         {rows.map((row) => (
           <Link key={row.id} href={`/stock/items/${row.itemId}`} className="rounded-lg border-2 border-[#9aabc8] bg-white p-3">
             <p className="font-semibold">
               {row.itemName} · {row.actorName} · {row.type}
             </p>
             <p>
-              {row.qtyBefore} → {row.qtyAfter} · {row.reason}
+              {row.qtyBefore} → {row.qtyAfter} · {row.reason.replace(/^Undid (\w+)(?:\s+\S+)?$/, "Undid $1")}
             </p>
             <p className="text-[#24366e]">{row.createdAtLabel}</p>
           </Link>

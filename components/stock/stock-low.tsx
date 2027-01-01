@@ -46,7 +46,7 @@ export function StockLow() {
       {error ? <p className="text-sm text-[#9b1c1c]">{error}</p> : null}
       {loading ? <p className="text-sm text-[#31427a]">Checking the shelves…</p> : null}
       {!loading && rows.length === 0 ? <p className="text-sm text-[#31427a]">Nothing is low right now. Nice work.</p> : null}
-      <div className="grid gap-2">
+      <div className="stock-card-grid grid gap-3">
         {rows.map((row) => {
           const status = stockStatus(row.item.qtyOnHand, row.item.lowStock);
           return (

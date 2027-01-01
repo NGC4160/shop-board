@@ -1,55 +1,82 @@
 "use client";
 
-const KEY = "ngc-stock-waiting";
+import {
+  browserStore,
+  enqueueSave as enqueue,
+  flushWaitingSaves as flush,
+  nextRetryMs,
+  type WaitingSave,
+} from "@/lib/stock/offline-queue";
 
-export type WaitingSave = {
-  id: string;
-  url: string;
-  body: unknown;
-};
+export type { WaitingSave };
 
-function readQueue(): WaitingSave[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    const parsed = raw ? (JSON.parse(raw) as WaitingSave[]) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
+let flushing = false;
+let attempt = 0;
+let timer: number | null = null;
+let watching = false;
 
-function writeQueue(rows: WaitingSave[]) {
-  window.localStorage.setItem(KEY, JSON.stringify(rows));
-  window.dispatchEvent(new Event("ngc-stock-queue"));
+function store() {
+  return browserStore();
 }
 
 export function waitingCount(): number {
-  return readQueue().length;
+  return store().read().length;
 }
 
 export function enqueueSave(save: WaitingSave) {
-  const rows = readQueue().filter((row) => row.id !== save.id);
-  rows.push(save);
-  writeQueue(rows);
+  enqueue(store(), save);
+  scheduleRetry();
+}
+
+async function send(url: string, init: { method: string; headers: Record<string, string>; body: string }) {
+  const response = await fetch(url, init);
+  return { ok: response.ok, status: response.status };
 }
 
 export async function flushWaitingSaves(): Promise<void> {
-  const rows = readQueue();
-  const left: WaitingSave[] = [];
-  for (const row of rows) {
-    try {
-      const response = await fetch(row.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": row.id },
-        body: JSON.stringify(row.body),
-      });
-      if (!response.ok && response.status >= 500) left.push(row);
-    } catch {
-      left.push(row);
-    }
+  if (flushing || typeof window === "undefined") return;
+  if (store().read().length === 0) return;
+  flushing = true;
+  try {
+    const left = await flush(store(), send);
+    if (left.length === 0) attempt = 0;
+    else scheduleRetry();
+  } finally {
+    flushing = false;
   }
-  writeQueue(left);
+}
+
+function scheduleRetry() {
+  if (typeof window === "undefined" || timer != null) return;
+  if (store().read().length === 0) return;
+  const wait = nextRetryMs(attempt);
+  attempt += 1;
+  timer = window.setTimeout(() => {
+    timer = null;
+    void flushWaitingSaves();
+  }, wait);
+}
+
+export function watchWaitingSaves(): () => void {
+  if (typeof window === "undefined" || watching) return () => undefined;
+  watching = true;
+  const kick = () => {
+    attempt = 0;
+    void flushWaitingSaves();
+  };
+  const onVisible = () => {
+    if (document.visibilityState === "visible") kick();
+  };
+  window.addEventListener("online", kick);
+  window.addEventListener("focus", kick);
+  document.addEventListener("visibilitychange", onVisible);
+  if (store().read().length > 0) kick();
+  return () => {
+    watching = false;
+    window.removeEventListener("online", kick);
+    window.removeEventListener("focus", kick);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
 }
 
 export async function stockWrite(url: string, body: unknown, id: string): Promise<Response> {

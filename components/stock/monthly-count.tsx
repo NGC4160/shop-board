@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
+import { formatChicago } from "@/lib/stock/time";
 
 type Session = {
   id: string;
@@ -25,7 +26,7 @@ export function MonthlyCountHome() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [snapshots, setSnapshots] = useState<{ id: string; title: string; inventoryAssetCompareCents: number }[]>([]);
+  const [snapshots, setSnapshots] = useState<{ id: string; title: string; takenAt?: number; inventoryAssetCompareCents: number }[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -132,6 +133,7 @@ export function MonthlyCountHome() {
             {snapshots.map((snap) => (
               <Link key={snap.id} href={`/stock/count/summary/${snap.id}`} className="rounded-lg border border-[#c5d0e6] bg-white p-3">
                 {snap.title}
+                {snap.takenAt ? ` · ${formatChicago(snap.takenAt)}` : ""}
               </Link>
             ))}
           </div>

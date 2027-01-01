@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useState } from "react";
 import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
@@ -54,6 +55,9 @@ function NewForm() {
         <button type="submit" disabled={busy} className="h-14 rounded-md bg-[#8cf675] text-[#182b6d]">
           Save
         </button>
+        <Link href={kind === "supply" ? "/stock/supplies" : "/stock/parts"} className="flex h-12 items-center justify-center rounded-md border-2 border-[#14245c] bg-white">
+          Cancel
+        </Link>
       </form>
     </StockShell>
   );

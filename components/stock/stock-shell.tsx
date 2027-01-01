@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { flushWaitingSaves, waitingCount } from "@/components/stock/stock-queue";
+import { flushWaitingSaves, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
 
 const LINKS = [
   { href: "/stock", label: "Home" },
@@ -36,14 +36,11 @@ export function StockShell({
       .catch(() => undefined);
     const refresh = () => setWaiting(waitingCount());
     refresh();
-    const onOnline = () => {
-      void flushWaitingSaves().then(refresh);
-    };
-    window.addEventListener("online", onOnline);
+    const stop = watchWaitingSaves();
     window.addEventListener("ngc-stock-queue", refresh);
-    if (navigator.onLine) void flushWaitingSaves().then(refresh);
+    void flushWaitingSaves().then(refresh);
     return () => {
-      window.removeEventListener("online", onOnline);
+      stop();
       window.removeEventListener("ngc-stock-queue", refresh);
     };
   }, []);

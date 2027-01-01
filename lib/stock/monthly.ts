@@ -42,10 +42,10 @@ export function needsRecount(
   pctDiff: number,
 ): boolean {
   const diff = Math.abs(counted - expected);
-  if (diff === 0) return false;
+  if (diff <= 1) return false;
   if (diff >= absDiff) return true;
   if (expected > 0 && diff / expected >= pctDiff) return true;
-  if (expected === 0 && counted > 0) return true;
+  if (expected === 0 && counted > 1) return true;
   return false;
 }
 

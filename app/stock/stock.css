@@ -210,6 +210,15 @@ body:has(.stock-app) {
   font-weight: 700;
 }
 
+.stock-qty-input::selection {
+  background: #14245c;
+  color: #fff;
+}
+
+.stock-chips button[aria-pressed="true"] {
+  background: #8cf675;
+}
+
 .stock-check {
   width: 1.5rem;
   height: 1.5rem;
@@ -264,6 +273,15 @@ body:has(.stock-app) {
 @media (min-width: 900px) {
   .stock-home-actions {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .stock-home-actions .stock-action {
+    min-height: 6.5rem;
+  }
+
+  .stock-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .stock-form {

@@ -122,6 +122,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
     if (!current || conflict) return;
     const timer = window.setTimeout(() => {
       setActiveId(current.itemId);
+      setMessage("");
       const saved = window.localStorage.getItem(draftKey(id, current.itemId));
       if (saved != null) setQty(saved);
       else if (!session?.blindCount && current.expectedQty != null) setQty(String(current.expectedQty));
@@ -164,7 +165,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
       await load();
       return payload;
     } catch {
-      setError("No signal. Your number is saved on this phone and will send when the signal returns.");
+      setError("No signal. Your number is saved on this device and will send when the signal returns.");
       return null;
     } finally {
       setBusy(false);
@@ -177,7 +178,8 @@ export function MonthlyCountSession({ id }: { id: string }) {
     const payload = await post({ action: "count", itemId: current.itemId, counted: qty, replace });
     if (!payload) return;
     window.localStorage.removeItem(draftKey(id, current.itemId));
-    setMessage(`Saved ${current.name}. Next item is ready.`);
+    const left = (payload.session?.progress?.remaining ?? 1) as number;
+    setMessage(left > 0 ? `Saved ${current.name}. Next item is ready.` : `Saved ${current.name}. Review the differences, then finish.`);
     setConflict(null);
     setActiveId(null);
     setQty("");
@@ -280,7 +282,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
           </div>
           <p className="text-base text-[#24366e]">
             {session.blindCount ? "Expected numbers are hidden." : "Expected numbers are filled in."} {session.progress.remaining} left.{" "}
-            {session.progress.recounts} need a recount.
+            {session.progress.recounts === 1 ? "1 needs a recount." : `${session.progress.recounts} need a recount.`}
           </p>
           {review ? (
             <div className="rounded-xl border-2 border-[#14245c] bg-white p-4">

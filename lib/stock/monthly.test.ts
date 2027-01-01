@@ -48,6 +48,20 @@ describe("monthly count", () => {
     assert.deepEqual(shelves, sorted);
   });
 
+  it("does not flag a 1-unit difference", () => {
+    let doc = sampleStockDocument(1);
+    const started = startMonthlyCount(doc, ryan, { includeSupplies: false }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    doc = started.doc;
+    const zero = started.value.lines.find((line) => line.expectedQty === 0);
+    const line = zero ?? started.value.lines[0]!;
+    const counted = recordMonthlyCount(doc, started.value.id, line.itemId, line.expectedQty + 1, ryan, 11);
+    assert.equal(counted.ok, true);
+    if (!counted.ok) return;
+    assert.equal(counted.value.line.recountNeeded, false);
+  });
+
   it("flags a big difference, then finishes into a QBO-shaped snapshot", () => {
     let doc = sampleStockDocument(1);
     const started = startMonthlyCount(doc, ryan, { includeSupplies: false }, 10);

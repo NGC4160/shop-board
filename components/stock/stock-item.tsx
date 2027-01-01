@@ -36,6 +36,10 @@ type HistoryRow = {
   canUndo?: boolean;
 };
 
+function plainReason(reason: string): string {
+  return reason.replace(/^Undid (\w+)(?:\s+\S+)?$/, "Undid $1");
+}
+
 const REASONS = {
   receive: ["Delivery", "Customer return"],
   use: ["Customer job", "Damaged"],
@@ -55,7 +59,15 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState<{ text: string; movementId: string } | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const successRef = useRef<HTMLDivElement>(null);
   const queuedRef = useRef(false);
+
+  function closeForm() {
+    setAction(null);
+    setReason("");
+    setJobNumber("");
+    setError("");
+  }
 
   const load = useCallback(async () => {
     try {
@@ -107,8 +119,19 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     setSuccess(null);
     setError("");
     setAction(next);
+    setReason("");
+    setJobNumber("");
     setQty(next === "count" && item ? String(item.qtyOnHand) : "1");
   }
+
+  useEffect(() => {
+    if (!action) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeForm();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [action]);
 
   async function submit() {
     if (!item || !action || busy) return;
@@ -129,11 +152,15 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       await load();
       const verb = action === "receive" ? "Received" : action === "use" ? "Used" : "Counted";
       setSuccess({ text: `${verb}. ${item.name} is now ${body.item.qtyOnHand}.`, movementId: body.movement.id });
-      setAction(null);
-      setReason("");
+      closeForm();
+      queueMicrotask(() => successRef.current?.focus());
     } catch {
       queuedRef.current = true;
-      setError("No signal. Your numbers are saved on this phone and will send when the signal returns.");
+      setSuccess({
+        text: `Waiting to send: ${action} ${qty}. It will go out when the signal returns.`,
+        movementId: "",
+      });
+      closeForm();
       queueMicrotask(() => errorRef.current?.focus());
     } finally {
       setBusy(false);
@@ -157,6 +184,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       }
       await load();
       setSuccess({ text: `Undone. ${body.item.name} is back to ${body.item.qtyOnHand}.`, movementId: "" });
+      queueMicrotask(() => successRef.current?.focus());
     } finally {
       setBusy(false);
     }
@@ -168,7 +196,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     <StockShell title={item?.name || "Item"}>
       {loading ? <p className="text-base text-[#24366e]">Loading this item…</p> : null}
       {success ? (
-        <div className="stock-success rounded-xl p-4">
+        <div ref={successRef} tabIndex={-1} className="stock-success rounded-xl p-4">
           <p className="font-semibold">{success.text}</p>
           {success.movementId ? (
             <button type="button" onClick={() => void undo(success.movementId)} className="mt-3 h-12 w-full rounded-md border-2 border-[#166534] bg-white">
@@ -179,6 +207,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       ) : null}
       {item ? (
         <>
+        <div className="stock-desktop-split">
           <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
             <p className="text-5xl font-semibold leading-none">{item.qtyOnHand}</p>
             <p className="mt-1 text-base text-[#24366e]">on hand</p>
@@ -207,7 +236,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
               <div className="mt-3">
                 <QtyPad
                   inputId="item-qty"
-                  focusKey={action}
+                  focusKey={`${action}-${item.id}`}
                   value={qty}
                   onChange={setQty}
                   onEnter={() => void submit()}
@@ -222,7 +251,13 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
               ) : null}
               <div className="stock-chips mt-3">
                 {REASONS[action].map((chip) => (
-                  <button key={chip} type="button" onClick={() => setReason(chip)}>
+                  <button
+                    key={chip}
+                    type="button"
+                    aria-pressed={reason === chip}
+                    className={reason === chip ? "bg-[#8cf675]" : ""}
+                    onClick={() => setReason(chip)}
+                  >
                     {chip}
                   </button>
                 ))}
@@ -239,13 +274,14 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
               <button type="submit" disabled={busy} className="mt-4 h-14 w-full rounded-md bg-[#8cf675] text-lg text-[#14245c] disabled:opacity-50">
                 {busy ? "Saving…" : "Done"}
               </button>
-              <button type="button" onClick={() => setAction(null)} className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
+              <button type="button" onClick={() => closeForm()} className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
                 Cancel
               </button>
             </form>
           ) : error ? (
             <p className="stock-error rounded-md p-3 text-base">{error}</p>
           ) : null}
+        </div>
           <section>
             <h2 className="text-2xl">History</h2>
             {history.length === 0 ? <p className="mt-2 text-base text-[#24366e]">No changes yet. Receive, use, or count this item to start the history.</p> : null}
@@ -255,7 +291,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                   <p className="font-semibold">
                     {row.actorName} · {row.type} · {row.qtyBefore} → {row.qtyAfter}
                   </p>
-                  <p>{row.reason.startsWith("Undid ") ? row.reason.replace(/ [0-9a-f-]{8,}$/i, "") : row.reason}</p>
+                  <p>{plainReason(row.reason)}</p>
                   <p className="text-[#24366e]">{row.createdAtLabel}</p>
                   {row.undone ? <p className="mt-2 font-semibold">Undone</p> : null}
                   {row.canUndo ? (
