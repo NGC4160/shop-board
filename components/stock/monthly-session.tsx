@@ -31,20 +31,22 @@ type Session = {
   progress: { total: number; counted: number; remaining: number; recounts: number };
 };
 
-type Loc = { location: string; total: number; counted: number; claimedBy: string | null };
+function draftKey(sessionId: string, itemId: string) {
+  return `ngc-stock-count:${sessionId}:${itemId}`;
+}
 
 export function MonthlyCountSession({ id }: { id: string }) {
   const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
-  const [locations, setLocations] = useState<Loc[]>([]);
-  const [location, setLocation] = useState<string | null>(null);
+  const [snapshotId, setSnapshotId] = useState<string | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
   const [qty, setQty] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [message, setMessage] = useState("");
-  const [scan, setScan] = useState("");
+  const [review, setReview] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -61,24 +63,52 @@ export function MonthlyCountSession({ id }: { id: string }) {
       }
       setError("");
       setSession(body.session);
-      setLocations(body.locations ?? []);
+      setSnapshotId(body.snapshotId ?? null);
       setRevision(body.revision ?? null);
+      if (body.session?.status === "finished" && body.snapshotId) {
+        router.replace(`/stock/count/summary/${body.snapshotId}`);
+      }
     } catch {
       setError("Could not open this count. Check your signal.");
     }
-  }, [id]);
+  }, [id, router]);
 
   useEffect(() => {
-    const id = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(id);
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
   useStockPoll(load, revision);
 
   const current = useMemo(() => {
-    if (!session || !location) return null;
-    const lines = session.lines.filter((line) => !line.skipped && line.location === location);
-    return lines.find((line) => line.countedQty == null || line.recountNeeded) ?? null;
-  }, [session, location]);
+    if (!session || session.status === "finished") return null;
+    const open = session.lines.filter((line) => !line.skipped);
+    return open.find((line) => line.recountNeeded) ?? open.find((line) => line.countedQty == null) ?? null;
+  }, [session]);
+
+  useEffect(() => {
+    if (!current) return;
+    const timer = window.setTimeout(() => {
+      const saved = window.localStorage.getItem(draftKey(id, current.itemId));
+      if (saved != null) {
+        setQty(saved);
+        return;
+      }
+      if (!session?.blindCount && current.expectedQty != null) setQty(String(current.expectedQty));
+      else setQty("");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [current, id, session?.blindCount]);
+
+  useEffect(() => {
+    if (!current || !session) return;
+    const line = session.lines.find((row) => row.itemId === current.itemId);
+    if (line?.countedQty != null && !line.recountNeeded && qty !== "") {
+      const timer = window.setTimeout(() => {
+        setNotice(`Already counted by ${line.countedByName ?? "someone"} (${line.countedQty}). Your typed number is still here if you need it.`);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [current, qty, session]);
 
   async function post(body: Record<string, unknown>) {
     setBusy(true);
@@ -91,22 +121,44 @@ export function MonthlyCountSession({ id }: { id: string }) {
       });
       const payload = await response.json();
       if (!response.ok) {
-        setError(payload.error || "Could not save");
+        setError(payload.error || "Could not save. Your number is still on the screen.");
         return null;
       }
       await load();
       return payload;
+    } catch {
+      setError("Could not save. Your number is still on the screen. Check your signal and try again.");
+      return null;
     } finally {
       setBusy(false);
     }
   }
 
   async function saveCount() {
-    if (!current) return;
+    if (!current || qty === "") return;
+    window.localStorage.setItem(draftKey(id, current.itemId), qty);
     const payload = await post({ action: "count", itemId: current.itemId, counted: qty });
     if (!payload) return;
-    setMessage(`Saved ${current.name}.`);
+    window.localStorage.removeItem(draftKey(id, current.itemId));
+    setMessage(`Saved ${current.name}. Next item is ready.`);
+    setNotice("");
     setQty("");
+  }
+
+  async function openReview() {
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/stock/count/${id}?reveal=1`, { cache: "no-store" });
+      const body = await response.json();
+      if (!response.ok) {
+        setError(body.error || "Could not load the review");
+        return;
+      }
+      setSession(body.session);
+      setReview(true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function finish() {
@@ -120,6 +172,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
       const body = await response.json();
       if (!response.ok) {
         setError(body.error || "Could not finish");
+        setReview(false);
         return;
       }
       router.push(`/stock/count/summary/${body.snapshot.id}`);
@@ -131,115 +184,98 @@ export function MonthlyCountSession({ id }: { id: string }) {
   const pct = session && session.progress.total > 0 ? Math.round((session.progress.counted / session.progress.total) * 100) : 0;
   const remaining = session?.lines.filter((line) => !line.skipped && line.countedQty == null) ?? [];
   const recounts = session?.lines.filter((line) => line.recountNeeded) ?? [];
+  const differences = session?.lines.filter((line) => !line.skipped && line.countedQty != null && line.expectedQty != null && line.countedQty !== line.expectedQty) ?? [];
 
   return (
     <StockShell title={session?.title || "Monthly count"}>
-      {error ? <p className="rounded-md bg-[#fee2e2] p-3 text-sm text-[#9b1c1c]">{error}</p> : null}
-      {message ? <p className="stock-success rounded-md p-3 text-sm">{message}</p> : null}
-      {session ? (
+      {error ? <p className="stock-error rounded-md p-3 text-base">{error}</p> : null}
+      {message ? <p className="stock-success rounded-md p-3 text-base">{message}</p> : null}
+      {notice ? <p className="rounded-md border-2 border-[#9a3412] bg-[#ffedd5] p-3 text-base text-[#9a3412]">{notice}</p> : null}
+      {session?.status === "paused" ? <p className="rounded-md border-2 border-[#14245c] bg-white p-3 text-base">This count is paused. Tap Resume to keep going.</p> : null}
+      {session?.status === "finished" ? (
+        <p className="text-base">This count is finished. {snapshotId ? "Opening the summary…" : "Open Past counts for the summary."}</p>
+      ) : null}
+      {session && session.status !== "finished" ? (
         <>
           <p className="text-lg font-semibold">
             {session.progress.counted} of {session.progress.total} counted
           </p>
-          <div className="h-4 overflow-hidden rounded-full bg-[#eef2f8]">
+          <div className="h-4 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuenow={session.progress.counted} aria-valuemin={0} aria-valuemax={session.progress.total}>
             <div className="h-full bg-[#8cf675]" style={{ width: `${pct}%` }} />
           </div>
-          <p className="text-sm text-[#31427a]">
-            {session.blindCount ? "Expected numbers are hidden." : "Expected numbers are visible."}{" "}
-            {session.progress.remaining} left. {session.progress.recounts} need a recount.
+          <p className="text-base text-[#24366e]">
+            {session.blindCount ? "Expected numbers are hidden." : "Expected numbers are filled in."} {session.progress.remaining} left.{" "}
+            {session.progress.recounts} need a recount.
           </p>
-          {!location ? (
-            <div className="grid gap-4">
-              <p className="text-sm">Pick a shelf. Two people can count different shelves at the same time.</p>
-              {(
-                [
-                  { title: "Parts", kind: "part" as const },
-                  { title: "Shop supplies", kind: "supply" as const },
-                ] as const
-              ).map((section) => {
-                const rows = locations.filter((row) =>
-                  session.lines.some((line) => !line.skipped && line.location === row.location && line.kind === section.kind),
-                );
-                if (rows.length === 0) return null;
-                return (
-                  <section key={section.kind} className="grid gap-2">
-                    <h2 className="text-xl">{section.title}</h2>
-                    {rows.map((row) => (
-                      <button
-                        key={`${section.kind}-${row.location}`}
-                        type="button"
-                        className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4 text-left"
-                        onClick={() => {
-                          setLocation(row.location);
-                          void post({ action: "claim", location: row.location });
-                        }}
-                      >
-                        <p className="font-semibold">{row.location}</p>
-                        <p className="text-sm text-[#31427a]">
-                          {row.counted} of {row.total} counted
-                          {row.claimedBy ? ` · ${row.claimedBy} is here` : ""}
-                        </p>
-                      </button>
-                    ))}
-                  </section>
-                );
-              })}
+          {review ? (
+            <div className="rounded-xl border-2 border-[#14245c] bg-white p-4">
+              <h2 className="text-2xl">Review differences</h2>
+              <p className="mt-2 text-base">Check these before the shelf numbers change.</p>
+              {differences.length === 0 ? <p className="mt-2 text-base">No differences. Counted numbers match the books.</p> : null}
+              <ul className="mt-2 grid gap-2 text-base">
+                {differences.map((line) => (
+                  <li key={line.itemId}>
+                    {line.name}: expected {line.expectedQty}, counted {line.countedQty}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" disabled={busy} onClick={() => void finish()} className="mt-4 h-14 w-full rounded-md bg-[#14245c] text-white">
+                {busy ? "Saving…" : "Confirm and apply"}
+              </button>
+              <button type="button" onClick={() => setReview(false)} className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
+                Go back
+              </button>
+            </div>
+          ) : session.status === "paused" ? (
+            <div className="rounded-xl border-2 border-[#14245c] bg-white p-4">
+              <p className="font-semibold">Paused.</p>
+              <button type="button" className="mt-3 h-12 w-full rounded-md bg-[#8cf675] text-[#14245c]" onClick={() => void post({ action: "resume" })}>
+                Resume
+              </button>
             </div>
           ) : current ? (
-            <div className="rounded-xl border-2 border-[#182b6d] bg-white p-4">
-              <p className="text-sm text-[#31427a]">{current.location}</p>
+            <form
+              className="stock-form rounded-xl border-2 border-[#14245c] bg-white p-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveCount();
+              }}
+            >
+              <p className="text-base text-[#24366e]">
+                {current.kind === "supply" ? "Shop supplies" : "Parts"} · {current.location}
+              </p>
               <h2 className="text-2xl">{current.name}</h2>
-              <p className="text-sm">{current.partNumber || "No part number"}</p>
-              <form
-                className="mt-3 flex gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const needle = scan.trim().toLowerCase();
-                  const match = session.lines.find(
-                    (line) =>
-                      !line.skipped &&
-                      (line.barcode.trim().toLowerCase() === needle || line.partNumber.trim().toLowerCase() === needle),
-                  );
-                  if (!match) {
-                    setError("No item on this count has that barcode. Type the number instead.");
-                    return;
-                  }
-                  setLocation(match.location);
-                  setScan("");
-                  setError("");
-                }}
-              >
-                <input value={scan} onChange={(event) => setScan(event.target.value)} className="h-12 flex-1 rounded-md px-3" placeholder="Scan or type barcode" />
-                <button type="submit" className="h-12 rounded-md border-2 border-[#182b6d] bg-white px-3">
-                  Find
-                </button>
-              </form>
-              {current.expectedQty != null ? <p className="text-sm">Expected {current.expectedQty}</p> : null}
-              {current.recountNeeded ? <p className="mt-2 text-sm text-[#9a3412]">Please recount this one. The first number was far from the books.</p> : null}
+              <p className="text-base">{current.partNumber || "No part number"}</p>
+              {current.expectedQty != null ? <p className="text-base">Expected {current.expectedQty}</p> : null}
+              {current.recountNeeded ? <p className="mt-2 text-base text-[#9a3412]">Please recount this one. The first number was far from the books.</p> : null}
               <div className="mt-3">
-                <QtyPad value={qty} onChange={setQty} label="Number on the shelf" />
+                <QtyPad
+                  inputId="monthly-qty"
+                  value={qty}
+                  onChange={(next) => {
+                    setQty(next);
+                    window.localStorage.setItem(draftKey(id, current.itemId), next);
+                  }}
+                  onEnter={() => void saveCount()}
+                  label="Number on the shelf"
+                />
               </div>
-              <button type="button" disabled={busy || qty === ""} onClick={() => void saveCount()} className="mt-4 h-14 w-full rounded-md bg-[#8cf675] text-[#182b6d] disabled:opacity-50">
-                Save and next
+              <button type="submit" disabled={busy || qty === ""} className="mt-4 h-14 w-full rounded-md bg-[#8cf675] text-[#14245c] disabled:opacity-50">
+                {busy ? "Saving…" : "Save and next"}
               </button>
-              <button type="button" onClick={() => setLocation(null)} className="mt-2 h-12 w-full rounded-md border-2 border-[#182b6d] bg-white">
-                Change shelf
-              </button>
-            </div>
+            </form>
           ) : (
-            <div className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4">
-              <p className="font-semibold">This shelf is done.</p>
-              <button type="button" onClick={() => setLocation(null)} className="mt-3 h-12 w-full rounded-md bg-[#8cf675] text-[#182b6d]">
-                Pick another shelf
-              </button>
+            <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
+              <p className="font-semibold">Every item is counted.</p>
+              <p className="mt-1 text-base">Review the differences, then finish.</p>
             </div>
           )}
           {remaining.length > 0 ? (
             <section>
               <h2 className="text-xl">Not counted yet</h2>
-              <p className="mt-2 text-sm font-semibold">Parts</p>
-              <ul className="mt-1 grid gap-1 text-sm">
-                {remaining.filter((line) => line.kind === "part").slice(0, 12).map((line) => (
+              <p className="mt-2 text-base font-semibold">Parts</p>
+              <ul className="mt-1 grid gap-1 text-base">
+                {remaining.filter((line) => line.kind === "part").map((line) => (
                   <li key={line.itemId}>
                     {line.name} · {line.location}
                   </li>
@@ -247,9 +283,9 @@ export function MonthlyCountSession({ id }: { id: string }) {
               </ul>
               {remaining.some((line) => line.kind === "supply") ? (
                 <>
-                  <p className="mt-3 text-sm font-semibold">Shop supplies</p>
-                  <ul className="mt-1 grid gap-1 text-sm">
-                    {remaining.filter((line) => line.kind === "supply").slice(0, 12).map((line) => (
+                  <p className="mt-3 text-base font-semibold">Shop supplies</p>
+                  <ul className="mt-1 grid gap-1 text-base">
+                    {remaining.filter((line) => line.kind === "supply").map((line) => (
                       <li key={line.itemId}>
                         {line.name} · {line.location}
                       </li>
@@ -262,7 +298,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
           {recounts.length > 0 ? (
             <section>
               <h2 className="text-xl">Needs a recount</h2>
-              <ul className="mt-2 grid gap-1 text-sm text-[#9a3412]">
+              <ul className="mt-2 grid gap-1 text-base text-[#9a3412]">
                 {recounts.map((line) => (
                   <li key={line.itemId}>
                     {line.name} · counted by {line.countedByName}
@@ -272,23 +308,32 @@ export function MonthlyCountSession({ id }: { id: string }) {
             </section>
           ) : null}
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="h-12 rounded-md border-2 border-[#182b6d] bg-white" onClick={() => void post({ action: session.status === "paused" ? "resume" : "pause" })}>
+            <button
+              type="button"
+              className="h-12 rounded-md border-2 border-[#14245c] bg-white"
+              onClick={() => void post({ action: session.status === "paused" ? "resume" : "pause" })}
+            >
               {session.status === "paused" ? "Resume" : "Pause"}
             </button>
             {admin ? (
-              <button type="button" disabled={busy} onClick={() => void finish()} className="h-12 rounded-md bg-[#182b6d] text-white">
+              <button
+                type="button"
+                disabled={busy || session.progress.remaining > 0 || session.progress.recounts > 0}
+                onClick={() => void openReview()}
+                className="h-12 rounded-md bg-[#14245c] text-white disabled:opacity-50"
+              >
                 Finish count
               </button>
             ) : null}
           </div>
           {admin && session.includeSupplies ? (
-            <button type="button" className="text-sm underline" onClick={() => void post({ action: "skip-supplies" })}>
+            <button type="button" className="stock-link" onClick={() => void post({ action: "skip-supplies" })}>
               Skip shop supplies
             </button>
           ) : null}
         </>
       ) : null}
-      <Link href="/stock/count" className="text-sm underline">
+      <Link href="/stock/count" className="stock-link">
         Back to monthly count
       </Link>
     </StockShell>

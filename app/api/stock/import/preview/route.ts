@@ -61,16 +61,18 @@ export async function POST(request: Request) {
       csv = fetched;
     }
     if (!csv.trim()) return stockJson({ ok: false, error: "CSV text is required" }, 400);
-    const rows = parseInventoryCsv(csv, kind);
-    if (!rows.ok) return stockJson({ ok: false, error: rows.error }, 400);
+    const parsedCsv = parseInventoryCsv(csv, kind);
+    if (!parsedCsv.ok) return stockJson({ ok: false, error: parsedCsv.error }, 400);
     const doc = await readStockDocument();
     return stockJson({
       ok: true,
       source,
       kind,
       revision: doc.revision,
-      preview: previewImport(doc, rows.rows),
-      rowCount: rows.rows.length,
+      preview: previewImport(doc, parsedCsv.parsed),
+      rowCount: parsedCsv.parsed.previewSeed.length,
+      valid: parsedCsv.parsed.valid,
+      unknownHeaders: parsedCsv.parsed.unknownHeaders,
     });
   } catch (error) {
     console.error("Stock import preview failed", error instanceof Error ? error.message : "unknown");

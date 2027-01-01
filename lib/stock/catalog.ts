@@ -318,7 +318,7 @@ export function useStock(
   const current = liveItem(doc, id);
   if (!current) return { ok: false, error: "Item not found", status: 404 };
   if (amount > current.qtyOnHand) {
-    return { ok: false, error: "Not enough on hand for that quantity", status: 400 };
+    return { ok: false, error: `Not enough on hand. ${current.qtyOnHand} on the shelf.`, status: 400 };
   }
   const job = clipText(jobNumber, JOB_MAX);
   if (job && !/^[0-9]+(?:-[0-9]+)?$/.test(job)) {
@@ -414,6 +414,36 @@ export function foldSearch(value: string): string {
     .replace(/\p{M}/gu, "")
     .trim()
     .toLowerCase();
+}
+
+function editDistance(left: string, right: string): number {
+  const a = foldSearch(left);
+  const b = foldSearch(right);
+  const rows = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j += 1) rows[0]![j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      rows[i]![j] = Math.min(rows[i - 1]![j]! + 1, rows[i]![j - 1]! + 1, rows[i - 1]![j - 1]! + cost);
+    }
+  }
+  return rows[a.length]![b.length]!;
+}
+
+export function suggestItems(doc: StockDocument, query: string, kind?: StockKind | "all"): StockItem[] {
+  const needle = foldSearch(query);
+  if (needle.length < 3) return [];
+  return activeItems(doc)
+    .filter((item) => !kind || kind === "all" || item.kind === kind)
+    .map((item) => {
+      const words = foldSearch(`${item.name} ${item.partNumber}`).split(/\s+/).filter(Boolean);
+      const score = Math.min(editDistance(needle, item.name), ...words.map((word) => editDistance(needle, word)));
+      return { item, score };
+    })
+    .filter((row) => row.score > 0 && row.score <= 2)
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 3)
+    .map((row) => row.item);
 }
 
 export function findByBarcode(doc: StockDocument, barcode: string): StockItem[] {

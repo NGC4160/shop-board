@@ -17,6 +17,7 @@ export type PublicMovement = StockMovement & {
 
 export function isLowStock(item: Pick<StockItem, "qtyOnHand" | "minOnHand" | "deletedAt">): boolean {
   if (item.deletedAt != null) return false;
+  if (item.qtyOnHand <= 0) return true;
   if (item.minOnHand == null) return false;
   return item.qtyOnHand <= item.minOnHand;
 }

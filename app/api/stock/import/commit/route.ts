@@ -14,15 +14,18 @@ export async function POST(request: Request) {
   }
   const kind: StockKind = isStockKind(parsed.body.kind) ? parsed.body.kind : "part";
   const csv = typeof parsed.body.csv === "string" ? parsed.body.csv : "";
-  const rows = parseInventoryCsv(csv, kind);
-  if (!rows.ok) {
-    return Response.json({ ok: false, error: rows.error }, { status: 400 });
+  const parsedCsv = parseInventoryCsv(csv, kind);
+  if (!parsedCsv.ok) {
+    return Response.json({ ok: false, error: parsedCsv.error }, { status: 400 });
+  }
+  if (!parsedCsv.parsed.valid) {
+    return Response.json({ ok: false, error: "Fix the preview errors before commit" }, { status: 400 });
   }
   return withStockMutation(
     request,
     person,
     (doc, key) => {
-      const result = commitImport(doc, rows.rows, actorFrom(person), key);
+      const result = commitImport(doc, parsedCsv.parsed.rows, actorFrom(person), key);
       if (!result.ok) return result;
       return {
         ok: true,

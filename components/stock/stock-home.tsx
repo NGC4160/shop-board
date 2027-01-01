@@ -16,6 +16,7 @@ type Item = {
 export function StockHome() {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Item[]>([]);
+  const [suggestions, setSuggestions] = useState<Item[]>([]);
   const [lowCount, setLowCount] = useState<number | null>(null);
   const [countLabel, setCountLabel] = useState("Checking…");
   const [revision, setRevision] = useState<number | null>(null);
@@ -38,6 +39,7 @@ export function StockHome() {
       }
       setError("");
       setItems((list.items ?? []).slice(0, 8));
+      setSuggestions(list.suggestions ?? []);
       setRevision(list.revision ?? null);
       setLowCount(Array.isArray(low.rows) ? low.rows.length : 0);
       if (count.session) {
@@ -61,8 +63,8 @@ export function StockHome() {
 
   return (
     <StockShell title="Shop stock">
-      <p className="text-sm text-[#31427a]">Scan a part, or tap Receive, Use, or Count. Quantity starts at 1.</p>
-      <div className="grid grid-cols-2 gap-3">
+      <p className="text-base text-[#24366e]">Scan a part, or tap Receive, Use, or Count. Receive and Use start at 1. Count starts at the number on the shelf.</p>
+      <div className="stock-home-actions grid grid-cols-2 gap-3">
         <Link href="/stock/scan" className="stock-action stock-action-scan col-span-2">
           <strong>Scan</strong>
           <span>Find a part with the phone camera</span>
@@ -77,7 +79,7 @@ export function StockHome() {
         </Link>
         <Link href="/stock/shelf-count" className="stock-action">
           <strong>Count</strong>
-          <span>Set what is on one shelf</span>
+          <span>Count one item</span>
         </Link>
         <Link href="/stock/count" className="stock-action">
           <strong>Monthly count</strong>
@@ -100,7 +102,17 @@ export function StockHome() {
       {error ? <p className="rounded-md bg-[#fee2e2] p-3 text-sm text-[#9b1c1c]">{error}</p> : null}
       {loading ? <p className="text-sm text-[#31427a]">Loading the list…</p> : null}
       {!loading && !error && items.length === 0 ? (
-        <p className="text-sm text-[#31427a]">No parts match. Try Scan, or ask Ryan to add the item.</p>
+        <p className="text-base text-[#24366e]">No parts match. Try Scan, or add the item if you are an admin.</p>
+      ) : null}
+      {suggestions.length > 0 ? (
+        <div className="rounded-xl border-2 border-[#14245c] bg-white p-3">
+          <p className="font-semibold">Did you mean…?</p>
+          {suggestions.map((item) => (
+            <Link key={item.id} href={`/stock/items/${item.id}`} className="stock-link block">
+              {item.name}
+            </Link>
+          ))}
+        </div>
       ) : null}
       <div className="grid gap-2">
         {items.map((item) => {
@@ -114,7 +126,7 @@ export function StockHome() {
                 </div>
                 <div className="text-right">
                   <p className="text-2xl font-semibold leading-none">{item.qtyOnHand}</p>
-                  <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${status.className}`}>
+                  <span className={`stock-chip mt-1 ${status.className}`}>
                     {status.label}
                   </span>
                 </div>

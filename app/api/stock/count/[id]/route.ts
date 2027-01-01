@@ -32,12 +32,14 @@ export async function GET(request: Request, ctx: Ctx) {
     const session = doc.countSessions.find((row) => row.id === normalizeStockId(id));
     if (!session) return stockJson({ ok: false, error: "Count not found" }, 404);
     const reveal = new URL(request.url).searchParams.get("reveal") === "1" && person.role === "admin";
+    const snapshot = doc.snapshots.find((row) => row.sessionId === session.id) ?? null;
     return stockJson({
       ok: true,
       revision: doc.revision,
-      session: presentSession(session, person.role, reveal),
+      session: presentSession(session, person.role, reveal || session.status === "finished"),
       locations: locationsForSession(session),
       settings: doc.settings,
+      snapshotId: snapshot?.id ?? null,
     });
   } catch (error) {
     console.error("Monthly count session read failed", error instanceof Error ? error.message : "unknown");

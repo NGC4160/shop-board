@@ -70,7 +70,7 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
             value={q}
             onChange={(event) => setQ(event.target.value)}
             className="mt-1 h-12 w-full rounded-md px-3"
-            placeholder="Fuse, OB-48, José…"
+            placeholder={kind === "supply" ? "Towels, degreaser…" : "Fuse, OB-48, José…"}
           />
         </label>
         <label className="text-sm">
@@ -134,7 +134,7 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
                   <td className="py-3 pr-3">{item.location || "—"}</td>
                   <td className="py-3 pr-3 text-lg font-semibold">{item.qtyOnHand}</td>
                   <td className="py-3 pr-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${status.className}`}>{status.label}</span>
+                    <span className={`stock-chip ${status.className}`}>{status.label}</span>
                   </td>
                   <td className="py-3 pr-3">{item.unitCostLabel || "—"}</td>
                 </tr>
@@ -154,7 +154,7 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
               </div>
               <p className="text-sm text-[#31427a]">{item.partNumber || "No part number"}</p>
               <p className="text-sm">{item.location || "No shelf listed"}</p>
-              <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${status.className}`}>
+              <span className={`stock-chip mt-2 ${status.className}`}>
                 {status.label}
                 {item.lowStock ? ` · order ${item.suggestedOrderQty}` : ""}
               </span>

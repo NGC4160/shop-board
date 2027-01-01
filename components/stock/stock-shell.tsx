@@ -42,6 +42,9 @@ export function StockShell({
 
   return (
     <div className="flex min-h-full flex-col gap-4">
+      <a href="#stock-main" className="stock-skip">
+        Skip to content
+      </a>
       <header className="stock-header -mx-4 -mt-4 flex items-center justify-between gap-3 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <Image
@@ -54,7 +57,7 @@ export function StockShell({
           />
           <div className="min-w-0">
             <p className="text-xs uppercase tracking-[0.14em] text-[#8cf675]">NGC Stock</p>
-            <h1 className="font-display text-3xl leading-none text-white">{title}</h1>
+            <h1 className="font-display text-2xl leading-tight text-white sm:text-3xl">{title}</h1>
             {name ? <p className="mt-1 text-xs text-white/80">{name}</p> : null}
           </div>
         </div>
@@ -83,12 +86,17 @@ export function StockShell({
           );
         })}
       </nav>
-      {admin ? (
-        <Link href="/stock/import" className="text-sm font-semibold underline">
-          Import a starting list
+      <div className="flex flex-wrap gap-3">
+        {admin ? (
+          <Link href="/stock/import" className="stock-link">
+            Import a starting list
+          </Link>
+        ) : null}
+        <Link href="/stock/history" className="stock-link">
+          All history
         </Link>
-      ) : null}
-      {children}
+      </div>
+      <div id="stock-main">{children}</div>
     </div>
   );
 }
@@ -102,4 +110,8 @@ export function stockStatus(qty: number, low: boolean): { label: string; classNa
   if (qty <= 0) return { label: "Out of stock", className: "stock-chip-out" };
   if (low) return { label: "Low stock", className: "stock-chip-low" };
   return { label: "On the shelf", className: "stock-chip-ok" };
+}
+
+export function statusClass(className: string): string {
+  return `stock-chip ${className}`;
 }

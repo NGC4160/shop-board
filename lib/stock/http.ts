@@ -7,6 +7,7 @@ import {
   itemHistory,
   listItems,
   lowStockRows,
+  suggestItems,
   rememberIdempotent,
   type ListQuery,
 } from "@/lib/stock/catalog";
@@ -76,11 +77,16 @@ export async function readJson(request: Request): Promise<{ ok: true; body: Reco
 export function listPayload(doc: StockDocument, person: TechPerson, query: ListQuery) {
   const items = listItems(doc, query).map((item) => presentItem(item, person.role));
   const facets = catalogFacets(doc, query.kind);
+  const suggestions =
+    items.length === 0 && query.q
+      ? suggestItems(doc, query.q, query.kind).map((item) => presentItem(item, person.role))
+      : [];
   return {
     ok: true,
     revision: doc.revision,
     updatedAt: doc.updatedAt,
     items,
+    suggestions,
     locations: facets.locations,
     categories: facets.categories,
     canSeeCosts: person.role === "admin" || person.role === "office" || person.role === "service_manager",

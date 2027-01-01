@@ -49,7 +49,10 @@ export function PickItem({
         <strong>Scan instead</strong>
         <span>Use the camera if the part has a barcode</span>
       </Link>
-      <input value={q} onChange={(event) => setQ(event.target.value)} className="h-12 w-full rounded-md px-3" placeholder="Search name or part number" />
+      <label htmlFor="pick-search" className="text-base font-semibold">
+        Search name or part number
+      </label>
+      <input id="pick-search" value={q} onChange={(event) => setQ(event.target.value)} className="h-12 w-full rounded-md px-3" placeholder="Name or part number" />
       {error ? <p className="text-sm text-[#9b1c1c]">{error}</p> : null}
       {loading ? <p className="text-sm text-[#31427a]">Loading…</p> : null}
       {!loading && items.length === 0 ? <p className="text-sm text-[#31427a]">No match. Try another name, or scan.</p> : null}

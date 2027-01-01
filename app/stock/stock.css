@@ -1,28 +1,31 @@
 .stock-app {
-  --stock-navy: #182b6d;
+  --stock-navy: #14245c;
   --stock-green: #8cf675;
   --stock-bg: #f4f7fb;
   --stock-card: #ffffff;
-  --stock-line: #c5d0e6;
-  --stock-muted: #31427a;
+  --stock-line: #9aabc8;
+  --stock-muted: #24366e;
   --stock-low: #9a3412;
   --stock-low-bg: #ffedd5;
   --stock-out: #9b1c1c;
   --stock-out-bg: #fee2e2;
-  --stock-ok: #166534;
+  --stock-ok: #14532d;
   --stock-ok-bg: #dcfce7;
   min-height: 100dvh;
+  max-width: 100%;
+  overflow-x: hidden;
   background: var(--stock-bg);
   color: var(--stock-navy);
   font-family: var(--font-open-sans), "Open Sans", "Segoe UI", sans-serif;
-  font-size: 1.0625rem;
-  line-height: 1.45;
+  font-size: 1.125rem;
+  line-height: 1.5;
 }
 
 html:has(.stock-app),
 body:has(.stock-app) {
   background: #f4f7fb;
-  color: #182b6d;
+  color: #14245c;
+  overflow-x: hidden;
 }
 
 .stock-app h1,
@@ -49,14 +52,50 @@ body:has(.stock-app) {
   color: var(--stock-navy);
   background: #fff;
   border: 2px solid var(--stock-navy);
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
+}
+
+.stock-app input::placeholder,
+.stock-app textarea::placeholder {
+  color: #3d4d7a;
+  opacity: 1;
 }
 
 .stock-app button,
-.stock-app .stock-tap {
+.stock-app .stock-tap,
+.stock-app a.stock-link {
   font-family: var(--font-francois), "Francois One", sans-serif;
   letter-spacing: 0.02em;
-  min-height: 3.25rem;
+  min-height: 3rem;
+}
+
+.stock-app a.stock-link,
+.stock-app button.stock-link {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  width: fit-content;
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-weight: 700;
+  text-decoration: underline;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.stock-skip {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: #fff;
+  color: #14245c;
+  padding: 0.75rem 1rem;
+  z-index: 50;
+}
+
+.stock-skip:focus {
+  left: 0.5rem;
+  top: 0.5rem;
 }
 
 .stock-action {
@@ -65,7 +104,7 @@ body:has(.stock-app) {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 0.15rem;
+  gap: 0.2rem;
   border-radius: 1rem;
   border: 2px solid var(--stock-navy);
   background: #fff;
@@ -76,18 +115,28 @@ body:has(.stock-app) {
 
 .stock-action strong {
   font-family: var(--font-saira), Saira, sans-serif;
-  font-size: 1.45rem;
-  line-height: 1;
+  font-size: 1.5rem;
+  line-height: 1.05;
 }
 
 .stock-action span {
   font-family: var(--font-open-sans), "Open Sans", sans-serif;
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--stock-muted);
 }
 
 .stock-action-scan {
   background: var(--stock-green);
+}
+
+.stock-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.95rem;
+  font-weight: 700;
 }
 
 .stock-chip-low {
@@ -111,6 +160,12 @@ body:has(.stock-app) {
   color: #14532d;
 }
 
+.stock-error {
+  border: 2px solid #9b1c1c;
+  background: #fee2e2;
+  color: #9b1c1c;
+}
+
 .stock-dock {
   position: sticky;
   bottom: 0;
@@ -119,4 +174,61 @@ body:has(.stock-app) {
   border-top: 2px solid var(--stock-navy);
   background: #fff;
   padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+.stock-qty {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+}
+
+.stock-step {
+  width: 3.25rem;
+  height: 3.25rem;
+  min-width: 3.25rem;
+  min-height: 3.25rem;
+  border-radius: 0.75rem;
+  border: 2px solid #14245c;
+  background: #fff;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.stock-qty-input {
+  width: 100%;
+  min-width: 0;
+  height: 3.25rem;
+  border-radius: 0.75rem;
+  text-align: center;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.stock-check {
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: #14245c;
+}
+
+.stock-form {
+  width: 100%;
+  max-width: 36rem;
+}
+
+.stock-app section,
+.stock-app .stock-form,
+.stock-app .stock-link {
+  margin-top: 0.25rem;
+}
+
+.stock-app .grid.grid-cols-2 {
+  gap: 0.75rem;
+}
+
+@media (min-width: 900px) {
+  .stock-home-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

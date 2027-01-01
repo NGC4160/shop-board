@@ -4,33 +4,48 @@ export function QtyPad({
   value,
   onChange,
   label,
+  inputId,
+  onEnter,
 }: {
   value: string;
   onChange: (next: string) => void;
   label: string;
+  inputId: string;
+  onEnter?: () => void;
 }) {
   const current = Number(value);
   const safe = Number.isFinite(current) ? current : 0;
   return (
     <div>
-      <p className="text-sm text-[#31427a]">{label}</p>
-      <div className="mt-2 flex items-center gap-3">
+      <label htmlFor={inputId} className="text-base font-semibold text-[#182b6d]">
+        {label}
+      </label>
+      <div className="stock-qty mt-2">
         <button
           type="button"
-          className="h-16 w-16 rounded-xl border-2 border-[#182b6d] bg-white text-3xl"
+          aria-label="Decrease quantity"
+          className="stock-step"
           onClick={() => onChange(String(Math.max(0, safe - 1)))}
         >
           −
         </button>
         <input
+          id={inputId}
           inputMode="decimal"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="h-16 flex-1 rounded-xl px-3 text-center text-3xl font-semibold"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onEnter?.();
+            }
+          }}
+          className="stock-qty-input"
         />
         <button
           type="button"
-          className="h-16 w-16 rounded-xl border-2 border-[#182b6d] bg-white text-3xl"
+          aria-label="Increase quantity"
+          className="stock-step"
           onClick={() => onChange(String(safe + 1))}
         >
           +

@@ -122,5 +122,16 @@ describe("stock API", () => {
     assert.equal(preview.status, 200);
     const body = (await preview.json()) as { preview: { action: string }[] };
     assert.ok(body.preview.length >= 1);
+    const bad = await previewImport(
+      new Request("http://localhost/api/stock/import/preview", {
+        method: "POST",
+        headers: { cookie: cookie("ryan-white"), "content-type": "application/json" },
+        body: JSON.stringify({ csv: "name,part_number,qty,location\nQA washer,QA-1,abc,QA shelf\n", kind: "part" }),
+      }),
+    );
+    assert.equal(bad.status, 200);
+    const badBody = (await bad.json()) as { valid: boolean; preview: { action: string }[] };
+    assert.equal(badBody.valid, false);
+    assert.equal(badBody.preview[0]?.action, "invalid");
   });
 });

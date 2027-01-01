@@ -58,7 +58,7 @@ export function StockLow() {
               <p className="text-sm text-[#31427a]">
                 {row.item.kind === "supply" ? "Shop supply" : "Part"} · {row.item.location || "No shelf listed"}
               </p>
-              <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${status.className}`}>{status.label}</span>
+              <span className={`stock-chip mt-2 ${status.className}`}>{status.label}</span>
               <p className="mt-2 text-sm font-semibold">Order {row.suggestedOrderQty}</p>
             </Link>
           );

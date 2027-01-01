@@ -106,9 +106,13 @@ export function MonthlyCountHome() {
           </Link>
         </div>
       ) : canStart ? (
-        <div className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4">
-          <label className="flex h-12 items-center gap-3 text-sm">
-            <input type="checkbox" checked={includeSupplies} onChange={(event) => setIncludeSupplies(event.target.checked)} />
+        <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
+          <label className="flex min-h-12 items-center gap-3 text-base">
+            <input className="stock-check" type="checkbox" checked={blindCount} onChange={(event) => void saveBlind(event.target.checked)} />
+            Hide the expected number while counting
+          </label>
+          <label className="mt-2 flex min-h-12 items-center gap-3 text-base">
+            <input className="stock-check" type="checkbox" checked={includeSupplies} onChange={(event) => setIncludeSupplies(event.target.checked)} />
             Include shop supplies
           </label>
           <button type="button" disabled={busy} onClick={() => void start()} className="mt-3 h-14 w-full rounded-md bg-[#8cf675] text-[#182b6d]">
@@ -118,13 +122,7 @@ export function MonthlyCountHome() {
       ) : (
         <p className="text-sm text-[#31427a]">No count is open. Ask Ryan or Christine to start this month’s count.</p>
       )}
-      {canStart ? (
-        <label className="flex h-12 items-center gap-3 text-sm">
-          <input type="checkbox" checked={blindCount} onChange={(event) => void saveBlind(event.target.checked)} />
-          Hide the expected number while counting
-        </label>
-      ) : null}
-      <Link href="/stock/shelf-count" className="text-sm underline">
+      <Link href="/stock/shelf-count" className="stock-link">
         Count one item instead
       </Link>
       {snapshots.length > 0 ? (
