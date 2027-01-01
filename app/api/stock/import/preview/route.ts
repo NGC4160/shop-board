@@ -1,0 +1,79 @@
+import { parseInventoryCsv, previewImport } from "@/lib/stock/import";
+import { readJson, readStockDocument, requireStockAdmin, stockJson, storeUnavailable } from "@/lib/stock/http";
+import { isStockKind, type StockKind } from "@/lib/stock/schema";
+import { googleAccessToken } from "@/lib/tech/google-auth";
+
+export const dynamic = "force-dynamic";
+
+async function sheetCsv(tab: string): Promise<string | null> {
+  const sheetId =
+    process.env.TECH_INVENTORY_SHEET_ID?.trim() || "1hTchbXbEAtcKgitv2h7p2JQ2Uq7THFRZxFgDD0GDpCQ";
+  const serviceJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
+  const apiKey = process.env.GOOGLE_SHEETS_API_KEY?.trim();
+  if (!serviceJson && !apiKey) return null;
+  const url = new URL(
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(tab)}`,
+  );
+  const headers = new Headers();
+  if (serviceJson) {
+    headers.set(
+      "Authorization",
+      `Bearer ${await googleAccessToken(serviceJson, "https://www.googleapis.com/auth/spreadsheets.readonly")}`,
+    );
+  } else if (apiKey) {
+    url.searchParams.set("key", apiKey);
+  }
+  const response = await fetch(url, { headers, cache: "no-store" });
+  if (!response.ok) throw new Error(`Google Sheets ${response.status}`);
+  const body = (await response.json()) as { values?: string[][] };
+  return (body.values ?? [])
+    .map((row) =>
+      row
+        .map((cell) => {
+          const value = String(cell ?? "");
+          return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+        })
+        .join(","),
+    )
+    .join("\n");
+}
+
+export async function POST(request: Request) {
+  const person = requireStockAdmin(request);
+  if (person instanceof Response) return person;
+  const unavailable = storeUnavailable();
+  if (unavailable) return unavailable;
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const kind: StockKind = isStockKind(parsed.body.kind) ? parsed.body.kind : "part";
+  let csv = typeof parsed.body.csv === "string" ? parsed.body.csv : "";
+  const source = parsed.body.source === "sheet" ? "sheet" : "csv";
+  try {
+    if (source === "sheet") {
+      const tab = kind === "supply" ? "Expendables" : "Actual Inventory";
+      const fetched = await sheetCsv(tab);
+      if (!fetched) {
+        return stockJson(
+          { ok: false, error: "Google Sheets is not configured. Paste a CSV instead. The live sheet is not imported in Phase 1 preview." },
+          503,
+        );
+      }
+      csv = fetched;
+    }
+    if (!csv.trim()) return stockJson({ ok: false, error: "CSV text is required" }, 400);
+    const rows = parseInventoryCsv(csv, kind);
+    if (!rows.ok) return stockJson({ ok: false, error: rows.error }, 400);
+    const doc = await readStockDocument();
+    return stockJson({
+      ok: true,
+      source,
+      kind,
+      revision: doc.revision,
+      preview: previewImport(doc, rows.rows),
+      rowCount: rows.rows.length,
+    });
+  } catch (error) {
+    console.error("Stock import preview failed", error instanceof Error ? error.message : "unknown");
+    return stockJson({ ok: false, error: "Could not preview that import" }, 502);
+  }
+}

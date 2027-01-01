@@ -228,6 +228,27 @@ On any parts write, each line with `destinationType` Inventory that is not soft-
 
 Do not seed inventory from this app. Adding the live Inventory lines is a data step after deploy.
 
+### Stock app (`/stock`)
+
+Phone and computer parts list for the shop. This is separate from `/inventory` and from `GET /api/parts`. It lives at `/stock` and uses the same invite login as `/tech`.
+
+- Sign in at `/tech/login?next=/stock`. Local `next dev` can use the roster buttons.
+- Home has Scan, Receive, Use, Monthly count, and Low stock.
+- Parts and shop supplies are separate lists. Anyone signed in can receive, use, count, and scan.
+- Costs show for admin, office, and service manager. Techs do not see costs.
+- Monthly count walks shelf by shelf, hides the expected number by default, and writes a dated snapshot. Parts value on that snapshot is the Phase 2 QuickBooks Inventory Asset comparison total. The app does not write to QuickBooks.
+- Admin import is preview-then-commit. Use SAMPLE CSV on preview. Do not import the live year-end sheet until Ryan says to.
+
+Storage is a **separate** Blob object from the parts board:
+
+- Production: `ngc-stock-catalog.json`
+- Preview: `ngc-stock-catalog.preview.json`
+- Local / tests: `.data/` or `STOCK_DATA_DIR`
+
+Never write stock test data to `ngc-parts-board.json`. Schema changes use forward and rollback migrations in `lib/stock/migrations.ts`. Costs are integer cents. Times display in America/Chicago.
+
+Local run: `npm install`, `npm run dev`, open [http://localhost:3000/stock](http://localhost:3000/stock). Tests: `npm test`.
+
 ### Required Vercel environment variables
 
 Set these on the **ngc-shop-board** project (Production). See `.env.example`.

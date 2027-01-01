@@ -1,0 +1,122 @@
+.stock-app {
+  --stock-navy: #182b6d;
+  --stock-green: #8cf675;
+  --stock-bg: #f4f7fb;
+  --stock-card: #ffffff;
+  --stock-line: #c5d0e6;
+  --stock-muted: #31427a;
+  --stock-low: #9a3412;
+  --stock-low-bg: #ffedd5;
+  --stock-out: #9b1c1c;
+  --stock-out-bg: #fee2e2;
+  --stock-ok: #166534;
+  --stock-ok-bg: #dcfce7;
+  min-height: 100dvh;
+  background: var(--stock-bg);
+  color: var(--stock-navy);
+  font-family: var(--font-open-sans), "Open Sans", "Segoe UI", sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+html:has(.stock-app),
+body:has(.stock-app) {
+  background: #f4f7fb;
+  color: #182b6d;
+}
+
+.stock-app h1,
+.stock-app h2,
+.stock-app .font-display {
+  font-family: var(--font-saira), Saira, "Arial Narrow", sans-serif;
+  font-weight: 700;
+}
+
+.stock-header {
+  background: var(--stock-navy);
+  color: #fff;
+}
+
+.stock-app .stock-header h1,
+.stock-app .stock-header p,
+.stock-app .stock-header a {
+  color: #fff;
+}
+
+.stock-app input,
+.stock-app textarea,
+.stock-app select {
+  color: var(--stock-navy);
+  background: #fff;
+  border: 2px solid var(--stock-navy);
+  font-size: 1.0625rem;
+}
+
+.stock-app button,
+.stock-app .stock-tap {
+  font-family: var(--font-francois), "Francois One", sans-serif;
+  letter-spacing: 0.02em;
+  min-height: 3.25rem;
+}
+
+.stock-action {
+  display: flex;
+  min-height: 5.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.15rem;
+  border-radius: 1rem;
+  border: 2px solid var(--stock-navy);
+  background: #fff;
+  padding: 0.9rem 1rem;
+  text-align: left;
+  color: var(--stock-navy);
+}
+
+.stock-action strong {
+  font-family: var(--font-saira), Saira, sans-serif;
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.stock-action span {
+  font-family: var(--font-open-sans), "Open Sans", sans-serif;
+  font-size: 0.9rem;
+  color: var(--stock-muted);
+}
+
+.stock-action-scan {
+  background: var(--stock-green);
+}
+
+.stock-chip-low {
+  background: var(--stock-low-bg);
+  color: var(--stock-low);
+}
+
+.stock-chip-out {
+  background: var(--stock-out-bg);
+  color: var(--stock-out);
+}
+
+.stock-chip-ok {
+  background: var(--stock-ok-bg);
+  color: var(--stock-ok);
+}
+
+.stock-success {
+  border: 2px solid #166534;
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.stock-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin: 0 -1rem;
+  border-top: 2px solid var(--stock-navy);
+  background: #fff;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+}

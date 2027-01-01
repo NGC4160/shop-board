@@ -7,11 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/*.test.ts lib/tech/*.test.ts lib/manager/*.test.ts"
+    "test": "tsx --test lib/*.test.ts lib/tech/*.test.ts lib/manager/*.test.ts lib/stock/*.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
     "@vercel/blob": "^2.8.0",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.510.0",
     "next": "16.3.4",
