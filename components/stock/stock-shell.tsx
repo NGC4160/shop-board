@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { flushWaitingSaves, waitingCount } from "@/components/stock/stock-queue";
 
 const LINKS = [
   { href: "/stock", label: "Home" },
@@ -23,6 +24,7 @@ export function StockShell({
   const router = useRouter();
   const [admin, setAdmin] = useState(false);
   const [name, setName] = useState("");
+  const [waiting, setWaiting] = useState(0);
 
   useEffect(() => {
     void fetch("/api/tech/session")
@@ -32,6 +34,18 @@ export function StockShell({
         setName(body.person?.name ?? "");
       })
       .catch(() => undefined);
+    const refresh = () => setWaiting(waitingCount());
+    refresh();
+    const onOnline = () => {
+      void flushWaitingSaves().then(refresh);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("ngc-stock-queue", refresh);
+    if (navigator.onLine) void flushWaitingSaves().then(refresh);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("ngc-stock-queue", refresh);
+    };
   }, []);
 
   async function signOut() {
@@ -56,9 +70,12 @@ export function StockShell({
             priority
           />
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.14em] text-[#8cf675]">NGC Stock</p>
+            <p className="text-sm uppercase tracking-[0.14em] text-[#8cf675]">NGC Stock</p>
             <h1 className="font-display text-2xl leading-tight text-white sm:text-3xl">{title}</h1>
-            {name ? <p className="mt-1 text-xs text-white/80">{name}</p> : null}
+            {name ? <p className="mt-1 text-sm text-white/80">{name}</p> : null}
+            {waiting > 0 ? (
+              <p className="stock-wait mt-2">{waiting === 1 ? "1 waiting to send" : `${waiting} waiting to send`}</p>
+            ) : null}
           </div>
         </div>
         <button

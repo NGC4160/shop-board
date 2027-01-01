@@ -33,6 +33,19 @@ describe("monthly count", () => {
     doc = counted.doc;
     const again = recordMonthlyCount(doc, sessionId, "sample-fuse-10a", 3, marlon, 14);
     assert.equal(again.ok, false);
+    if (again.ok) return;
+    assert.match(again.error, /Already counted by Ryan White: 4/);
+    const kept = recordMonthlyCount(doc, sessionId, "sample-fuse-10a", 3, marlon, 15, true);
+    assert.equal(kept.ok, true);
+  });
+
+  it("walks parts in shelf order", () => {
+    const started = startMonthlyCount(sampleStockDocument(1), ryan, { includeSupplies: true }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    const shelves = started.value.lines.filter((line) => line.kind === "part").map((line) => line.location);
+    const sorted = [...shelves].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+    assert.deepEqual(shelves, sorted);
   });
 
   it("flags a big difference, then finishes into a QBO-shaped snapshot", () => {

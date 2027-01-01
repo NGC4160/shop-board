@@ -1,4 +1,4 @@
-import { editItem, itemHistory, softDeleteItem } from "@/lib/stock/catalog";
+import { editItem, itemHistory, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
 import {
   actorFrom,
   presentItem,
@@ -34,7 +34,11 @@ export async function GET(request: Request, ctx: Ctx) {
       ok: true,
       revision: doc.revision,
       item: presentItem(item, person.role),
-      history: itemHistory(doc, id).map((row) => presentMovement(row, person.role)),
+      history: itemHistory(doc, id).map((row) => ({
+        ...presentMovement(row, person.role),
+        undone: movementUndone(doc, row.id),
+        canUndo: movementCanUndo(doc, row),
+      })),
       canSeeCosts: person.role === "admin" || person.role === "office" || person.role === "service_manager",
       canEditCatalog: person.role === "admin",
       person: { id: person.id, name: person.name, role: person.role },

@@ -354,11 +354,24 @@ export function undoMovement(
     original.qtyBefore,
     "undo",
     actor,
-    `Undid ${original.type}`,
+    `Undid ${original.type} ${original.id}`,
     original.jobNumber,
     idempotencyKey,
     now,
   );
+}
+
+export function movementUndone(doc: StockDocument, movementId: string): boolean {
+  return doc.movements.some((row) => row.type === "undo" && row.reason.includes(movementId));
+}
+
+export function movementCanUndo(doc: StockDocument, movement: StockMovement): boolean {
+  if (!UNDOABLE.includes(movement.type)) return false;
+  if (movementUndone(doc, movement.id)) return false;
+  const later = doc.movements.find(
+    (row) => row.itemId === movement.itemId && row.createdAt > movement.createdAt && UNDOABLE.includes(row.type),
+  );
+  return !later;
 }
 
 export function countStock(

@@ -29,6 +29,7 @@ export function suggestedOrderQty(
   const floor = item.minOnHand ?? 0;
   const deficit = Math.max(0, floor - item.qtyOnHand);
   const minOrder = item.minOrderQty ?? 0;
+  if (item.qtyOnHand <= 0 && floor <= 0 && minOrder <= 0) return 1;
   if (deficit <= 0 && item.qtyOnHand > floor) return 0;
   if (minOrder > 0) {
     if (deficit <= 0) return minOrder;

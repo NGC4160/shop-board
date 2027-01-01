@@ -87,7 +87,7 @@ export function MonthlyCountHome() {
 
   return (
     <StockShell title="Monthly count">
-      <p className="text-sm text-[#31427a]">
+      <p className="stock-intro text-base text-[#24366e]">
         Walk shelf by shelf. The expected number stays hidden so the count stays honest. Pause any time and pick it up later.
       </p>
       {error ? <p className="rounded-md bg-[#fee2e2] p-3 text-sm text-[#9b1c1c]">{error}</p> : null}

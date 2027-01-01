@@ -46,6 +46,10 @@ body:has(.stock-app) {
   color: #fff;
 }
 
+.stock-app .stock-header .stock-wait {
+  color: #9a3412;
+}
+
 .stock-app input,
 .stock-app textarea,
 .stock-app select {
@@ -217,6 +221,36 @@ body:has(.stock-app) {
   max-width: 36rem;
 }
 
+.stock-wait {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #9a3412;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.stock-intro {
+  margin-bottom: 0.35rem;
+}
+
+.stock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.stock-chips button {
+  min-height: 3rem;
+  border-radius: 999px;
+  border: 2px solid #14245c;
+  background: #fff;
+  padding: 0 0.9rem;
+}
+
 .stock-app section,
 .stock-app .stock-form,
 .stock-app .stock-link {
@@ -230,5 +264,16 @@ body:has(.stock-app) {
 @media (min-width: 900px) {
   .stock-home-actions {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stock-form {
+    max-width: 42rem;
+  }
+
+  .stock-desktop-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 1.25rem;
+    align-items: start;
   }
 }

@@ -50,7 +50,17 @@ export function needsRecount(
 }
 
 function liveItems(doc: StockDocument, includeSupplies: boolean): StockItem[] {
-  return doc.items.filter((item) => item.deletedAt == null && (includeSupplies || item.kind === "part"));
+  return doc.items
+    .filter((item) => item.deletedAt == null && (includeSupplies || item.kind === "part"))
+    .sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === "part" ? -1 : 1;
+      const shelf = (a.location || "No shelf listed").localeCompare(b.location || "No shelf listed", undefined, {
+        sensitivity: "base",
+        numeric: true,
+      });
+      if (shelf !== 0) return shelf;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+    });
 }
 
 function lineFromItem(item: StockItem): CountLine {
@@ -154,6 +164,7 @@ export function recordMonthlyCount(
   counted: unknown,
   actor: StockActor,
   now = Date.now(),
+  replace = false,
 ): MonthlyResult<{ session: CountSession; line: CountLine }> {
   const session = doc.countSessions.find((row) => row.id === sessionId);
   if (!session || session.status === "finished") return { ok: false, error: "Count not found", status: 404 };
@@ -161,8 +172,12 @@ export function recordMonthlyCount(
   if (amount == null) return { ok: false, error: "Enter the number you counted", status: 400 };
   const line = session.lines.find((row) => row.itemId === itemId);
   if (!line) return { ok: false, error: "That item is not in this count", status: 404 };
-  if (line.countedQty != null && line.countedById && line.countedById !== actor.id && !line.recountNeeded) {
-    return { ok: false, error: `${line.countedByName} already counted this. It will not be counted twice.`, status: 409 };
+  if (line.countedQty != null && line.countedById && line.countedById !== actor.id && !line.recountNeeded && !replace) {
+    return {
+      ok: false,
+      error: `Already counted by ${line.countedByName}: ${line.countedQty}`,
+      status: 409,
+    };
   }
   const recountNeeded = line.recountNeeded
     ? false

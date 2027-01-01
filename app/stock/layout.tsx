@@ -36,7 +36,7 @@ export const viewport: Viewport = {
 export default function StockLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={`stock-app ${openSans.variable} ${saira.variable} ${francois.variable}`}>
-      <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 pb-10 pt-4">{children}</div>
+      <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 pb-10 pt-4 md:px-8">{children}</div>
     </div>
   );
 }

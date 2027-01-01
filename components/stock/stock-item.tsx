@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QtyPad } from "@/components/stock/qty-pad";
 import { StockShell, newIdempotencyKey, stockStatus } from "@/components/stock/stock-shell";
+import { stockWrite, waitingCount } from "@/components/stock/stock-queue";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 type Item = {
@@ -31,9 +32,15 @@ type HistoryRow = {
   reason: string;
   jobNumber: string | null;
   createdAtLabel: string;
+  undone?: boolean;
+  canUndo?: boolean;
 };
 
-const UNDOABLE = new Set(["receive", "use", "count", "return"]);
+const REASONS = {
+  receive: ["Delivery", "Customer return"],
+  use: ["Customer job", "Damaged"],
+  count: ["Shelf fix", "Damaged"],
+} as const;
 
 export function StockItemPage({ id, startAction }: { id: string; startAction?: "receive" | "use" | "count" | null }) {
   const [item, setItem] = useState<Item | null>(null);
@@ -48,6 +55,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState<{ text: string; movementId: string } | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const queuedRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -65,7 +73,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         setQty((current) => (current === "" ? String(body.item.qtyOnHand) : current));
       }
     } catch {
-      setError("Could not open that item. Check your signal and try again.");
+      setError((current) => current || "Could not open that item. Check your signal and try again.");
     } finally {
       setLoading(false);
     }
@@ -76,6 +84,24 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     return () => window.clearTimeout(timer);
   }, [load]);
   useStockPoll(load, revision);
+
+  useEffect(() => {
+    const onQueue = () => {
+      if (!navigator.onLine || waitingCount() > 0 || !queuedRef.current) return;
+      queuedRef.current = false;
+      void load().then(() => {
+        setError("");
+        setAction(null);
+        setSuccess({ text: "Sent. The waiting change is saved.", movementId: "" });
+      });
+    };
+    window.addEventListener("ngc-stock-queue", onQueue);
+    window.addEventListener("online", onQueue);
+    return () => {
+      window.removeEventListener("ngc-stock-queue", onQueue);
+      window.removeEventListener("online", onQueue);
+    };
+  }, [load]);
 
   function start(next: "receive" | "use" | "count") {
     setSuccess(null);
@@ -93,11 +119,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     const payload =
       action === "count" ? { counted: qty, reason } : action === "use" ? { qty, jobNumber, reason } : { qty, reason };
     try {
-      const response = await fetch(`/api/stock/items/${item.id}/${path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
-        body: JSON.stringify(payload),
-      });
+      const response = await stockWrite(`/api/stock/items/${item.id}/${path}`, payload, newIdempotencyKey());
       const body = await response.json();
       if (!response.ok) {
         setError(body.error || "Could not save. Your numbers are still on the screen.");
@@ -110,7 +132,8 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       setAction(null);
       setReason("");
     } catch {
-      setError("Could not save. Your numbers are still on the screen. Check your signal and tap Done again.");
+      queuedRef.current = true;
+      setError("No signal. Your numbers are saved on this phone and will send when the signal returns.");
       queueMicrotask(() => errorRef.current?.focus());
     } finally {
       setBusy(false);
@@ -140,7 +163,6 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   }
 
   const status = item ? stockStatus(item.qtyOnHand, item.lowStock) : null;
-  const latestUndo = history.find((row) => UNDOABLE.has(row.type));
 
   return (
     <StockShell title={item?.name || "Item"}>
@@ -167,7 +189,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
             </p>
             {item.unitCostLabel ? <p className="text-base">Cost {item.unitCostLabel}</p> : null}
             {item.note ? <p className="mt-2 text-base">{item.note}</p> : null}
-            {item.lowStock ? <p className="mt-2 text-base text-[#9a3412]">Order {item.suggestedOrderQty}</p> : null}
+            {item.lowStock && item.suggestedOrderQty > 0 ? (
+              <p className="mt-2 text-base text-[#9a3412]">Order {item.suggestedOrderQty}</p>
+            ) : item.lowStock ? (
+              <p className="mt-2 text-base text-[#9a3412]">Set a reorder amount</p>
+            ) : null}
           </div>
           {action ? (
             <form
@@ -181,6 +207,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
               <div className="mt-3">
                 <QtyPad
                   inputId="item-qty"
+                  focusKey={action}
                   value={qty}
                   onChange={setQty}
                   onEnter={() => void submit()}
@@ -193,6 +220,13 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                   <input id="item-job" value={jobNumber} onChange={(event) => setJobNumber(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3" placeholder="173128" />
                 </label>
               ) : null}
+              <div className="stock-chips mt-3">
+                {REASONS[action].map((chip) => (
+                  <button key={chip} type="button" onClick={() => setReason(chip)}>
+                    {chip}
+                  </button>
+                ))}
+              </div>
               <label className="mt-3 block text-base" htmlFor="item-reason">
                 Note (optional)
                 <input id="item-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3" placeholder="Why this changed" />
@@ -221,9 +255,10 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                   <p className="font-semibold">
                     {row.actorName} · {row.type} · {row.qtyBefore} → {row.qtyAfter}
                   </p>
-                  <p>{row.reason}</p>
+                  <p>{row.reason.startsWith("Undid ") ? row.reason.replace(/ [0-9a-f-]{8,}$/i, "") : row.reason}</p>
                   <p className="text-[#24366e]">{row.createdAtLabel}</p>
-                  {latestUndo?.id === row.id ? (
+                  {row.undone ? <p className="mt-2 font-semibold">Undone</p> : null}
+                  {row.canUndo ? (
                     <button type="button" onClick={() => void undo(row.id)} className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
                       Undo this change
                     </button>

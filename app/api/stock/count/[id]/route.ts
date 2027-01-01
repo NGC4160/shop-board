@@ -74,7 +74,15 @@ export async function POST(request: Request, ctx: Ctx) {
         };
       }
       if (action === "count") {
-        const result = recordMonthlyCount(doc, sessionId, String(parsed.body.itemId ?? ""), parsed.body.counted, actorFrom(person));
+        const result = recordMonthlyCount(
+          doc,
+          sessionId,
+          String(parsed.body.itemId ?? ""),
+          parsed.body.counted,
+          actorFrom(person),
+          Date.now(),
+          parsed.body.replace === true,
+        );
         if (!result.ok) return result;
         return {
           ok: true,

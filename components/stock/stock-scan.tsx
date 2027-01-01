@@ -111,7 +111,7 @@ export function StockScan() {
 
   return (
     <StockShell title="Scan">
-      <p className="text-base text-[#24366e]">{hint}</p>
+      <p className="stock-intro text-base text-[#24366e]">{hint}</p>
       <form
         className="flex gap-2"
         onSubmit={(event) => {
@@ -138,7 +138,7 @@ export function StockScan() {
       ) : (
         <video ref={videoRef} className="hidden" playsInline muted />
       )}
-      <button type="button" className="h-12 rounded-md border-2 border-[#14245c] bg-white" onClick={() => setCameraKey((value) => value + 1)}>
+      <button type="button" className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white" onClick={() => setCameraKey((value) => value + 1)}>
         Try camera again
       </button>
       {error ? <p className="stock-error rounded-md p-3 text-base">{error}</p> : null}
