@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { receiveStock, useStock } from "@/lib/stock/catalog";
 import {
   claimLocation,
   finishMonthlyCount,
   recordMonthlyCount,
+  reviewCount,
   sessionProgress,
+  setSessionStatus,
   startMonthlyCount,
 } from "@/lib/stock/monthly";
 import { sampleStockDocument } from "@/lib/stock/sample";
@@ -92,5 +95,177 @@ describe("monthly count", () => {
     assert.ok(finished.value.snapshot.partsValueCents > 0);
     const fuse = finished.doc.items.find((item) => item.id === "sample-fuse-10a");
     assert.equal(fuse?.qtyOnHand, 20);
+  });
+
+  it("keeps a receive recorded after an item is counted", () => {
+    let doc = sampleStockDocument(1);
+    const started = startMonthlyCount(doc, ryan, { includeSupplies: false }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    doc = started.doc;
+    const sessionId = started.value.id;
+    for (const line of started.value.lines) {
+      const recorded = recordMonthlyCount(doc, sessionId, line.itemId, line.expectedQty, ryan, 20);
+      assert.equal(recorded.ok, true);
+      if (!recorded.ok) return;
+      doc = recorded.doc;
+    }
+    const received = receiveStock(doc, "sample-fuse-10a", 1, "Delivery", ryan, "recv-after", 30);
+    assert.equal(received.ok, true);
+    if (!received.ok) return;
+    doc = received.doc;
+    assert.equal(doc.items.find((item) => item.id === "sample-fuse-10a")?.qtyOnHand, 5);
+    const review = reviewCount(doc, doc.countSessions[0]!);
+    const fuseReview = review.find((row) => row.itemId === "sample-fuse-10a");
+    assert.equal(fuseReview?.stockChanged, true);
+    assert.match(fuseReview?.changeNote ?? "", /Stock changed during count \(\+1 received at /);
+    assert.equal(fuseReview?.adjustedQty, 5);
+    assert.equal(fuseReview?.difference, 0);
+    const finished = finishMonthlyCount(doc, sessionId, ryan, "fin-recv-after", 40);
+    assert.equal(finished.ok, true);
+    if (!finished.ok) return;
+    assert.equal(finished.doc.items.find((item) => item.id === "sample-fuse-10a")?.qtyOnHand, 5);
+    const snap = finished.value.snapshot.lines.find((line) => line.itemId === "sample-fuse-10a");
+    assert.equal(snap?.countedQty, 4);
+    assert.equal(snap?.finalQty, 5);
+    assert.equal(snap?.valueCents, 5 * 85);
+  });
+
+  it("keeps a use recorded after an item is counted", () => {
+    let doc = sampleStockDocument(1);
+    const started = startMonthlyCount(doc, ryan, { includeSupplies: false }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    doc = started.doc;
+    const sessionId = started.value.id;
+    for (const line of started.value.lines) {
+      const recorded = recordMonthlyCount(doc, sessionId, line.itemId, line.expectedQty, ryan, 20);
+      assert.equal(recorded.ok, true);
+      if (!recorded.ok) return;
+      doc = recorded.doc;
+    }
+    const used = useStock(doc, "sample-fuse-10a", 1, "173128", "Customer job", marlon, "use-after", 30);
+    assert.equal(used.ok, true);
+    if (!used.ok) return;
+    doc = used.doc;
+    const review = reviewCount(doc, doc.countSessions[0]!);
+    const fuseReview = review.find((row) => row.itemId === "sample-fuse-10a");
+    assert.match(fuseReview?.changeNote ?? "", /-1 used at /);
+    assert.equal(fuseReview?.adjustedQty, 3);
+    const finished = finishMonthlyCount(doc, sessionId, ryan, "fin-use-after", 40);
+    assert.equal(finished.ok, true);
+    if (!finished.ok) return;
+    assert.equal(finished.doc.items.find((item) => item.id === "sample-fuse-10a")?.qtyOnHand, 3);
+    const snap = finished.value.snapshot.lines.find((line) => line.itemId === "sample-fuse-10a");
+    assert.equal(snap?.finalQty, 3);
+    assert.equal(snap?.valueCents, 3 * 85);
+  });
+
+  it("does not add a receive that happened before the item was counted", () => {
+    let doc = sampleStockDocument(1);
+    const started = startMonthlyCount(doc, ryan, { includeSupplies: false }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    doc = started.doc;
+    const sessionId = started.value.id;
+    const received = receiveStock(doc, "sample-fuse-10a", 2, "Delivery", ryan, "recv-before", 15);
+    assert.equal(received.ok, true);
+    if (!received.ok) return;
+    doc = received.doc;
+    for (const line of started.value.lines) {
+      const qty = line.itemId === "sample-fuse-10a" ? 6 : line.expectedQty;
+      const recorded = recordMonthlyCount(doc, sessionId, line.itemId, qty, ryan, 20);
+      assert.equal(recorded.ok, true);
+      if (!recorded.ok) return;
+      assert.equal(recorded.value.line.recountNeeded, false);
+      doc = recorded.doc;
+    }
+    const review = reviewCount(doc, doc.countSessions[0]!);
+    const fuseReview = review.find((row) => row.itemId === "sample-fuse-10a");
+    assert.equal(fuseReview?.stockChanged, true);
+    assert.equal(fuseReview?.currentQty, 6);
+    assert.equal(fuseReview?.countedQty, 6);
+    assert.equal(fuseReview?.adjustedQty, 6);
+    assert.equal(fuseReview?.difference, 0);
+    const finished = finishMonthlyCount(doc, sessionId, ryan, "fin-recv-before", 40);
+    assert.equal(finished.ok, true);
+    if (!finished.ok) return;
+    assert.equal(finished.doc.items.find((item) => item.id === "sample-fuse-10a")?.qtyOnHand, 6);
+  });
+
+  it("flags a pause, receive, and later count that no longer matches current stock", () => {
+    let doc = sampleStockDocument(1);
+    const started = startMonthlyCount(doc, ryan, { includeSupplies: false }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    doc = started.doc;
+    const sessionId = started.value.id;
+    const paused = setSessionStatus(doc, sessionId, "paused", 11);
+    assert.equal(paused.ok, true);
+    if (!paused.ok) return;
+    doc = paused.doc;
+    const received = receiveStock(doc, "sample-zero-solenoid", 1, "Delivery", ryan, "recv-pause", 12);
+    assert.equal(received.ok, true);
+    if (!received.ok) return;
+    doc = received.doc;
+    const resumed = setSessionStatus(doc, sessionId, "open", 13);
+    assert.equal(resumed.ok, true);
+    if (!resumed.ok) return;
+    doc = resumed.doc;
+    for (const line of started.value.lines) {
+      const qty = line.itemId === "sample-zero-solenoid" ? 0 : line.expectedQty;
+      const recorded = recordMonthlyCount(doc, sessionId, line.itemId, qty, ryan, 20);
+      assert.equal(recorded.ok, true);
+      if (!recorded.ok) return;
+      doc = recorded.doc;
+    }
+    const review = reviewCount(doc, doc.countSessions[0]!);
+    const solenoid = review.find((row) => row.itemId === "sample-zero-solenoid");
+    assert.equal(solenoid?.stockChanged, true);
+    assert.match(solenoid?.changeNote ?? "", /Stock changed during count \(\+1 received at /);
+    assert.match(solenoid?.changeNote ?? "", /by Ryan White\)/);
+    assert.equal(solenoid?.currentQty, 1);
+    assert.equal(solenoid?.countedQty, 0);
+    assert.equal(solenoid?.difference, -1);
+    const finished = finishMonthlyCount(doc, sessionId, ryan, "fin-pause", 40);
+    assert.equal(finished.ok, true);
+    if (!finished.ok) return;
+    assert.equal(finished.doc.items.find((item) => item.id === "sample-zero-solenoid")?.qtyOnHand, 0);
+  });
+
+  it("keeps a receive made while the count is paused after the item was counted", () => {
+    let doc = sampleStockDocument(1);
+    const started = startMonthlyCount(doc, ryan, { includeSupplies: false }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    doc = started.doc;
+    const sessionId = started.value.id;
+    const counted = recordMonthlyCount(doc, sessionId, "sample-fuse-10a", 4, ryan, 20);
+    assert.equal(counted.ok, true);
+    if (!counted.ok) return;
+    doc = counted.doc;
+    const paused = setSessionStatus(doc, sessionId, "paused", 21);
+    assert.equal(paused.ok, true);
+    if (!paused.ok) return;
+    doc = paused.doc;
+    const received = receiveStock(doc, "sample-fuse-10a", 1, "Delivery", ryan, "recv-paused", 22);
+    assert.equal(received.ok, true);
+    if (!received.ok) return;
+    doc = received.doc;
+    const resumed = setSessionStatus(doc, sessionId, "open", 23);
+    assert.equal(resumed.ok, true);
+    if (!resumed.ok) return;
+    doc = resumed.doc;
+    for (const line of doc.countSessions[0]!.lines) {
+      if (line.countedQty != null) continue;
+      const recorded = recordMonthlyCount(doc, sessionId, line.itemId, line.expectedQty, ryan, 24);
+      assert.equal(recorded.ok, true);
+      if (!recorded.ok) return;
+      doc = recorded.doc;
+    }
+    const finished = finishMonthlyCount(doc, sessionId, ryan, "fin-paused-recv", 40);
+    assert.equal(finished.ok, true);
+    if (!finished.ok) return;
+    assert.equal(finished.doc.items.find((item) => item.id === "sample-fuse-10a")?.qtyOnHand, 5);
   });
 });

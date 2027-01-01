@@ -5,8 +5,14 @@ import {
   enqueueSave as enqueue,
   flushWaitingSaves as flush,
   nextRetryMs,
+  sentChangesLabel,
   type WaitingSave,
 } from "@/lib/stock/offline-queue";
+
+export { sentChangesLabel };
+
+const SHOWN_KEY = "ngc-stock-shown-qty";
+const SENT_KEY = "ngc-stock-sent";
 
 export type { WaitingSave };
 
@@ -25,6 +31,56 @@ export function waitingCount(): number {
 
 export function waitingSaves(): WaitingSave[] {
   return store().read();
+}
+
+export function rememberShownQty(itemId: string, qty: number) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.sessionStorage.getItem(SHOWN_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    parsed[itemId] = qty;
+    window.sessionStorage.setItem(SHOWN_KEY, JSON.stringify(parsed));
+  } catch {
+    /* ignore quota */
+  }
+}
+
+export function readShownQty(itemId: string): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SHOWN_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    const qty = parsed[itemId];
+    return typeof qty === "number" && Number.isFinite(qty) ? qty : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearShownQty(itemId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.sessionStorage.getItem(SHOWN_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    delete parsed[itemId];
+    window.sessionStorage.setItem(SHOWN_KEY, JSON.stringify(parsed));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readSentNotice(): { count: number; at: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SENT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { count?: number; at?: number };
+    if (typeof parsed.count !== "number" || typeof parsed.at !== "number") return null;
+    if (Date.now() - parsed.at > 20000) return null;
+    return { count: parsed.count, at: parsed.at };
+  } catch {
+    return null;
+  }
 }
 
 export function pendingOnHand(itemId: string, current: number): number | null {
@@ -62,12 +118,16 @@ async function send(url: string, init: { method: string; headers: Record<string,
 
 export async function flushWaitingSaves(): Promise<void> {
   if (flushing || typeof window === "undefined") return;
-  if (store().read().length === 0) return;
+  const before = store().read().length;
+  if (before === 0) return;
   flushing = true;
   try {
     const left = await flush(store(), send);
-    if (left.length === 0) attempt = 0;
-    else scheduleRetry();
+    if (left.length === 0) {
+      attempt = 0;
+      window.sessionStorage.setItem(SENT_KEY, JSON.stringify({ count: before, at: Date.now() }));
+      window.dispatchEvent(new Event("ngc-stock-sent"));
+    } else scheduleRetry();
   } finally {
     flushing = false;
   }

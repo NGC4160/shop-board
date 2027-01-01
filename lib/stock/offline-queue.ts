@@ -73,3 +73,7 @@ export async function flushWaitingSaves(store: QueueStore, fetcher: QueueFetch):
 export function nextRetryMs(attempt: number): number {
   return Math.min(8000, 1000 * 2 ** Math.max(0, attempt));
 }
+
+export function sentChangesLabel(count: number): string {
+  return count === 1 ? "Sent 1 change" : `Sent ${count} changes`;
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { enqueueSave, flushWaitingSaves, nextRetryMs, type QueueStore, type WaitingSave } from "@/lib/stock/offline-queue";
+import { enqueueSave, flushWaitingSaves, nextRetryMs, sentChangesLabel, type QueueStore, type WaitingSave } from "@/lib/stock/offline-queue";
 
 function memoryStore(start: WaitingSave[] = []): QueueStore & { rows: WaitingSave[] } {
   const store = {
@@ -65,5 +65,10 @@ describe("offline queue", () => {
     assert.equal(nextRetryMs(0), 1000);
     assert.equal(nextRetryMs(3), 8000);
     assert.equal(nextRetryMs(8), 8000);
+  });
+
+  it("names a finished send Sent 2 changes", () => {
+    assert.equal(sentChangesLabel(1), "Sent 1 change");
+    assert.equal(sentChangesLabel(2), "Sent 2 changes");
   });
 });

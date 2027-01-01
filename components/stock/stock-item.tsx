@@ -4,7 +4,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QtyPad } from "@/components/stock/qty-pad";
 import { StockShell, newIdempotencyKey, stockStatus } from "@/components/stock/stock-shell";
-import { pendingOnHand, stockWrite, waitingCount } from "@/components/stock/stock-queue";
+import {
+  clearShownQty,
+  pendingOnHand,
+  readSentNotice,
+  readShownQty,
+  rememberShownQty,
+  sentChangesLabel,
+  stockWrite,
+  waitingCount,
+} from "@/components/stock/stock-queue";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 type Item = {
@@ -68,6 +77,8 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const useBtn = useRef<HTMLButtonElement>(null);
   const countBtn = useRef<HTMLButtonElement>(null);
   const [pendingQty, setPendingQty] = useState<number | null>(null);
+  const holdTries = useRef(0);
+  const loadRef = useRef<() => Promise<void>>(async () => undefined);
 
   function focusOpener() {
     const which = opener.current;
@@ -92,9 +103,28 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         setItem(null);
         return;
       }
+      const serverQty = body.item.qtyOnHand as number;
+      const waitingQty = pendingOnHand(id, serverQty);
+      const remembered = readShownQty(id);
+      const holdQty = waitingQty ?? (remembered != null && remembered !== serverQty ? remembered : null);
       setItem(body.item);
       setHistory(body.history ?? []);
       setRevision(body.revision ?? null);
+      if (holdQty != null && (waitingCount() > 0 || serverQty !== holdQty)) {
+        setPendingQty(holdQty);
+        rememberShownQty(id, holdQty);
+        if (waitingCount() === 0 && serverQty !== holdQty && holdTries.current < 8) {
+          holdTries.current += 1;
+          window.setTimeout(() => void loadRef.current(), 400);
+        } else if (waitingCount() === 0 && serverQty !== holdQty) {
+          setPendingQty(null);
+          clearShownQty(id);
+        }
+      } else {
+        holdTries.current = 0;
+        setPendingQty(waitingQty);
+        if (waitingQty == null) clearShownQty(id);
+      }
       if (startAction === "count" && body.item) {
         setQty((current) => (current === "" ? String(body.item.qtyOnHand) : current));
       }
@@ -106,6 +136,10 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   }, [id, startAction]);
 
   useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
@@ -114,7 +148,9 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   useEffect(() => {
     const refresh = () => {
       if (!item) return;
-      setPendingQty(pendingOnHand(item.id, item.qtyOnHand));
+      const next = pendingOnHand(item.id, item.qtyOnHand) ?? readShownQty(item.id);
+      setPendingQty(next != null && (waitingCount() > 0 || next !== item.qtyOnHand) ? next : null);
+      if (next != null) rememberShownQty(item.id, next);
     };
     refresh();
     window.addEventListener("ngc-stock-queue", refresh);
@@ -122,25 +158,28 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   }, [item]);
 
   useEffect(() => {
-    const onQueue = () => {
-      if (!navigator.onLine || waitingCount() > 0 || !queuedRef.current) return;
+    const onSent = () => {
+      const notice = readSentNotice();
+      if (!notice && !queuedRef.current) return;
       queuedRef.current = false;
+      const count = notice?.count ?? queuedCount.current;
       void load().then(() => {
         setError("");
         setAction(null);
-        setPendingQty(null);
         setSuccess({
-          text: queuedCount.current > 1 ? `Sent ${queuedCount.current} changes` : "Sent 1 change",
+          text: sentChangesLabel(count > 0 ? count : 1),
           movementId: "",
         });
         focusOpener();
       });
     };
-    window.addEventListener("ngc-stock-queue", onQueue);
-    window.addEventListener("online", onQueue);
+    const notice = readSentNotice();
+    if (notice) onSent();
+    window.addEventListener("ngc-stock-sent", onSent);
+    window.addEventListener("online", onSent);
     return () => {
-      window.removeEventListener("ngc-stock-queue", onQueue);
-      window.removeEventListener("online", onQueue);
+      window.removeEventListener("ngc-stock-sent", onSent);
+      window.removeEventListener("online", onSent);
     };
   }, [load]);
 
@@ -190,7 +229,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       const waiting = waitingCount();
       queuedMany.current = waiting > 1;
       queuedCount.current = waiting;
-      if (item) setPendingQty(pendingOnHand(item.id, item.qtyOnHand));
+      if (item) {
+        const next = pendingOnHand(item.id, item.qtyOnHand);
+        setPendingQty(next);
+        if (next != null) rememberShownQty(item.id, next);
+      }
       setSuccess({
         text:
           waiting > 1
@@ -252,11 +295,13 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         <>
         <div className="stock-desktop-split">
           <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
-            <p className="text-5xl font-semibold leading-none">{item.qtyOnHand}</p>
+            <p className="text-5xl font-semibold leading-none">{shownQty}</p>
             <p className="mt-1 text-base text-[#24366e]">on hand</p>
-            {pendingQty != null ? (
+            {pendingQty != null && pendingQty !== item.qtyOnHand ? (
               <p className="mt-2 text-base font-semibold text-[#9a3412]">
-                {item.qtyOnHand} on hand, {pendingQty} after waiting saves send
+                {waitingCount() > 0
+                  ? `${item.qtyOnHand} on the books, ${pendingQty} after waiting saves send`
+                  : `${pendingQty} after the saves that just sent`}
               </p>
             ) : null}
             {status ? <span className={`stock-chip mt-2 ${status.className}`}>{status.label}</span> : null}

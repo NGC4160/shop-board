@@ -13,7 +13,16 @@ type Snap = {
   suppliesValueLabel: string;
   suppliesValueCents: number;
   totalValueLabel: string;
-  lines: { itemId: string; name: string; expectedQty: number; countedQty: number; difference: number; kind: string }[];
+  lines: {
+    itemId: string;
+    name: string;
+    expectedQty: number;
+    countedQty: number;
+    difference: number;
+    kind: string;
+    finalQty?: number;
+    netAfterCount?: number;
+  }[];
 };
 
 export function MonthlySummary({ id }: { id: string }) {
@@ -70,7 +79,9 @@ export function MonthlySummary({ id }: { id: string }) {
                   <div key={line.itemId} className="rounded-lg border border-[#c5d0e6] bg-white p-3 text-sm">
                     <p className="font-semibold">{line.name}</p>
                     <p>
-                      Expected {line.expectedQty} · counted {line.countedQty} · difference {line.difference}
+                      Expected {line.expectedQty} · counted {line.countedQty}
+                      {line.finalQty != null && line.finalQty !== line.countedQty ? ` · on hand ${line.finalQty}` : ""} · difference{" "}
+                      {line.difference}
                     </p>
                   </div>
                 ))}

@@ -8,11 +8,16 @@ import {
   type CountLine,
   type CountSession,
   type MonthSnapshot,
+  type MovementType,
   type SnapshotLine,
   type StockActor,
   type StockDocument,
   type StockItem,
+  type StockMovement,
 } from "@/lib/stock/schema";
+import { formatChicagoClock } from "@/lib/stock/time";
+
+const QTY_MOVEMENTS: MovementType[] = ["receive", "use", "count", "return", "undo", "import"];
 
 export type MonthlyResult<T> = { ok: true; doc: StockDocument; value: T } | { ok: false; error: string; status?: number };
 
@@ -179,9 +184,10 @@ export function recordMonthlyCount(
       status: 409,
     };
   }
+  const liveQty = doc.items.find((item) => item.id === itemId && item.deletedAt == null)?.qtyOnHand ?? line.expectedQty;
   const recountNeeded = line.recountNeeded
     ? false
-    : needsRecount(line.expectedQty, amount, doc.settings.recountAbsDiff, doc.settings.recountPctDiff);
+    : needsRecount(liveQty, amount, doc.settings.recountAbsDiff, doc.settings.recountPctDiff);
   const nextLine: CountLine = {
     ...line,
     countedQty: amount,
@@ -240,6 +246,93 @@ export function presentSession(session: CountSession, role: string | undefined, 
   };
 }
 
+function roundQty(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function qtyMovements(doc: StockDocument, itemId: string, afterMs: number): StockMovement[] {
+  return doc.movements.filter(
+    (row) => row.itemId === itemId && row.createdAt > afterMs && QTY_MOVEMENTS.includes(row.type) && row.qtyDelta !== 0,
+  );
+}
+
+export function netMovementsAfter(doc: StockDocument, itemId: string, afterMs: number): number {
+  return roundQty(qtyMovements(doc, itemId, afterMs).reduce((sum, row) => sum + row.qtyDelta, 0));
+}
+
+export function adjustedCountedQty(doc: StockDocument, line: CountLine): number {
+  const counted = line.countedQty ?? 0;
+  const countedAt = line.countedAt ?? 0;
+  return roundQty(counted + netMovementsAfter(doc, line.itemId, countedAt));
+}
+
+function movementPhrase(row: StockMovement): string {
+  const clock = formatChicagoClock(row.createdAt);
+  const who = row.actorName || "someone";
+  const qty = Math.abs(row.qtyDelta);
+  if (row.type === "receive" || (row.type === "return" && row.qtyDelta > 0)) {
+    return `+${qty} received at ${clock} by ${who}`;
+  }
+  if (row.type === "use" || row.qtyDelta < 0) {
+    return `-${qty} used at ${clock} by ${who}`;
+  }
+  return `${row.qtyDelta > 0 ? "+" : ""}${row.qtyDelta} ${row.type} at ${clock} by ${who}`;
+}
+
+export type CountReviewLine = {
+  itemId: string;
+  name: string;
+  countedQty: number;
+  currentQty: number;
+  adjustedQty: number;
+  difference: number;
+  stockChanged: boolean;
+  changeNote: string | null;
+};
+
+export function reviewCount(doc: StockDocument, session: CountSession): CountReviewLine[] {
+  const rows: CountReviewLine[] = [];
+  for (const line of session.lines) {
+    if (line.skipped || line.countedQty == null) continue;
+    const item = doc.items.find((row) => row.id === line.itemId);
+    const currentQty = item?.qtyOnHand ?? 0;
+    const adjustedQty = adjustedCountedQty(doc, line);
+    const during = qtyMovements(doc, line.itemId, session.startedAt);
+    const changeNote =
+      during.length > 0 ? `Stock changed during count (${during.map(movementPhrase).join("; ")})` : null;
+    rows.push({
+      itemId: line.itemId,
+      name: line.name,
+      countedQty: line.countedQty,
+      currentQty,
+      adjustedQty,
+      difference: roundQty(adjustedQty - currentQty),
+      stockChanged: during.length > 0,
+      changeNote,
+    });
+  }
+  return rows;
+}
+
+export function markCountRecount(
+  doc: StockDocument,
+  sessionId: string,
+  itemId: string,
+  now = Date.now(),
+): MonthlyResult<CountSession> {
+  const session = doc.countSessions.find((row) => row.id === sessionId);
+  if (!session || session.status === "finished") return { ok: false, error: "Count not found", status: 404 };
+  const line = session.lines.find((row) => row.itemId === itemId);
+  if (!line || line.skipped) return { ok: false, error: "That item is not in this count", status: 404 };
+  const nextLine: CountLine = { ...line, recountNeeded: true };
+  const nextSession: CountSession = {
+    ...session,
+    status: "open",
+    lines: session.lines.map((row) => (row.itemId === itemId ? nextLine : row)),
+  };
+  return { ok: true, doc: bump(replaceSession(doc, nextSession), now), value: nextSession };
+}
+
 export function finishMonthlyCount(
   doc: StockDocument,
   sessionId: string,
@@ -261,12 +354,25 @@ export function finishMonthlyCount(
   }
 
   let next = doc;
+  const finals = new Map<string, { countedQty: number; finalQty: number; netAfterCount: number; currentQty: number }>();
   for (const line of session.lines.filter((row) => !row.skipped && row.countedQty != null)) {
+    const countedQty = line.countedQty ?? 0;
+    const netAfterCount = netMovementsAfter(doc, line.itemId, line.countedAt ?? 0);
+    const finalQty = roundQty(countedQty + netAfterCount);
+    if (finalQty < 0) {
+      return { ok: false, error: `${line.name} would go below zero after movements during the count`, status: 400 };
+    }
+    const currentQty = doc.items.find((item) => item.id === line.itemId)?.qtyOnHand ?? 0;
+    finals.set(line.itemId, { countedQty, finalQty, netAfterCount, currentQty });
+    const note =
+      netAfterCount === 0
+        ? `${session.title}: counted by ${line.countedByName ?? actor.name}`
+        : `${session.title}: counted ${countedQty} by ${line.countedByName ?? actor.name}, kept ${netAfterCount > 0 ? "+" : ""}${netAfterCount} after the count`;
     const counted = countStock(
       next,
       line.itemId,
-      line.countedQty,
-      `${session.title}: counted by ${line.countedByName ?? actor.name}`,
+      finalQty,
+      note,
       { id: line.countedById ?? actor.id, name: line.countedByName ?? actor.name, role: actor.role },
       `${idempotencyKey}:${line.itemId}`,
       now,
@@ -279,7 +385,9 @@ export function finishMonthlyCount(
     .filter((line) => !line.skipped && line.countedQty != null)
     .map((line) => {
       const item = next.items.find((row) => row.id === line.itemId);
+      const applied = finals.get(line.itemId);
       const countedQty = line.countedQty ?? 0;
+      const finalQty = applied?.finalQty ?? countedQty;
       const unitCostCents = item?.unitCostCents ?? null;
       return {
         itemId: line.itemId,
@@ -289,11 +397,13 @@ export function finishMonthlyCount(
         location: line.location,
         expectedQty: line.expectedQty,
         countedQty,
-        difference: countedQty - line.expectedQty,
+        difference: roundQty(finalQty - (applied?.currentQty ?? line.expectedQty)),
         unitCostCents,
-        valueCents: lineValueCents(countedQty, unitCostCents),
+        valueCents: lineValueCents(finalQty, unitCostCents),
         countedByName: line.countedByName,
         countedAt: line.countedAt,
+        finalQty,
+        netAfterCount: applied?.netAfterCount ?? 0,
       };
     });
   const partsValueCents = snapshotLines.filter((line) => line.kind === "part").reduce((sum, line) => sum + line.valueCents, 0);

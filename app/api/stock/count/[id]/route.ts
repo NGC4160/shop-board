@@ -1,8 +1,10 @@
 import {
   claimLocation,
   locationsForSession,
+  markCountRecount,
   presentSession,
   recordMonthlyCount,
+  reviewCount,
   setSessionStatus,
   skipSupplySection,
 } from "@/lib/stock/monthly";
@@ -40,6 +42,7 @@ export async function GET(request: Request, ctx: Ctx) {
       locations: locationsForSession(session),
       settings: doc.settings,
       snapshotId: snapshot?.id ?? null,
+      review: reveal ? reviewCount(doc, session) : undefined,
     });
   } catch (error) {
     console.error("Monthly count session read failed", error instanceof Error ? error.message : "unknown");
@@ -92,6 +95,15 @@ export async function POST(request: Request, ctx: Ctx) {
             line: presentSession(result.value.session, person.role, false).lines.find((row) => row.itemId === result.value.line.itemId),
             session: presentSession(result.value.session, person.role, false),
           },
+        };
+      }
+      if (action === "recount") {
+        const result = markCountRecount(doc, sessionId, String(parsed.body.itemId ?? ""));
+        if (!result.ok) return result;
+        return {
+          ok: true,
+          doc: result.doc,
+          body: { ok: true, session: presentSession(result.value, person.role, false) },
         };
       }
       if (action === "skip-supplies") {

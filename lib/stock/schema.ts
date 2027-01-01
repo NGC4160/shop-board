@@ -151,6 +151,9 @@ export type SnapshotLine = {
   valueCents: number;
   countedByName: string | null;
   countedAt: number | null;
+  /** Counted qty plus movements recorded after this item was counted. */
+  finalQty?: number;
+  netAfterCount?: number;
 };
 
 export type MonthSnapshot = {
