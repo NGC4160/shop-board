@@ -149,25 +149,41 @@ export function MonthlyCountSession({ id }: { id: string }) {
             {session.progress.remaining} left. {session.progress.recounts} need a recount.
           </p>
           {!location ? (
-            <div className="grid gap-2">
+            <div className="grid gap-4">
               <p className="text-sm">Pick a shelf. Two people can count different shelves at the same time.</p>
-              {locations.map((row) => (
-                <button
-                  key={row.location}
-                  type="button"
-                  className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4 text-left"
-                  onClick={() => {
-                    setLocation(row.location);
-                    void post({ action: "claim", location: row.location });
-                  }}
-                >
-                  <p className="font-semibold">{row.location}</p>
-                  <p className="text-sm text-[#31427a]">
-                    {row.counted} of {row.total} counted
-                    {row.claimedBy ? ` · ${row.claimedBy} is here` : ""}
-                  </p>
-                </button>
-              ))}
+              {(
+                [
+                  { title: "Parts", kind: "part" as const },
+                  { title: "Shop supplies", kind: "supply" as const },
+                ] as const
+              ).map((section) => {
+                const rows = locations.filter((row) =>
+                  session.lines.some((line) => !line.skipped && line.location === row.location && line.kind === section.kind),
+                );
+                if (rows.length === 0) return null;
+                return (
+                  <section key={section.kind} className="grid gap-2">
+                    <h2 className="text-xl">{section.title}</h2>
+                    {rows.map((row) => (
+                      <button
+                        key={`${section.kind}-${row.location}`}
+                        type="button"
+                        className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4 text-left"
+                        onClick={() => {
+                          setLocation(row.location);
+                          void post({ action: "claim", location: row.location });
+                        }}
+                      >
+                        <p className="font-semibold">{row.location}</p>
+                        <p className="text-sm text-[#31427a]">
+                          {row.counted} of {row.total} counted
+                          {row.claimedBy ? ` · ${row.claimedBy} is here` : ""}
+                        </p>
+                      </button>
+                    ))}
+                  </section>
+                );
+              })}
             </div>
           ) : current ? (
             <div className="rounded-xl border-2 border-[#182b6d] bg-white p-4">
@@ -221,13 +237,26 @@ export function MonthlyCountSession({ id }: { id: string }) {
           {remaining.length > 0 ? (
             <section>
               <h2 className="text-xl">Not counted yet</h2>
-              <ul className="mt-2 grid gap-1 text-sm">
-                {remaining.slice(0, 12).map((line) => (
+              <p className="mt-2 text-sm font-semibold">Parts</p>
+              <ul className="mt-1 grid gap-1 text-sm">
+                {remaining.filter((line) => line.kind === "part").slice(0, 12).map((line) => (
                   <li key={line.itemId}>
                     {line.name} · {line.location}
                   </li>
                 ))}
               </ul>
+              {remaining.some((line) => line.kind === "supply") ? (
+                <>
+                  <p className="mt-3 text-sm font-semibold">Shop supplies</p>
+                  <ul className="mt-1 grid gap-1 text-sm">
+                    {remaining.filter((line) => line.kind === "supply").slice(0, 12).map((line) => (
+                      <li key={line.itemId}>
+                        {line.name} · {line.location}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
             </section>
           ) : null}
           {recounts.length > 0 ? (

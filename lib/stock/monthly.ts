@@ -237,10 +237,12 @@ export function finishMonthlyCount(
   if (session.status === "finished") return { ok: false, error: "That count is already finished", status: 400 };
   const progress = sessionProgress(session);
   if (progress.remaining > 0) {
-    return { ok: false, error: `${progress.remaining} items are not counted yet`, status: 400 };
+    const noun = progress.remaining === 1 ? "item is" : "items are";
+    return { ok: false, error: `${progress.remaining} ${noun} not counted yet`, status: 400 };
   }
   if (progress.recounts > 0) {
-    return { ok: false, error: `${progress.recounts} items need a recount before finishing`, status: 400 };
+    const noun = progress.recounts === 1 ? "item needs" : "items need";
+    return { ok: false, error: `${progress.recounts} ${noun} a recount before finishing`, status: 400 };
   }
 
   let next = doc;

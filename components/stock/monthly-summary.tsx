@@ -9,7 +9,9 @@ type Snap = {
   takenAtLabel: string;
   takenByName: string;
   inventoryAssetCompareLabel: string;
+  inventoryAssetCompareCents: number;
   suppliesValueLabel: string;
+  suppliesValueCents: number;
   totalValueLabel: string;
   lines: { itemId: string; name: string; expectedQty: number; countedQty: number; difference: number; kind: string }[];
 };
@@ -47,22 +49,34 @@ export function MonthlySummary({ id }: { id: string }) {
             <div className="rounded-xl border-2 border-[#182b6d] bg-white p-4">
               <p className="text-sm">Parts value for the books</p>
               <p className="text-3xl font-semibold">{snap.inventoryAssetCompareLabel}</p>
+              <p className="text-sm text-[#31427a]">{snap.inventoryAssetCompareCents.toLocaleString("en-US")} cents</p>
               <p className="mt-2 text-sm text-[#31427a]">
                 Phase 2 will compare this total to the QuickBooks Inventory Asset account. Nothing is posted from here.
               </p>
-              {snap.suppliesValueLabel ? <p className="mt-2 text-sm">Shop supplies {snap.suppliesValueLabel}</p> : null}
+              {snap.suppliesValueLabel ? (
+                <p className="mt-2 text-sm">
+                  Shop supplies {snap.suppliesValueLabel} · {snap.suppliesValueCents.toLocaleString("en-US")} cents
+                </p>
+              ) : null}
             </div>
           ) : null}
-          <div className="grid gap-2">
-            {snap.lines.map((line) => (
-              <div key={line.itemId} className="rounded-lg border border-[#c5d0e6] bg-white p-3 text-sm">
-                <p className="font-semibold">{line.name}</p>
-                <p>
-                  Expected {line.expectedQty} · counted {line.countedQty} · difference {line.difference}
-                </p>
-              </div>
-            ))}
-          </div>
+          {(["part", "supply"] as const).map((kind) => {
+            const rows = snap.lines.filter((line) => line.kind === kind);
+            if (rows.length === 0) return null;
+            return (
+              <section key={kind} className="grid gap-2">
+                <h2 className="text-xl">{kind === "supply" ? "Shop supplies" : "Parts"}</h2>
+                {rows.map((line) => (
+                  <div key={line.itemId} className="rounded-lg border border-[#c5d0e6] bg-white p-3 text-sm">
+                    <p className="font-semibold">{line.name}</p>
+                    <p>
+                      Expected {line.expectedQty} · counted {line.countedQty} · difference {line.difference}
+                    </p>
+                  </div>
+                ))}
+              </section>
+            );
+          })}
         </>
       ) : !error ? (
         <p className="text-sm text-[#31427a]">Loading the summary…</p>

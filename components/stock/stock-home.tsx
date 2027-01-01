@@ -61,7 +61,7 @@ export function StockHome() {
 
   return (
     <StockShell title="Shop stock">
-      <p className="text-sm text-[#31427a]">Scan a part, or tap Receive, Use, or Monthly count. Quantity starts at 1.</p>
+      <p className="text-sm text-[#31427a]">Scan a part, or tap Receive, Use, or Count. Quantity starts at 1.</p>
       <div className="grid grid-cols-2 gap-3">
         <Link href="/stock/scan" className="stock-action stock-action-scan col-span-2">
           <strong>Scan</strong>
@@ -75,11 +75,15 @@ export function StockHome() {
           <strong>Use</strong>
           <span>Pulled for a job</span>
         </Link>
+        <Link href="/stock/shelf-count" className="stock-action">
+          <strong>Count</strong>
+          <span>Set what is on one shelf</span>
+        </Link>
         <Link href="/stock/count" className="stock-action">
           <strong>Monthly count</strong>
           <span>{countLabel}</span>
         </Link>
-        <Link href="/stock/low" className="stock-action">
+        <Link href="/stock/low" className="stock-action col-span-2">
           <strong>Low stock</strong>
           <span>{lowCount == null ? "Checking…" : lowCount === 0 ? "Nothing to order" : `${lowCount} to reorder`}</span>
         </Link>
