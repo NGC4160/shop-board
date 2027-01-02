@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { InventoryLink } from "@/components/shop/inventory-link";
 
 export function TechShell({
   title,
@@ -55,6 +56,7 @@ export function TechShell({
         </button>
       </header>
       <nav className="grid grid-cols-2 gap-2">
+        {pathname === "/tech" ? <InventoryLink /> : null}
         {[
           { href: "/tech", label: "Jobs" },
           { href: "/tech/parts", label: "Parts" },
