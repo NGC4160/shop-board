@@ -72,10 +72,11 @@ describe("offline queue", () => {
     assert.deepEqual(sent, ["recv-1", "recv-2"]);
   });
 
-  it("backs off retries up to 8 seconds", () => {
-    assert.equal(nextRetryMs(0), 1000);
-    assert.equal(nextRetryMs(3), 8000);
-    assert.equal(nextRetryMs(8), 8000);
+  it("backs off retries from 30 seconds up to 15 minutes", () => {
+    assert.equal(nextRetryMs(0), 30_000);
+    assert.equal(nextRetryMs(1), 60_000);
+    assert.equal(nextRetryMs(3), 240_000);
+    assert.equal(nextRetryMs(8), 900_000);
   });
 
   it("names a finished send Sent 2 changes", () => {

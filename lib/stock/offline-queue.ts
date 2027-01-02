@@ -1,3 +1,5 @@
+import { pollDelayMs, startPoller, STOCK_RETRY_INTERVAL_MS, type PollEnv, type Poller } from "@/lib/poller";
+
 export type WaitingSave = {
   id: string;
   url: string;
@@ -79,8 +81,23 @@ export async function flushWaitingSaves(
   return remaining;
 }
 
+/** Wait before retry number `attempt` (0 is the first retry): 30s, doubling to 15 minutes. */
 export function nextRetryMs(attempt: number): number {
-  return Math.min(8000, 1000 * 2 ** Math.max(0, attempt));
+  return pollDelayMs(STOCK_RETRY_INTERVAL_MS, attempt);
+}
+
+/**
+ * Retries waiting saves while the tab is visible and online. Reconnecting
+ * sends right away. Resolves true from `flush` once the queue is empty.
+ */
+export function startQueueRetry(flush: () => Promise<boolean>, options: { immediate?: boolean; env?: PollEnv } = {}): Poller {
+  return startPoller({
+    intervalMs: STOCK_RETRY_INTERVAL_MS,
+    run: flush,
+    immediate: options.immediate,
+    runOnReconnect: true,
+    env: options.env,
+  });
 }
 
 export function sentChangesLabel(count: number): string {

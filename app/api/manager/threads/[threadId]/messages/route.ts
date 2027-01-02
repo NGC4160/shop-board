@@ -1,5 +1,6 @@
 import { requireThreadPerson, areaFromRequest } from "@/lib/manager/request-auth";
-import { saveManagerPhoto, updateThreadDocument } from "@/lib/manager/thread-store";
+import { readOnlyGuard } from "@/lib/storage-mode";
+import { saveManagerPhoto, threadRevision, updateThreadDocument } from "@/lib/manager/thread-store";
 import {
   appendMessage,
   authorKindForArea,
@@ -49,6 +50,8 @@ export async function POST(
   const person = requireThreadPerson(request);
   if (person instanceof Response) return person;
   const { threadId } = await context.params;
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
   const input = await readMessageInput(request);
   if (!input.ok) return Response.json({ ok: false, error: input.error }, { status: 400 });
 
@@ -101,5 +104,5 @@ export async function POST(
       }),
     );
   }
-  return Response.json({ ok: true, thread: thread ? publicThread(thread, person.id) : null });
+  return Response.json({ ok: true, revision: threadRevision(updated.doc), thread: thread ? publicThread(thread, person.id) : null });
 }

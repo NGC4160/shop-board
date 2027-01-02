@@ -1,6 +1,6 @@
 import { formatCents } from "@/lib/stock/money";
 import { snapshotChangeNote } from "@/lib/stock/monthly";
-import { readStockDocument, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
+import { stockRead, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
 import { canSeeCosts, normalizeStockId } from "@/lib/stock/schema";
 import { formatChicago } from "@/lib/stock/time";
 
@@ -14,25 +14,26 @@ export async function GET(request: Request, ctx: Ctx) {
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
   const { id } = await ctx.params;
-  const doc = await readStockDocument();
-  const snap = doc.snapshots.find((row) => row.id === normalizeStockId(id));
-  if (!snap) return stockJson({ ok: false, error: "Snapshot not found" }, 404);
-  const showCost = canSeeCosts(person.role);
-  return stockJson({
-    ok: true,
-    snapshot: {
-      ...snap,
-      takenAtLabel: formatChicago(snap.takenAt),
-      partsValueLabel: showCost ? formatCents(snap.partsValueCents) : "",
-      suppliesValueLabel: showCost ? formatCents(snap.suppliesValueCents) : "",
-      inventoryAssetCompareLabel: showCost ? formatCents(snap.inventoryAssetCompareCents) : "",
-      totalValueLabel: showCost ? formatCents(snap.totalValueCents) : "",
-      lines: snap.lines.map((line) => ({
-        ...line,
-        changeNote: snapshotChangeNote(doc, snap, line),
-        unitCostCents: showCost ? line.unitCostCents : null,
-        valueCents: showCost ? line.valueCents : 0,
-      })),
-    },
+  return stockRead(request, (doc) => {
+    const snap = doc.snapshots.find((row) => row.id === normalizeStockId(id));
+    if (!snap) return stockJson({ ok: false, error: "Snapshot not found" }, 404);
+    const showCost = canSeeCosts(person.role);
+    return stockJson({
+      ok: true,
+      snapshot: {
+        ...snap,
+        takenAtLabel: formatChicago(snap.takenAt),
+        partsValueLabel: showCost ? formatCents(snap.partsValueCents) : "",
+        suppliesValueLabel: showCost ? formatCents(snap.suppliesValueCents) : "",
+        inventoryAssetCompareLabel: showCost ? formatCents(snap.inventoryAssetCompareCents) : "",
+        totalValueLabel: showCost ? formatCents(snap.totalValueCents) : "",
+        lines: snap.lines.map((line) => ({
+          ...line,
+          changeNote: snapshotChangeNote(doc, snap, line),
+          unitCostCents: showCost ? line.unitCostCents : null,
+          valueCents: showCost ? line.valueCents : 0,
+        })),
+      },
+    });
   });
 }

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { OFFLINE_PING_SCRIPT } from "@/lib/stock/offline-ping";
 
 export default function StockOfflinePage() {
   return (
@@ -52,17 +53,7 @@ export default function StockOfflinePage() {
                 el.textContent = n === 1 ? "1 save waiting to send" : n + " saves waiting to send";
                 el.className = "stock-chip self-start " + (n === 0 ? "stock-chip-ok" : "stock-chip-low");
               }
-              function go() { location.replace(back); }
-              function ping() {
-                fetch("/api/stock?revisionOnly=1", { cache: "no-store" }).then(function (res) {
-                  if (res.ok || res.status === 401) go();
-                }).catch(function () {});
-              }
-              show();
-              window.addEventListener("online", go);
-              setInterval(function () { show(); ping(); }, 2000);
-              ping();
-            })();
+${OFFLINE_PING_SCRIPT}            })();
           `,
         }}
       />

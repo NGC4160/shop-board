@@ -140,8 +140,9 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   // Runs before "Sent N changes" shows, until this screen has the sent changes.
   async function refreshAfterSend(sent: SentSave[]) {
     const target = Math.max(0, ...sent.map((row) => row.revision ?? 0));
-    for (let tries = 0; tries < 5; tries += 1) {
-      if (tries > 0) await new Promise((resolve) => window.setTimeout(resolve, 400 * tries));
+    // The server already reads past its cache for a save this browser made.
+    for (let tries = 0; tries < 2; tries += 1) {
+      if (tries > 0) await new Promise((resolve) => window.setTimeout(resolve, 2000));
       const answered = await fetchItem(true);
       if (answered && (shown.current.revision ?? 0) >= target) break;
     }
@@ -152,7 +153,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     setSuccess(null);
     focusOpener({ preventScroll: true });
   }
-  useStockPoll(load, revision, refreshAfterSend);
+  // A failed background refresh keeps the item on screen.
+  const refresh = useCallback(async () => {
+    await fetchItem(shown.current.revision != null);
+  }, [fetchItem]);
+  useStockPoll(refresh, revision, refreshAfterSend);
 
   function start(next: "receive" | "use" | "count") {
     setSuccess(null);

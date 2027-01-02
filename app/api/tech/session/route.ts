@@ -1,4 +1,5 @@
 import { findPersonByEmail, findPersonById, techRoster } from "@/lib/tech/roster";
+import { readOnlyGuard } from "@/lib/storage-mode";
 import { consumeInvite, issueInvite } from "@/lib/tech/invites";
 import { personFromRequest } from "@/lib/tech/request-auth";
 import {
@@ -81,6 +82,8 @@ export async function POST(request: Request) {
     if (!person) {
       return Response.json({ ok: true, sent: false, message: "If that email is on the roster, ask Ryan for a fresh invite link." });
     }
+    const readOnly = readOnlyGuard();
+    if (readOnly) return readOnly;
     const invite = await issueInvite(person.id);
     const origin = new URL(request.url).origin;
     const link = `${origin}/tech/invite?token=${encodeURIComponent(invite.token)}`;

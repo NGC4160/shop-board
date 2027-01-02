@@ -20,11 +20,13 @@ import {
   getPartsSnapshot,
   getServerPartsSnapshot,
   insertPart,
+  pollSharedParts,
   reloadSharedParts,
   subscribeParts,
   undoDeletePart,
   updatePart,
 } from "@/lib/parts-store";
+import { BOARD_POLL_INTERVAL_MS, startPoller } from "@/lib/poller";
 import { BoardNav } from "@/components/shop/board-nav";
 import { PartsTable } from "@/components/parts/parts-table";
 import { usePullToRefresh } from "@/components/shop/use-pull-to-refresh";
@@ -55,24 +57,9 @@ export function PartsApp() {
   }, [refreshing]);
 
   useEffect(() => {
-    // Poll every 90s only while the tab is visible; a tab coming back into
-    // view refreshes at most once per 30s. (Was every 12s + every focus.)
-    let lastReload = Date.now();
-    const reload = (minGapMs: number) => {
-      if (document.visibilityState !== "visible") return;
-      if (Date.now() - lastReload < minGapMs) return;
-      lastReload = Date.now();
-      void reloadSharedParts();
-    };
-    const onVisible = () => reload(30_000);
-    const id = window.setInterval(() => reload(85_000), 90_000);
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
+    // Poll every 90s only while the tab is visible and online, slower after errors.
+    const poller = startPoller({ intervalMs: BOARD_POLL_INTERVAL_MS, run: pollSharedParts });
+    return () => poller.stop();
   }, []);
 
   const { pull, armed } = usePullToRefresh(scrollRef, runReload, refreshing);

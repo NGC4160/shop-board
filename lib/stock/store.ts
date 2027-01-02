@@ -1,5 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { putBlob, usesBlob } from "@/lib/blob-store";
+import { createDocCache } from "@/lib/doc-cache";
+import { assertWritableStorage, resolveStorageMode } from "@/lib/storage-mode";
 import { migrateStockDocument } from "@/lib/stock/migrations";
 import { emptyStockDocument, type StockDocument } from "@/lib/stock/schema";
 import { sampleStockDocument } from "@/lib/stock/sample";
@@ -11,9 +14,8 @@ export const STOCK_BLOB_PRIOR_SUFFIX = ".prior.json";
 /** Parts board objects this store must never read or write. */
 export const FORBIDDEN_PARTS_PATHS = ["ngc-parts-board.json", "ngc-parts-board.prior.json"];
 
-function hasBlobToken() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
-}
+/** How long one server instance reuses its copy of the catalog for reads. */
+export const STOCK_CACHE_TTL_MS = 60_000;
 
 function dataRoot() {
   return process.env.STOCK_DATA_DIR?.trim() || path.join(process.cwd(), ".data");
@@ -24,12 +26,14 @@ function dataRoot() {
  * Local `next dev` without Blob uses `.data/`.
  */
 export function shouldUseStockFileStore() {
+  const { kind } = resolveStorageMode();
+  if (kind === "preview" || kind === "readonly") return false;
   if (process.env.STOCK_DATA_DIR?.trim()) return true;
-  return !hasBlobToken() && process.env.VERCEL !== "1";
+  return !usesBlob() && process.env.VERCEL !== "1";
 }
 
 export function isStockStoreConfigured() {
-  return shouldUseStockFileStore() || hasBlobToken() || process.env.VERCEL === "1";
+  return shouldUseStockFileStore() || usesBlob() || process.env.VERCEL === "1" || resolveStorageMode().kind !== "live";
 }
 
 export function stockBlobPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -40,7 +44,8 @@ export function stockBlobPath(env: NodeJS.ProcessEnv = process.env): string {
     }
     return override;
   }
-  if (env.VERCEL_ENV === "preview") return STOCK_BLOB_PREVIEW;
+  const { kind } = resolveStorageMode(env);
+  if (kind === "preview" || kind === "readonly") return STOCK_BLOB_PREVIEW;
   return STOCK_BLOB_PRODUCTION;
 }
 
@@ -48,7 +53,7 @@ export function shouldSeedSampleStock(env: NodeJS.ProcessEnv = process.env): boo
   if (env.STOCK_SEED_SAMPLE === "0") return false;
   if (env.STOCK_SEED_SAMPLE === "1") return true;
   if (env.VERCEL_ENV === "production") return false;
-  return env.VERCEL !== "1" || env.VERCEL_ENV === "preview";
+  return resolveStorageMode(env).kind !== "live";
 }
 
 function filePath() {
@@ -81,31 +86,16 @@ async function writeFileStore(doc: StockDocument): Promise<void> {
   await writeFile(dest, JSON.stringify(doc), "utf8");
 }
 
-async function readBlobStore(): Promise<StockDocument | null> {
+function checkedBlobPath(): string {
   const blobPath = stockBlobPath();
   if (FORBIDDEN_PARTS_PATHS.includes(blobPath)) {
-    throw new Error("Refusing to read the parts board from the stock store");
+    throw new Error("Refusing to touch the parts board from the stock store");
   }
-  const { get } = await import("@vercel/blob");
-  const result = await get(blobPath, { access: "private", useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) return null;
-  const text = await new Response(result.stream).text();
-  if (!text.trim()) return null;
-  return parseDoc(JSON.parse(text));
+  return blobPath;
 }
 
 async function writeBlobStore(doc: StockDocument): Promise<void> {
-  const blobPath = stockBlobPath();
-  if (FORBIDDEN_PARTS_PATHS.includes(blobPath)) {
-    throw new Error("Refusing to write the parts board from the stock store");
-  }
-  const { put } = await import("@vercel/blob");
-  await put(blobPath, JSON.stringify(doc), {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-  });
+  await putBlob(checkedBlobPath(), JSON.stringify(doc));
 }
 
 async function backupPrior(current: StockDocument | null): Promise<void> {
@@ -116,14 +106,27 @@ async function backupPrior(current: StockDocument | null): Promise<void> {
     await writeFile(priorFilePath(), body, "utf8");
     return;
   }
-  const { put } = await import("@vercel/blob");
-  const priorPath = stockBlobPath().replace(/\.json$/, STOCK_BLOB_PRIOR_SUFFIX);
-  await put(priorPath, body, {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-  });
+  await putBlob(checkedBlobPath().replace(/\.json$/, STOCK_BLOB_PRIOR_SUFFIX), body);
+}
+
+const cache = createDocCache<StockDocument>({
+  pathname: checkedBlobPath,
+  ttlMs: STOCK_CACHE_TTL_MS,
+  parse: parseDoc,
+  version: (doc) => doc.revision,
+  missing: async () => {
+    if (!shouldSeedSampleStock()) return emptyStockDocument();
+    const seeded = sampleStockDocument();
+    await writeBlobStore(seeded);
+    return seeded;
+  },
+});
+
+let readOnlySample: StockDocument | null = null;
+
+function sampleInMemory(): StockDocument {
+  readOnlySample ??= shouldSeedSampleStock() ? sampleStockDocument() : emptyStockDocument();
+  return readOnlySample;
 }
 
 let mutationTail: Promise<void> = Promise.resolve();
@@ -137,8 +140,8 @@ export function enqueueStockMutation<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export async function readStockDocument(): Promise<StockDocument> {
-  const existing = shouldUseStockFileStore() ? await readFileStore() : await readBlobStore();
+async function readFileDocument(): Promise<StockDocument> {
+  const existing = await readFileStore();
   if (existing) return existing;
   if (shouldSeedSampleStock()) {
     const seeded = sampleStockDocument();
@@ -148,15 +151,37 @@ export async function readStockDocument(): Promise<StockDocument> {
   return emptyStockDocument();
 }
 
+/** Latest catalog, read from origin storage. Use before a write. */
+export async function readStockDocument(): Promise<StockDocument> {
+  if (resolveStorageMode().kind === "readonly") return sampleInMemory();
+  if (shouldUseStockFileStore()) return readFileDocument();
+  return cache.readFresh();
+}
+
+/** Cached catalog for screens and polls. Callers must not mutate the result. */
+export async function readCachedStockDocument(minRevision = 0): Promise<StockDocument> {
+  if (resolveStorageMode().kind === "readonly") return sampleInMemory();
+  if (shouldUseStockFileStore()) return readFileDocument();
+  return cache.read(minRevision);
+}
+
+export function stockRetryAfterSeconds(): number {
+  return cache.retryAfterSeconds();
+}
+
 export async function writeStockDocument(doc: StockDocument, prior: StockDocument | null): Promise<void> {
+  assertWritableStorage();
   await backupPrior(prior);
   if (shouldUseStockFileStore()) {
     await writeFileStore(doc);
     return;
   }
   await writeBlobStore(doc);
+  cache.written(doc);
 }
 
 export function resetStockStoreForTests() {
   mutationTail = Promise.resolve();
+  readOnlySample = null;
+  cache.reset();
 }

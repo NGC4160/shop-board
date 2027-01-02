@@ -209,6 +209,13 @@ export async function hydrateSharedParts(): Promise<void> {
   }
 }
 
+/** Background reload. False only when the reload failed, so the poller backs off. */
+export async function pollSharedParts(): Promise<boolean> {
+  if (!getWindow() || !sharedConfigured) return true;
+  const ok = await reloadSharedParts();
+  return ok || dirty || !sharedConfigured;
+}
+
 export async function reloadSharedParts(): Promise<boolean> {
   if (!getWindow() || !sharedConfigured) return false;
   if (dirty) {

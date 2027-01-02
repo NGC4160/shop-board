@@ -1,5 +1,5 @@
 import { findByBarcode, listItems } from "@/lib/stock/catalog";
-import { presentItem, readStockDocument, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
+import { presentItem, stockRead, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
 
 export const dynamic = "force-dynamic";
 
@@ -11,12 +11,13 @@ export async function GET(request: Request) {
   const code = new URL(request.url).searchParams.get("code") ?? "";
   if (!code.trim()) return stockJson({ ok: false, error: "Barcode is required" }, 400);
   try {
-    const doc = await readStockDocument();
-    const exact = findByBarcode(doc, code);
-    const items = (exact.length > 0 ? exact : listItems(doc, { q: code, kind: "all" })).map((item) =>
-      presentItem(item, person.role),
-    );
-    return stockJson({ ok: true, items, exact: exact.length > 0 });
+    return await stockRead(request, (doc) => {
+      const exact = findByBarcode(doc, code);
+      const items = (exact.length > 0 ? exact : listItems(doc, { q: code, kind: "all" })).map((item) =>
+        presentItem(item, person.role),
+      );
+      return stockJson({ ok: true, items, exact: exact.length > 0 });
+    });
   } catch (error) {
     console.error("Stock scan failed", error instanceof Error ? error.message : "unknown");
     return stockJson({ ok: false, error: "Stock store could not be read" }, 502);

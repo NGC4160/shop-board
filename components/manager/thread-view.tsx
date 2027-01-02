@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { formatChicagoTime } from "@/lib/manager/format";
+import { retryAfter, startPoller, THREAD_POLL_INTERVAL_MS, type PollResult } from "@/lib/poller";
 import { THREAD_STATUSES, THREAD_STATUS_LABELS, type ThreadStatus } from "@/lib/manager/threads";
 
 type Message = {
@@ -25,8 +26,6 @@ type Thread = {
   typingLabel?: string | null;
 };
 
-const POLL_MS = 1500;
-
 export function ThreadView({ threadId, area }: { threadId: string; area: "manager" | "office" }) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [error, setError] = useState("");
@@ -35,36 +34,48 @@ export function ThreadView({ threadId, area }: { threadId: string; area: "manage
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const lastCount = useRef(0);
+  const revision = useRef(0);
 
-  function applyThread(next: Thread) {
+  function applyThread(next: Thread, nextRevision?: number) {
+    if (typeof nextRevision === "number") {
+      // A poll answered from an older copy must not hide a message just sent.
+      if (nextRevision < revision.current) return;
+      revision.current = nextRevision;
+    }
     setThread(next);
   }
 
   useEffect(() => {
     let cancelled = false;
-    async function load(poll: boolean) {
-      const response = await fetch(`/api/manager/threads/${threadId}${poll ? "?poll=1" : ""}`);
-      const payload = await response.json();
-      if (cancelled) return;
+    let etag = "";
+    let loaded = false;
+    revision.current = 0;
+    async function load(poll: boolean): Promise<PollResult> {
+      const asked = revision.current;
+      const response = await fetch(
+        `/api/manager/threads/${threadId}${poll ? `?poll=1&since=${asked}` : ""}`,
+        poll && etag ? { cache: "no-store", headers: { "If-None-Match": etag } } : { cache: "no-store" },
+      );
+      if (cancelled || response.status === 304) return true;
+      const payload = await response.json().catch(() => ({}));
+      if (cancelled) return true;
       if (!response.ok) {
         setError(payload.error || "Could not load thread");
-        return;
+        return retryAfter(response);
       }
-      applyThread(payload.thread);
+      loaded = true;
+      if (revision.current !== asked) return true;
+      etag = response.headers.get("etag") ?? "";
+      applyThread(payload.thread, payload.revision);
+      return true;
     }
-    void load(false);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      void load(true);
-    }, POLL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load(true);
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    void load(false).catch(() => {
+      if (!cancelled) setError("Could not load thread");
+    });
+    const poller = startPoller({ intervalMs: THREAD_POLL_INTERVAL_MS, run: () => load(loaded) });
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      poller.stop();
     };
   }, [threadId]);
 
@@ -118,7 +129,7 @@ export function ThreadView({ threadId, area }: { threadId: string; area: "manage
       setFile(pendingFile);
       return;
     }
-    applyThread(payload.thread);
+    applyThread(payload.thread, payload.revision);
   }
 
   async function changeStatus(status: ThreadStatus) {
@@ -132,7 +143,7 @@ export function ThreadView({ threadId, area }: { threadId: string; area: "manage
       setError(payload.error || "Could not update status");
       return;
     }
-    applyThread(payload.thread);
+    applyThread(payload.thread, payload.revision);
   }
 
   if (!thread && !error) return <p className="text-sm text-muted">Loading thread…</p>;

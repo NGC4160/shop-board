@@ -1,3 +1,4 @@
+import { isReadOnlyStorage, READ_ONLY_MESSAGE } from "@/lib/storage-mode";
 import { authorizePartsWrite, isPartsWriteConfigured } from "@/lib/parts-auth";
 import { partsRevisionConflict } from "@/lib/parts-revision";
 import { removePartLine, upsertPartLine } from "@/lib/parts";
@@ -57,6 +58,7 @@ function revisionConflictResponse(
 
 function partsStoreUnavailable(): Response | null {
   if (isPartsStoreConfigured()) return null;
+  if (isReadOnlyStorage()) return json({ ok: false, configured: false, readOnly: true, error: READ_ONLY_MESSAGE }, 403);
   return json(
     {
       ok: false,
@@ -87,7 +89,7 @@ async function readDeleteTarget(request: Request): Promise<
 
 export async function GET() {
   if (!isPartsStoreConfigured()) {
-    return json({ ok: true, empty: true, configured: false, parts: [] });
+    return json({ ok: true, empty: true, configured: false, parts: [], ...(isReadOnlyStorage() ? { readOnly: true } : {}) });
   }
   try {
     const doc = await readSharedParts();
@@ -116,6 +118,7 @@ export async function GET() {
  */
 export async function PUT(request: Request) {
   if (!isPartsStoreConfigured()) {
+    if (isReadOnlyStorage()) return json({ ok: false, configured: false, readOnly: true, error: READ_ONLY_MESSAGE }, 403);
     return json(
       {
         ok: false,

@@ -1,4 +1,4 @@
-const CACHE = "ngc-stock-offline-v4";
+const CACHE = "ngc-stock-offline-v5";
 
 // Everything on this page is inline, so it looks like the app with no network.
 const LOGO = "data:image/png;base64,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";
@@ -77,16 +77,43 @@ function offlineHtml(back) {
         el.textContent = n === 1 ? "1 save waiting to send" : n + " saves waiting to send";
         el.className = n === 0 ? "none" : "";
       }
-      function go() { location.replace(back); }
+      var PING_MS = 30000;
+      var PING_MAX_MS = 900000;
+      var failures = 0;
+      var timer = null;
+      var busy = false;
+      var done = false;
+      var dueAt = 0;
+      function active() { return !done && document.visibilityState === "visible" && navigator.onLine !== false; }
+      function clear() { if (timer !== null) { clearTimeout(timer); timer = null; } }
+      function schedule() {
+        clear();
+        if (!active() || busy) return;
+        timer = setTimeout(ping, Math.max(0, dueAt - Date.now()));
+      }
+      function go() { done = true; clear(); location.replace(back); }
+      function failed() {
+        busy = false;
+        failures += 1;
+        dueAt = Date.now() + Math.min(PING_MAX_MS, PING_MS * Math.pow(2, Math.min(failures - 1, 10)));
+        show();
+        schedule();
+      }
       function ping() {
-        fetch("/api/stock?revisionOnly=1", { cache: "no-store" }).then(function (res) {
-          if (res.ok || res.status === 401) go();
-        }).catch(function () {});
+        timer = null;
+        if (!active() || busy) return;
+        busy = true;
+        fetch("/ping.txt", { cache: "no-store" }).then(function (res) {
+          return res.ok ? res.text() : "";
+        }).then(function (text) {
+          if (String(text).trim() === "ngc-ok") go(); else failed();
+        }).catch(failed);
       }
       show();
-      window.addEventListener("online", go);
-      setInterval(function () { show(); ping(); }, 2000);
-      ping();
+      window.addEventListener("online", function () { failures = 0; dueAt = 0; schedule(); });
+      window.addEventListener("offline", clear);
+      document.addEventListener("visibilitychange", function () { show(); schedule(); });
+      schedule();
     })();
   </script>
 </body>

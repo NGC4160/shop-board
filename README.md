@@ -242,12 +242,31 @@ Phone and computer parts list for the shop. This is separate from `/inventory` a
 Storage is a **separate** Blob object from the parts board:
 
 - Production: `ngc-stock-catalog.json`
-- Preview: `ngc-stock-catalog.preview.json`
+- Preview: `ngc-stock-catalog.preview.json` in the separate preview store, or read-only sample data
 - Local / tests: `.data/` or `STOCK_DATA_DIR`
 
 Never write stock test data to `ngc-parts-board.json`. Schema changes use forward and rollback migrations in `lib/stock/migrations.ts`. Costs are integer cents. Times display in America/Chicago.
 
 Local run: `npm install`, `npm run dev`, open [http://localhost:3000/stock](http://localhost:3000/stock). Tests: `npm test`.
+
+### Polling and storage limits
+
+Every repeating check in the browser goes through `lib/poller.ts`. It never runs faster than every 30 seconds, stops while the tab is hidden or offline, and doubles the wait after each error up to 15 minutes.
+
+| Check | Interval |
+| --- | --- |
+| Stock screens (one shared request per tab, `/api/stock?poll=1`) | 60 seconds |
+| Stock waiting-save retries | 30 seconds, and once on reconnect |
+| No signal page (`/ping.txt`, a static file) | 30 seconds, and once on reconnect |
+| Manager and office thread view | 30 seconds |
+| Parts and inventory boards | 90 seconds |
+| Housecall Pro morning sync check | 60 seconds |
+
+Stock reads reuse a per-instance copy for 60 seconds, and chat polls for 30 seconds. After that the copy is refreshed through the Blob CDN cache, so a change from another device can take a couple of minutes to appear. Writes always read the latest copy, and the browser that saved sees its own change right away. The old `/api/stock?revisionOnly=1` poll is answered without touching storage.
+
+### Preview storage
+
+`lib/storage-mode.ts` lets only `VERCEL_ENV=production` use the live Blob store. Any other Vercel environment uses a separate store named by `PREVIEW_BLOB_READ_WRITE_TOKEN` (or `PREVIEW_BLOB_STORE_ID`). A setting that points at the live store is refused. Without a separate store, previews are read-only: stock and threads show sample data, the boards keep their local copy, and saves return 403.
 
 ### Required Vercel environment variables
 
@@ -257,10 +276,11 @@ Set these on the **ngc-shop-board** project (Production). See `.env.example`.
 | --- | --- | --- |
 | `HOUSECALL_PRO_API_KEY` | Yes, for live sync | Housecall Pro API key (Admin → My Apps → API Key Management). Prefer **read-only**. `HCP_API_KEY` is accepted as an alias. |
 | `BLOB_READ_WRITE_TOKEN` | Yes, for shared storage | Injected when you create a **Vercel Blob** store and connect it to this project. Without it, Production cannot persist board-only fields across devices (`localStorage` still works per browser). |
+| `PREVIEW_BLOB_READ_WRITE_TOKEN` | No | Token for a separate Blob store used by previews. Connect that store to Preview only with the prefix `PREVIEW_BLOB`. Without it, previews are read-only. |
 | `CRON_SECRET` | Recommended | Vercel sends `Authorization: Bearer $CRON_SECRET` to the cron route. Without it, only Vercel’s cron user-agent (or local `next dev`) can call the stub. |
 | `PARTS_WRITE_TOKEN` | Yes, for the Parts process write API | Long random secret. `POST` and `PATCH /api/parts` upsert one part line by a stable `id`. `DELETE /api/parts` removes one line by that same `id`. The same token gates `POST` and `DELETE /api/inventory`. Callers send `Authorization: Bearer $PARTS_WRITE_TOKEN` (also accepted: `Token`, `X-Parts-Write-Token`, `X-Api-Key`). Optional `If-Match` is the document `revision` or legacy `updatedAt`. Never commit this value. `GET /api/parts` and `GET /api/inventory` stay open like the job board. Shop-floor edits use `PUT /api/parts` and `PUT /api/inventory` (open, same as jobs — not this token) and write one Blob file (`ngc-parts-board.json`). A stale PUT merges by line instead of replacing the whole list. |
 
-Create the Blob store: Vercel project **ngc-shop-board** → Storage → Create Database → Blob → connect to this project (Production + Preview). Redeploy after the token appears.
+Create the Blob store: Vercel project **ngc-shop-board** → Storage → Create Database → Blob → connect to this project (Production only). Redeploy after the token appears.
 
 Optional: `HOUSECALL_PRO_AUTH_SCHEME=bearer` if the key is a Bearer token instead of `Token <key>`; `HOUSECALL_PRO_COMPANY_ID` for multi-location; `HOUSECALL_PRO_API_URL` (defaults to `https://api.housecallpro.com`).
 
@@ -300,7 +320,7 @@ curl -sS -X POST https://ngc-shop-board.vercel.app/api/manager/front-desk/thread
 
 Unauthenticated Front Desk calls return 401. If `FRONT_DESK_API_TOKEN` is unset, those routes return 503.
 
-The open `/manager` and `/office` thread view polls every 1.5 seconds while the tab is visible, shows the user's own message immediately, and shows **Front Desk is typing…** when the bot calls the typing endpoint.
+The open `/manager` and `/office` thread view polls every 30 seconds while the tab is visible and online, shows the user's own message immediately, and shows **Front Desk is typing…** when the bot calls the typing endpoint.
 
 Optional outbound webhook: when a service manager or office user posts, the app POSTs a signed JSON notification if both `FRONT_DESK_WEBHOOK_URL` and `FRONT_DESK_WEBHOOK_SECRET` are set. The send is scheduled with Next.js `after()` so the user's post returns immediately. If either env var is missing, the webhook is a no-op.
 

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { flushWaitingSaves, sentChangesLabel, takeSentNotice, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
+import { sentChangesLabel, takeSentNotice, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
 import { StockOfflineWatch } from "@/components/stock/stock-offline-watch";
 
 const LINKS = [
@@ -50,7 +50,6 @@ export function StockShell({
     window.addEventListener("ngc-stock-queue", refresh);
     window.addEventListener("ngc-stock-sent", showSent);
     const stop = watchWaitingSaves();
-    void flushWaitingSaves().then(refresh);
     return () => {
       stop();
       window.removeEventListener("ngc-stock-queue", refresh);

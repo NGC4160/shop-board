@@ -11,10 +11,12 @@ import {
 import {
   getInventorySnapshot,
   getServerInventorySnapshot,
+  pollSharedInventory,
   reloadSharedInventory,
   subscribeInventory,
   updateInventoryItem,
 } from "@/lib/inventory-store";
+import { BOARD_POLL_INTERVAL_MS, startPoller } from "@/lib/poller";
 import { BoardNav } from "@/components/shop/board-nav";
 import { InventoryTable } from "@/components/inventory/inventory-table";
 import { usePullToRefresh } from "@/components/shop/use-pull-to-refresh";
@@ -41,22 +43,9 @@ export function InventoryApp() {
   }, [refreshing]);
 
   useEffect(() => {
-    let lastReload = Date.now();
-    const reload = (minGapMs: number) => {
-      if (document.visibilityState !== "visible") return;
-      if (Date.now() - lastReload < minGapMs) return;
-      lastReload = Date.now();
-      void reloadSharedInventory();
-    };
-    const onVisible = () => reload(30_000);
-    const id = window.setInterval(() => reload(85_000), 90_000);
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
+    // Poll every 90s only while the tab is visible and online, slower after errors.
+    const poller = startPoller({ intervalMs: BOARD_POLL_INTERVAL_MS, run: pollSharedInventory });
+    return () => poller.stop();
   }, []);
 
   const { pull, armed } = usePullToRefresh(scrollRef, runReload, refreshing);

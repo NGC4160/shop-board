@@ -208,6 +208,13 @@ export async function hydrateSharedInventory(): Promise<void> {
   }
 }
 
+/** Background reload. False only when the reload failed, so the poller backs off. */
+export async function pollSharedInventory(): Promise<boolean> {
+  if (!getWindow() || !sharedConfigured) return true;
+  const ok = await reloadSharedInventory();
+  return ok || dirty || !sharedConfigured;
+}
+
 export async function reloadSharedInventory(): Promise<boolean> {
   if (!getWindow() || !sharedConfigured) return false;
   if (dirty) {

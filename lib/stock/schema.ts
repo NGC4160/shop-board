@@ -3,7 +3,7 @@
  *
  * This is the one parts list for Neighborhood Golf Carts. It is stored in its
  * own Blob object (`ngc-stock-catalog.json` on Production,
- * `ngc-stock-catalog.preview.json` on Preview). It never writes
+ * `ngc-stock-catalog.preview.json` in a separate preview store). It never writes
  * `ngc-parts-board.json`.
  *
  * QuickBooks stays the dollar record. Phase 1 never writes to QBO. The model

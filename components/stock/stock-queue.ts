@@ -1,11 +1,13 @@
 "use client";
 
+import { stockPoller } from "@/components/stock/stock-poller";
+import type { Poller } from "@/lib/poller";
 import {
   browserStore,
   createSentAnnouncer,
   enqueueSave as enqueue,
   flushWaitingSaves as flush,
-  nextRetryMs,
+  startQueueRetry,
   sentChangesLabel,
   toSentSave,
   type SentSave,
@@ -20,8 +22,7 @@ export type QueueState = { waiting: WaitingSave[]; sent: SentSave[] };
 export const EMPTY_QUEUE: QueueState = { waiting: [], sent: [] };
 
 let flushing = false;
-let attempt = 0;
-let timer: number | null = null;
+let retry: Poller | null = null;
 let watching = false;
 let sentSaves: SentSave[] = [];
 let batchSent: SentSave[] = [];
@@ -74,7 +75,8 @@ export function takeSentNotice(): number | null {
 export function enqueueSave(save: WaitingSave) {
   announcer.clear();
   enqueue(store(), save);
-  scheduleRetry();
+  stockPoller.markOffline();
+  startRetry(false);
 }
 
 async function send(url: string, init: { method: string; headers: Record<string, string>; body: string }) {
@@ -83,9 +85,14 @@ async function send(url: string, init: { method: string; headers: Record<string,
   return { ok: response.ok, status: response.status, body };
 }
 
-export async function flushWaitingSaves(): Promise<void> {
-  if (flushing || typeof window === "undefined") return;
-  if (store().read().length === 0) return;
+/** Resolves true when nothing is left waiting. */
+export async function flushWaitingSaves(): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  if (flushing) return false;
+  if (store().read().length === 0) {
+    stopRetry();
+    return true;
+  }
   flushing = true;
   let left: WaitingSave[];
   try {
@@ -100,11 +107,9 @@ export async function flushWaitingSaves(): Promise<void> {
   } finally {
     flushing = false;
   }
-  if (left.length > 0) {
-    scheduleRetry();
-    return;
-  }
-  attempt = 0;
+  if (left.length > 0) return false;
+  stopRetry();
+  stockPoller.markOnline();
   const count = batchCount;
   const sent = batchSent;
   batchCount = 0;
@@ -112,51 +117,47 @@ export async function flushWaitingSaves(): Promise<void> {
   await announcer.announce(count, sent);
   if (store().read().length > 0) {
     announcer.clear();
-    return;
+    startRetry(false);
+    return true;
   }
   window.dispatchEvent(new Event("ngc-stock-sent"));
+  return true;
 }
 
-function scheduleRetry() {
-  if (typeof window === "undefined" || timer != null) return;
+function startRetry(immediate: boolean) {
+  if (typeof window === "undefined" || retry || !watching) return;
   if (store().read().length === 0) return;
-  const wait = nextRetryMs(attempt);
-  attempt += 1;
-  timer = window.setTimeout(() => {
-    timer = null;
-    void flushWaitingSaves();
-  }, wait);
+  retry = startQueueRetry(flushWaitingSaves, { immediate });
+}
+
+function stopRetry() {
+  retry?.stop();
+  retry = null;
 }
 
 export function watchWaitingSaves(): () => void {
   if (typeof window === "undefined" || watching) return () => undefined;
   watching = true;
-  const kick = () => {
-    attempt = 0;
-    void flushWaitingSaves();
-  };
-  const onVisible = () => {
-    if (document.visibilityState === "visible") kick();
-  };
-  window.addEventListener("online", kick);
-  window.addEventListener("focus", kick);
-  document.addEventListener("visibilitychange", onVisible);
-  if (store().read().length > 0) kick();
+  // Another tab may have queued a save.
+  const onStorage = () => startRetry(false);
+  window.addEventListener("storage", onStorage);
+  startRetry(true);
   return () => {
     watching = false;
-    window.removeEventListener("online", kick);
-    window.removeEventListener("focus", kick);
-    document.removeEventListener("visibilitychange", onVisible);
+    stopRetry();
+    window.removeEventListener("storage", onStorage);
   };
 }
 
 export async function stockWrite(url: string, body: unknown, id: string): Promise<Response> {
   try {
-    return await fetch(url, {
+    const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": id },
       body: JSON.stringify(body),
     });
+    if (response.ok) stockPoller.markOnline();
+    return response;
   } catch (error) {
     enqueueSave({ id, url, body });
     throw error;

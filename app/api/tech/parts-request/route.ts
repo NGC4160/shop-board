@@ -3,6 +3,7 @@ import { getTechJob, postTechJobNote } from "@/lib/tech/hcp-adapter";
 import { partsWriteToken } from "@/lib/parts-auth";
 import { upsertPartLine } from "@/lib/parts";
 import { emptySharedPartsDocument, replacePartsLines } from "@/lib/parts-board";
+import { readOnlyGuard } from "@/lib/storage-mode";
 import { enqueuePartsMutation, readSharedParts, writeSharedParts } from "@/lib/parts-board-backend";
 import { loadTechStock } from "@/lib/tech/inventory";
 import { resolveApprovedWork } from "@/lib/tech/approved-work";
@@ -125,6 +126,9 @@ export async function POST(request: Request) {
   const loaded = await loadAssignedJob(request, jobNumber);
   if ("error" in loaded) return loaded.error;
   const { person, job } = loaded;
+  // Stop before any Housecall Pro note is posted for a line that cannot be saved.
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
 
   const qty = typeof body?.quantity === "number" && body.quantity > 0 ? Math.floor(body.quantity) : 1;
   const stock = await loadTechStock();

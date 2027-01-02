@@ -62,6 +62,8 @@ export type ManagerThread = {
 
 export type ThreadDocument = {
   version: 1;
+  /** Write counter used to order cached copies. Missing on older documents. */
+  revision?: number;
   threads: ManagerThread[];
 };
 

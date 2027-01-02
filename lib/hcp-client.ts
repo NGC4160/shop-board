@@ -6,6 +6,7 @@ import {
 } from "@/lib/board-store";
 import type { HcpOpenJob } from "@/lib/hcp";
 import { shouldRunHcpClientFetch } from "@/lib/hcp-merge";
+import { HCP_SYNC_CHECK_INTERVAL_MS, startPoller } from "@/lib/poller";
 
 export type ClientHcpSyncResult = {
   ok: boolean;
@@ -137,23 +138,18 @@ export function startHcpMorningSync(
 ): () => void {
   let stopped = false;
 
-  const run = () => {
-    if (stopped) return;
-    void maybeSyncFromHcp().then((result) => {
+  const poller = startPoller({
+    intervalMs: HCP_SYNC_CHECK_INTERVAL_MS,
+    immediate: true,
+    run: async () => {
+      const result = await maybeSyncFromHcp();
       if (!stopped) onResult?.(result);
-    });
-  };
-
-  run();
-  const interval = window.setInterval(run, 60_000);
-  const onVis = () => {
-    if (document.visibilityState === "visible") run();
-  };
-  document.addEventListener("visibilitychange", onVis);
+      return result.ok;
+    },
+  });
 
   return () => {
     stopped = true;
-    window.clearInterval(interval);
-    document.removeEventListener("visibilitychange", onVis);
+    poller.stop();
   };
 }
