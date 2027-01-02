@@ -2,24 +2,32 @@
 
 import {
   browserStore,
+  createSentAnnouncer,
   enqueueSave as enqueue,
   flushWaitingSaves as flush,
   nextRetryMs,
   sentChangesLabel,
+  toSentSave,
+  type SentSave,
   type WaitingSave,
 } from "@/lib/stock/offline-queue";
 
 export { sentChangesLabel };
+export type { SentSave, WaitingSave };
 
-const SHOWN_KEY = "ngc-stock-shown-qty";
-const SENT_KEY = "ngc-stock-sent";
+export type QueueState = { waiting: WaitingSave[]; sent: SentSave[] };
 
-export type { WaitingSave };
+export const EMPTY_QUEUE: QueueState = { waiting: [], sent: [] };
 
 let flushing = false;
 let attempt = 0;
 let timer: number | null = null;
 let watching = false;
+let sentSaves: SentSave[] = [];
+let batchSent: SentSave[] = [];
+let batchCount = 0;
+let snapshot: QueueState = EMPTY_QUEUE;
+const announcer = createSentAnnouncer();
 
 function store() {
   return browserStore();
@@ -33,124 +41,80 @@ export function waitingSaves(): WaitingSave[] {
   return store().read();
 }
 
-export function rememberShownQty(itemId: string, qty: number) {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = window.sessionStorage.getItem(SHOWN_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
-    parsed[itemId] = qty;
-    window.sessionStorage.setItem(SHOWN_KEY, JSON.stringify(parsed));
-  } catch {
-    /* ignore quota */
-  }
+/** Stable snapshot for useSyncExternalStore. */
+export function readQueueState(): QueueState {
+  const waiting = store().read();
+  const same =
+    snapshot.sent === sentSaves &&
+    snapshot.waiting.length === waiting.length &&
+    snapshot.waiting.every((row, index) => row.id === waiting[index]?.id);
+  if (!same) snapshot = { waiting, sent: sentSaves };
+  return snapshot;
 }
 
-export function readShownQty(itemId: string): number | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(SHOWN_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
-    const qty = parsed[itemId];
-    return typeof qty === "number" && Number.isFinite(qty) ? qty : null;
-  } catch {
-    return null;
-  }
+export function subscribeQueue(listener: () => void): () => void {
+  window.addEventListener("ngc-stock-queue", listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    window.removeEventListener("ngc-stock-queue", listener);
+    window.removeEventListener("storage", listener);
+  };
 }
 
-export function clearShownQty(itemId: string) {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = window.sessionStorage.getItem(SHOWN_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
-    delete parsed[itemId];
-    window.sessionStorage.setItem(SHOWN_KEY, JSON.stringify(parsed));
-  } catch {
-    /* ignore */
-  }
+/** Screens register here so their data refreshes before "Sent N changes" shows. */
+export function refreshBeforeSentNotice(refresh: (sent: SentSave[]) => unknown): () => void {
+  return announcer.onRefresh(refresh);
 }
 
-export function readSentNotice(): { count: number; at: number; shown?: boolean } | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(SENT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { count?: number; at?: number; shown?: boolean };
-    if (typeof parsed.count !== "number" || typeof parsed.at !== "number") return null;
-    if (parsed.shown) return null;
-    if (Date.now() - parsed.at > 20000) return null;
-    return { count: parsed.count, at: parsed.at, shown: false };
-  } catch {
-    return null;
-  }
-}
-
-export function markSentNoticeShown() {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = window.sessionStorage.getItem(SENT_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as { count?: number; at?: number };
-    if (typeof parsed.count !== "number" || typeof parsed.at !== "number") return;
-    window.sessionStorage.setItem(SENT_KEY, JSON.stringify({ count: parsed.count, at: parsed.at, shown: true }));
-  } catch {
-    /* ignore */
-  }
-}
-
-export function pendingOnHand(itemId: string, current: number): number | null {
-  let qty = current;
-  let touched = false;
-  for (const row of store().read()) {
-    if (!row.url.includes(`/api/stock/items/${itemId}/`)) continue;
-    const body = row.body as { qty?: unknown; counted?: unknown };
-    if (row.url.endsWith("/receive")) {
-      const amount = Number(body.qty);
-      if (Number.isFinite(amount)) qty += amount;
-      touched = true;
-    } else if (row.url.endsWith("/use")) {
-      const amount = Number(body.qty);
-      if (Number.isFinite(amount)) qty -= amount;
-      touched = true;
-    } else if (row.url.endsWith("/count")) {
-      const amount = Number(body.counted);
-      if (Number.isFinite(amount)) qty = amount;
-      touched = true;
-    }
-  }
-  return touched ? qty : null;
-}
-
-export function clearSentNotice() {
-  if (typeof window === "undefined") return;
-  window.sessionStorage.removeItem(SENT_KEY);
+/** Returns the sent count once. Later calls, and any reload, get nothing. */
+export function takeSentNotice(): number | null {
+  return announcer.take();
 }
 
 export function enqueueSave(save: WaitingSave) {
-  clearSentNotice();
+  announcer.clear();
   enqueue(store(), save);
   scheduleRetry();
 }
 
 async function send(url: string, init: { method: string; headers: Record<string, string>; body: string }) {
   const response = await fetch(url, init);
-  return { ok: response.ok, status: response.status };
+  const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+  return { ok: response.ok, status: response.status, body };
 }
 
 export async function flushWaitingSaves(): Promise<void> {
   if (flushing || typeof window === "undefined") return;
-  const before = store().read().length;
-  if (before === 0) return;
+  if (store().read().length === 0) return;
   flushing = true;
+  let left: WaitingSave[];
   try {
-    const left = await flush(store(), send);
-    if (left.length === 0) {
-      attempt = 0;
-      window.sessionStorage.setItem(SENT_KEY, JSON.stringify({ count: before, at: Date.now() }));
-      window.dispatchEvent(new Event("ngc-stock-sent"));
-    } else scheduleRetry();
+    left = await flush(store(), send, (row, response) => {
+      batchCount += 1;
+      if (!response.ok) return;
+      const sent = toSentSave(row, response.body);
+      batchSent = [...batchSent, sent];
+      if (sent.revision != null) sentSaves = [...sentSaves, sent].slice(-50);
+      window.dispatchEvent(new Event("ngc-stock-queue"));
+    });
   } finally {
     flushing = false;
   }
+  if (left.length > 0) {
+    scheduleRetry();
+    return;
+  }
+  attempt = 0;
+  const count = batchCount;
+  const sent = batchSent;
+  batchCount = 0;
+  batchSent = [];
+  await announcer.announce(count, sent);
+  if (store().read().length > 0) {
+    announcer.clear();
+    return;
+  }
+  window.dispatchEvent(new Event("ngc-stock-sent"));
 }
 
 function scheduleRetry() {

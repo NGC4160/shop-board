@@ -266,6 +266,7 @@ export function adjustedCountedQty(doc: StockDocument, line: CountLine): number 
   return roundQty(counted + netMovementsAfter(doc, line.itemId, countedAt));
 }
 
+/** Movements for one item while this count was open. `doc` should be the state before Finish. */
 export function changeNoteForItem(
   doc: StockDocument,
   session: CountSession,
@@ -299,6 +300,13 @@ export type CountReviewLine = {
   stockChanged: boolean;
   changeNote: string | null;
 };
+
+/** Movements saved on a finished summary line. Older summaries fall back to the ledger. */
+export function snapshotChangeNote(doc: StockDocument, snapshot: MonthSnapshot, line: SnapshotLine): string | null {
+  if (line.changeNote !== undefined) return line.changeNote;
+  const session = doc.countSessions.find((row) => row.id === snapshot.sessionId);
+  return session ? changeNoteForItem(doc, session, line.itemId, snapshot.takenAt) : null;
+}
 
 export function reviewCount(doc: StockDocument, session: CountSession): CountReviewLine[] {
   const rows: CountReviewLine[] = [];
@@ -412,7 +420,7 @@ export function finishMonthlyCount(
         countedAt: line.countedAt,
         finalQty,
         netAfterCount: applied?.netAfterCount ?? 0,
-        changeNote: changeNoteForItem(doc, session, line.itemId, now),
+        changeNote: changeNoteForItem(doc, session, line.itemId),
       };
     });
   const partsValueCents = snapshotLines.filter((line) => line.kind === "part").reduce((sum, line) => sum + line.valueCents, 0);

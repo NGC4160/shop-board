@@ -1,5 +1,5 @@
 import { formatCents } from "@/lib/stock/money";
-import { changeNoteForItem } from "@/lib/stock/monthly";
+import { snapshotChangeNote } from "@/lib/stock/monthly";
 import { readStockDocument, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
 import { canSeeCosts, normalizeStockId } from "@/lib/stock/schema";
 import { formatChicago } from "@/lib/stock/time";
@@ -18,7 +18,6 @@ export async function GET(request: Request, ctx: Ctx) {
   const snap = doc.snapshots.find((row) => row.id === normalizeStockId(id));
   if (!snap) return stockJson({ ok: false, error: "Snapshot not found" }, 404);
   const showCost = canSeeCosts(person.role);
-  const session = doc.countSessions.find((row) => row.id === snap.sessionId) ?? null;
   return stockJson({
     ok: true,
     snapshot: {
@@ -30,9 +29,7 @@ export async function GET(request: Request, ctx: Ctx) {
       totalValueLabel: showCost ? formatCents(snap.totalValueCents) : "",
       lines: snap.lines.map((line) => ({
         ...line,
-        changeNote:
-          line.changeNote ??
-          (session ? changeNoteForItem(doc, session, line.itemId, snap.takenAt) : null),
+        changeNote: snapshotChangeNote(doc, snap, line),
         unitCostCents: showCost ? line.unitCostCents : null,
         valueCents: showCost ? line.valueCents : 0,
       })),

@@ -4,14 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  flushWaitingSaves,
-  markSentNoticeShown,
-  readSentNotice,
-  sentChangesLabel,
-  waitingCount,
-  watchWaitingSaves,
-} from "@/components/stock/stock-queue";
+import { flushWaitingSaves, sentChangesLabel, takeSentNotice, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
 import { StockOfflineWatch } from "@/components/stock/stock-offline-watch";
 
 const LINKS = [
@@ -33,7 +26,7 @@ export function StockShell({
   const [admin, setAdmin] = useState(false);
   const [name, setName] = useState("");
   const [waiting, setWaiting] = useState(0);
-  const [sent, setSent] = useState("");
+  const [sent, setSent] = useState<{ text: string } | null>(null);
 
   useEffect(() => {
     void fetch("/api/tech/session")
@@ -43,42 +36,31 @@ export function StockShell({
         setName(body.person?.name ?? "");
       })
       .catch(() => undefined);
-    const refresh = () => setWaiting(waitingCount());
+    const refresh = () => {
+      const count = waitingCount();
+      setWaiting(count);
+      if (count > 0) setSent(null);
+    };
     const showSent = () => {
-      if (waitingCount() > 0) {
-        setSent("");
-        return;
-      }
-      const notice = readSentNotice();
-      if (!notice) return;
-      const onItem = window.location.pathname.startsWith("/stock/items/");
-      if (onItem && window.sessionStorage.getItem("ngc-stock-item-ready") !== String(notice.at)) return;
-      markSentNoticeShown();
-      setSent(sentChangesLabel(notice.count));
+      const count = takeSentNotice();
+      if (count) setSent({ text: sentChangesLabel(count) });
     };
     refresh();
     showSent();
-    const stop = watchWaitingSaves();
     window.addEventListener("ngc-stock-queue", refresh);
-    window.addEventListener("ngc-stock-queue", showSent);
     window.addEventListener("ngc-stock-sent", showSent);
-    window.addEventListener("ngc-stock-item-ready", showSent);
-    void flushWaitingSaves().then(() => {
-      refresh();
-      showSent();
-    });
+    const stop = watchWaitingSaves();
+    void flushWaitingSaves().then(refresh);
     return () => {
       stop();
       window.removeEventListener("ngc-stock-queue", refresh);
-      window.removeEventListener("ngc-stock-queue", showSent);
       window.removeEventListener("ngc-stock-sent", showSent);
-      window.removeEventListener("ngc-stock-item-ready", showSent);
     };
   }, []);
 
   useEffect(() => {
     if (!sent) return;
-    const timer = window.setTimeout(() => setSent(""), 8000);
+    const timer = window.setTimeout(() => setSent(null), 8000);
     return () => window.clearTimeout(timer);
   }, [sent]);
 
@@ -121,7 +103,11 @@ export function StockShell({
         </button>
       </header>
       <StockOfflineWatch />
-      {sent ? <p className="stock-success rounded-md p-3 text-base font-semibold">{sent}</p> : null}
+      {sent ? (
+        <p role="status" className="stock-success rounded-md p-3 text-base font-semibold">
+          {sent.text}
+        </p>
+      ) : null}
       <nav className="grid grid-cols-4 gap-2">
         {LINKS.map((link) => {
           const active =

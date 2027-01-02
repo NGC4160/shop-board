@@ -8,9 +8,11 @@ import {
   reviewCount,
   sessionProgress,
   setSessionStatus,
+  snapshotChangeNote,
   startMonthlyCount,
 } from "@/lib/stock/monthly";
 import { sampleStockDocument } from "@/lib/stock/sample";
+import type { StockDocument } from "@/lib/stock/schema";
 
 const ryan = { id: "ryan-white", name: "Ryan White", role: "admin" };
 const marlon = { id: "marlon-gray", name: "Marlon Gray", role: "tech" };
@@ -268,5 +270,47 @@ describe("monthly count", () => {
     assert.equal(finished.ok, true);
     if (!finished.ok) return;
     assert.equal(finished.doc.items.find((item) => item.id === "sample-fuse-10a")?.qtyOnHand, 5);
+  });
+
+  it("saves the same movement list on the summary that Review showed", () => {
+    const started = startMonthlyCount(sampleStockDocument(1), ryan, { includeSupplies: false }, 10);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    const sessionId = started.value.id;
+    const received = receiveStock(started.doc, "sample-fuse-10a", 3, "Delivery", ryan, "sum-recv", 15);
+    assert.equal(received.ok, true);
+    if (!received.ok) return;
+    let doc: StockDocument = received.doc;
+    for (const line of started.value.lines) {
+      const qty = line.itemId === "sample-fuse-10a" ? 6 : line.expectedQty;
+      const recorded = recordMonthlyCount(doc, sessionId, line.itemId, qty, ryan, 20);
+      assert.equal(recorded.ok, true);
+      if (!recorded.ok) return;
+      doc = recorded.doc;
+    }
+    const used = useStock(doc, "sample-fuse-10a", 1, "", "", marlon, "sum-use", 30);
+    assert.equal(used.ok, true);
+    if (!used.ok) return;
+    doc = used.doc;
+    const review = reviewCount(doc, doc.countSessions[0]!).find((row) => row.itemId === "sample-fuse-10a");
+    const finished = finishMonthlyCount(doc, sessionId, ryan, "fin-sum", 40);
+    assert.equal(finished.ok, true);
+    if (!finished.ok) return;
+    const snapshot = finished.value.snapshot;
+    const line = snapshot.lines.find((row) => row.itemId === "sample-fuse-10a")!;
+    assert.equal(line.expectedQty, 4);
+    assert.equal(line.difference, -1);
+    assert.match(line.changeNote ?? "", /\+3 received at .* by Ryan White; -1 used at .* by Marlon Gray\)$/);
+    assert.equal(line.changeNote, review?.changeNote);
+    const untouched = snapshot.lines.find((row) => row.itemId === "sample-jose-filter")!;
+    assert.equal(untouched.changeNote, null);
+
+    // Summaries saved before this field existed read the same list from the ledger.
+    const later = receiveStock(finished.doc, "sample-fuse-10a", 9, "", ryan, "sum-later", 50);
+    assert.equal(later.ok, true);
+    if (!later.ok) return;
+    const { changeNote, ...legacy } = line;
+    assert.equal(snapshotChangeNote(later.doc, snapshot, legacy), changeNote);
+    assert.equal(snapshotChangeNote(later.doc, snapshot, line), changeNote);
   });
 });

@@ -12,7 +12,7 @@ export type QueueStore = {
 export type QueueFetch = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string },
-) => Promise<{ ok: boolean; status: number }>;
+) => Promise<{ ok: boolean; status: number; body?: unknown }>;
 
 const KEY = "ngc-stock-waiting";
 
@@ -42,7 +42,11 @@ export function enqueueSave(store: QueueStore, save: WaitingSave) {
 }
 
 /** Send waiting saves in the original order. A failed send stops the line so later saves stay behind it. */
-export async function flushWaitingSaves(store: QueueStore, fetcher: QueueFetch): Promise<WaitingSave[]> {
+export async function flushWaitingSaves(
+  store: QueueStore,
+  fetcher: QueueFetch,
+  onDone?: (row: WaitingSave, response: { ok: boolean; status: number; body?: unknown }) => void,
+): Promise<WaitingSave[]> {
   const rows = store.read();
   const left: WaitingSave[] = [];
   let blocked = false;
@@ -60,14 +64,19 @@ export async function flushWaitingSaves(store: QueueStore, fetcher: QueueFetch):
       if (!response.ok && response.status >= 500) {
         left.push(row);
         blocked = true;
+      } else {
+        onDone?.(row, response);
       }
     } catch {
       left.push(row);
       blocked = true;
     }
   }
-  store.write(left);
-  return left;
+  // Keep any save that was queued while this batch was sending.
+  const batch = new Set(rows.map((row) => row.id));
+  const remaining = [...left, ...store.read().filter((row) => !batch.has(row.id))];
+  store.write(remaining);
+  return remaining;
 }
 
 export function nextRetryMs(attempt: number): number {
@@ -76,4 +85,116 @@ export function nextRetryMs(attempt: number): number {
 
 export function sentChangesLabel(count: number): string {
   return count === 1 ? "Sent 1 change" : `Sent ${count} changes`;
+}
+
+/** A queued save the server accepted, with what the server answered. */
+export type SentSave = {
+  save: WaitingSave;
+  revision: number | null;
+  item: { id: string; qtyOnHand: number } | null;
+  movement: { id: string; idempotencyKey?: string } | null;
+};
+
+export function toSentSave(save: WaitingSave, body: unknown): SentSave {
+  const data = (body && typeof body === "object" ? body : {}) as {
+    revision?: unknown;
+    item?: { id?: unknown; qtyOnHand?: unknown } | null;
+    movement?: { id?: unknown } | null;
+  };
+  return {
+    save,
+    revision: typeof data.revision === "number" ? data.revision : null,
+    item: data.item && typeof data.item.qtyOnHand === "number" ? (data.item as SentSave["item"]) : null,
+    movement: data.movement && typeof data.movement.id === "string" ? (data.movement as SentSave["movement"]) : null,
+  };
+}
+
+function isForItem(save: WaitingSave, itemId: string): boolean {
+  return save.url.startsWith(`/api/stock/items/${itemId}/`) && /\/(receive|use|count)$/.test(save.url);
+}
+
+function applySave(qty: number, save: WaitingSave): number {
+  const body = (save.body ?? {}) as { qty?: unknown; counted?: unknown };
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  if (save.url.endsWith("/count")) {
+    const counted = Number(body.counted);
+    return Number.isFinite(counted) ? counted : qty;
+  }
+  const amount = Number(body.qty);
+  if (!Number.isFinite(amount)) return qty;
+  return round(save.url.endsWith("/use") ? qty - amount : qty + amount);
+}
+
+/**
+ * Work out the on-hand number for one item. Saves the loaded data already
+ * includes are skipped, so a save is never counted twice while a batch sends.
+ */
+export function projectOnHand(input: {
+  itemId: string;
+  qty: number;
+  revision: number | null;
+  appliedKeys: Iterable<string>;
+  sent: SentSave[];
+  waiting: WaitingSave[];
+}): { booked: number; qty: number; waiting: boolean; newer: SentSave[] } {
+  const applied = new Set(input.appliedKeys);
+  const newer: SentSave[] = [];
+  let booked = input.qty;
+  for (const row of input.sent) {
+    if (!isForItem(row.save, input.itemId)) continue;
+    const included =
+      applied.has(row.save.id) || (row.revision != null && input.revision != null && row.revision <= input.revision);
+    applied.add(row.save.id);
+    if (included) continue;
+    newer.push(row);
+    booked = row.item ? row.item.qtyOnHand : applySave(booked, row.save);
+  }
+  let qty = booked;
+  let waiting = false;
+  for (const row of input.waiting) {
+    if (!isForItem(row, input.itemId) || applied.has(row.id)) continue;
+    qty = applySave(qty, row);
+    waiting = true;
+  }
+  return { booked, qty, waiting, newer };
+}
+
+/** True when a response is older than what the screen already shows. */
+export function isStaleResponse(
+  shown: { revision: number | null; seq: number },
+  incoming: { revision: number | null; seq: number },
+): boolean {
+  if (shown.revision != null && incoming.revision != null && incoming.revision !== shown.revision) {
+    return incoming.revision < shown.revision;
+  }
+  return incoming.seq < shown.seq;
+}
+
+/**
+ * Holds the "Sent N changes" notice in memory only. It is posted after the
+ * open screen has refreshed and can be taken once, so a reload never repeats it.
+ */
+export function createSentAnnouncer() {
+  const refreshers = new Set<(sent: SentSave[]) => unknown>();
+  let notice: number | null = null;
+  return {
+    onRefresh(refresh: (sent: SentSave[]) => unknown): () => void {
+      refreshers.add(refresh);
+      return () => {
+        refreshers.delete(refresh);
+      };
+    },
+    async announce(count: number, sent: SentSave[]): Promise<void> {
+      await Promise.allSettled([...refreshers].map(async (refresh) => refresh(sent)));
+      if (count > 0) notice = count;
+    },
+    take(): number | null {
+      const count = notice;
+      notice = null;
+      return count;
+    },
+    clear() {
+      notice = null;
+    },
+  };
 }

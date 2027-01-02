@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { QtyPad } from "@/components/stock/qty-pad";
 import { StockShell, newIdempotencyKey, stockStatus } from "@/components/stock/stock-shell";
 import {
-  clearShownQty,
-  pendingOnHand,
-  readSentNotice,
-  rememberShownQty,
+  EMPTY_QUEUE,
+  readQueueState,
   stockWrite,
+  subscribeQueue,
   waitingCount,
+  type SentSave,
 } from "@/components/stock/stock-queue";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
+import { isStaleResponse, projectOnHand } from "@/lib/stock/offline-queue";
+import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
 
 type Item = {
   id: string;
@@ -23,6 +25,8 @@ type Item = {
   category: string;
   vendor: string;
   qtyOnHand: number;
+  minOnHand?: number | null;
+  minOrderQty?: number | null;
   note: string;
   lowStock: boolean;
   unitCostLabel: string;
@@ -39,6 +43,7 @@ type HistoryRow = {
   reason: string;
   jobNumber: string | null;
   createdAtLabel: string;
+  idempotencyKey?: string;
   undone?: boolean;
   canUndo?: boolean;
 };
@@ -54,8 +59,8 @@ const REASONS = {
 } as const;
 
 export function StockItemPage({ id, startAction }: { id: string; startAction?: "receive" | "use" | "count" | null }) {
-  const [item, setItem] = useState<Item | null>(null);
-  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [loaded, setItem] = useState<Item | null>(null);
+  const [loadedHistory, setHistory] = useState<HistoryRow[]>([]);
   const [revision, setRevision] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -64,7 +69,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const [jobNumber, setJobNumber] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [success, setSuccess] = useState<{ text: string; movementId: string } | null>(null);
+  const [success, setSuccess] = useState<{ text: string; movementId: string; waiting?: boolean } | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const queuedRef = useRef(false);
@@ -72,14 +77,14 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const receiveBtn = useRef<HTMLButtonElement>(null);
   const useBtn = useRef<HTMLButtonElement>(null);
   const countBtn = useRef<HTMLButtonElement>(null);
-  const [pendingQty, setPendingQty] = useState<number | null>(null);
-  const [waitingSaves, setWaitingSaves] = useState(0);
   const loadSeq = useRef(0);
+  const shown = useRef<{ revision: number | null; seq: number }>({ revision: null, seq: 0 });
+  const queue = useSyncExternalStore(subscribeQueue, readQueueState, () => EMPTY_QUEUE);
 
-  function focusOpener() {
+  function focusOpener(options?: FocusOptions) {
     const which = opener.current;
     const button = which === "receive" ? receiveBtn.current : which === "use" ? useBtn.current : countBtn.current;
-    queueMicrotask(() => button?.focus());
+    queueMicrotask(() => button?.focus(options));
   }
 
   function closeForm() {
@@ -90,85 +95,64 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     focusOpener();
   }
 
+  /** Resolves true when the server answered with this item. Older answers are ignored. */
+  const fetchItem = useCallback(
+    async (quiet = false): Promise<boolean> => {
+      const seq = ++loadSeq.current;
+      try {
+        const response = await fetch(`/api/stock/items/${id}`, { cache: "no-store" });
+        const body = await response.json();
+        if (!response.ok) {
+          if (quiet || seq < loadSeq.current) return false;
+          setError(body.error || "Could not open that item. Go back and pick it from the list.");
+          setItem(null);
+          return false;
+        }
+        const incoming = { revision: typeof body.revision === "number" ? (body.revision as number) : null, seq };
+        if (isStaleResponse(shown.current, incoming)) return true;
+        shown.current = incoming;
+        setItem(body.item);
+        setHistory(body.history ?? []);
+        setRevision(incoming.revision);
+        if (startAction === "count" && body.item) {
+          setQty((current) => (current === "" ? String(body.item.qtyOnHand) : current));
+        }
+        return true;
+      } catch {
+        if (!quiet) setError((current) => current || "Could not open that item. Check your signal and try again.");
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [id, startAction],
+  );
+
   const load = useCallback(async () => {
-    const seq = ++loadSeq.current;
-    try {
-      const response = await fetch(`/api/stock/items/${id}`, { cache: "no-store" });
-      const body = await response.json();
-      if (seq !== loadSeq.current) return;
-      if (!response.ok) {
-        setError(body.error || "Could not open that item. Go back and pick it from the list.");
-        setItem(null);
-        return;
-      }
-      const serverQty = body.item.qtyOnHand as number;
-      const waitingQty = pendingOnHand(id, serverQty);
-      setItem(body.item);
-      setHistory(body.history ?? []);
-      setRevision(body.revision ?? null);
-      if (waitingQty != null && waitingCount() > 0) {
-        setPendingQty(waitingQty);
-        rememberShownQty(id, waitingQty);
-      } else {
-        setPendingQty(null);
-        clearShownQty(id);
-      }
-      if (startAction === "count" && body.item) {
-        setQty((current) => (current === "" ? String(body.item.qtyOnHand) : current));
-      }
-    } catch {
-      setError((current) => current || "Could not open that item. Check your signal and try again.");
-    } finally {
-      setLoading(false);
-    }
-  }, [id, startAction]);
+    await fetchItem();
+  }, [fetchItem]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
-  useStockPoll(load, revision);
 
-  useEffect(() => {
-    const refresh = () => {
-      setWaitingSaves(waitingCount());
-      if (!item) return;
-      if (waitingCount() === 0) {
-        setPendingQty(null);
-        return;
-      }
-      const next = pendingOnHand(item.id, item.qtyOnHand);
-      setPendingQty(next);
-      if (next != null) rememberShownQty(item.id, next);
-    };
-    refresh();
-    window.addEventListener("ngc-stock-queue", refresh);
-    return () => window.removeEventListener("ngc-stock-queue", refresh);
-  }, [item]);
-
-  useEffect(() => {
-    const onSent = () => {
-      const notice = readSentNotice();
-      if (!notice && !queuedRef.current) return;
-      queuedRef.current = false;
-      void load().then(() => {
-        setError("");
-        setAction(null);
-        setSuccess(null);
-        if (notice) window.sessionStorage.setItem("ngc-stock-item-ready", String(notice.at));
-        window.dispatchEvent(new Event("ngc-stock-item-ready"));
-        focusOpener();
-      });
-    };
-    const notice = readSentNotice();
-    if (notice) onSent();
-    window.addEventListener("ngc-stock-sent", onSent);
-    window.addEventListener("online", onSent);
-    return () => {
-      window.removeEventListener("ngc-stock-sent", onSent);
-      window.removeEventListener("online", onSent);
-    };
-  }, [load]);
+  // Runs before "Sent N changes" shows, until this screen has the sent changes.
+  async function refreshAfterSend(sent: SentSave[]) {
+    const target = Math.max(0, ...sent.map((row) => row.revision ?? 0));
+    for (let tries = 0; tries < 5; tries += 1) {
+      if (tries > 0) await new Promise((resolve) => window.setTimeout(resolve, 400 * tries));
+      const answered = await fetchItem(true);
+      if (answered && (shown.current.revision ?? 0) >= target) break;
+    }
+    if (!queuedRef.current) return;
+    queuedRef.current = false;
+    setError("");
+    setAction(null);
+    setSuccess(null);
+    focusOpener({ preventScroll: true });
+  }
+  useStockPoll(load, revision, refreshAfterSend);
 
   function start(next: "receive" | "use" | "count") {
     setSuccess(null);
@@ -177,7 +161,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     setAction(next);
     setReason("");
     setJobNumber("");
-    setQty(next === "count" && item ? String(item.qtyOnHand) : "1");
+    setQty(next === "count" && item ? String(shownQty) : "1");
   }
 
   useEffect(() => {
@@ -214,17 +198,13 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     } catch {
       queuedRef.current = true;
       const waiting = waitingCount();
-      if (item) {
-        const next = pendingOnHand(item.id, item.qtyOnHand);
-        setPendingQty(next);
-        if (next != null) rememberShownQty(item.id, next);
-      }
       setSuccess({
         text:
           waiting > 1
             ? `${waiting} saves waiting to send. They will go out when the signal returns.`
             : `Waiting to send: ${action} ${qty}. It will go out when the signal returns.`,
         movementId: "",
+        waiting: true,
       });
       closeForm();
       queueMicrotask(() => errorRef.current?.focus());
@@ -256,21 +236,42 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     }
   }
 
-  const shownQty = pendingQty ?? item?.qtyOnHand ?? 0;
-  const status = item ? stockStatus(shownQty, shownQty <= 0 || (pendingQty == null && item.lowStock)) : null;
+  const projected = projectOnHand({
+    itemId: id,
+    qty: loaded?.qtyOnHand ?? 0,
+    revision,
+    appliedKeys: loadedHistory.map((row) => row.idempotencyKey ?? ""),
+    sent: queue.sent,
+    waiting: queue.waiting,
+  });
+  const confirmed = projected.newer.filter((row) => row.item && row.movement);
+  const latest = confirmed[confirmed.length - 1];
+  const item: Item | null = loaded && latest ? (latest.item as Item) : loaded;
+  const history: HistoryRow[] = latest
+    ? [
+        ...confirmed.map((row, index) => ({ ...(row.movement as HistoryRow), canUndo: index === confirmed.length - 1 })).reverse(),
+        ...loadedHistory.map((row) => ({ ...row, canUndo: false })),
+      ]
+    : loadedHistory;
+  const shownQty = projected.qty;
+  const projectedItem = { qtyOnHand: shownQty, minOnHand: item?.minOnHand ?? null, minOrderQty: item?.minOrderQty ?? null, deletedAt: null };
+  const lowStock = projected.waiting ? isLowStock(projectedItem) : Boolean(item?.lowStock);
+  const orderQty = projected.waiting ? suggestedOrderQty(projectedItem) : (item?.suggestedOrderQty ?? 0);
+  const status = item ? stockStatus(shownQty, lowStock || shownQty <= 0) : null;
+  const banner = success?.waiting && queue.waiting.length === 0 ? null : success;
 
   return (
     <StockShell title={item?.name || "Item"}>
       {loading ? <p className="text-base text-[#24366e]">Loading this item…</p> : null}
-      {success ? (
+      {banner ? (
         <div
           ref={successRef}
           tabIndex={-1}
-          className={`${success.text.startsWith("Waiting") || success.text.includes("waiting to send") ? "stock-warn" : "stock-success"} rounded-xl p-4`}
+          className={`${banner.waiting ? "stock-warn" : "stock-success"} rounded-xl p-4`}
         >
-          <p className="font-semibold">{success.text}</p>
-          {success.movementId ? (
-            <button type="button" onClick={() => void undo(success.movementId)} className="mt-3 h-12 w-full rounded-md border-2 border-[#166534] bg-white">
+          <p className="font-semibold">{banner.text}</p>
+          {banner.movementId ? (
+            <button type="button" onClick={() => void undo(banner.movementId)} className="mt-3 h-12 w-full rounded-md border-2 border-[#166534] bg-white">
               Undo
             </button>
           ) : null}
@@ -282,9 +283,9 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
           <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
             <p className="text-5xl font-semibold leading-none">{shownQty}</p>
             <p className="mt-1 text-base text-[#24366e]">on hand</p>
-            {pendingQty != null && pendingQty !== item.qtyOnHand && waitingSaves > 0 ? (
+            {projected.waiting && shownQty !== projected.booked ? (
               <p className="mt-2 text-base font-semibold text-[#9a3412]">
-                {item.qtyOnHand} on the books, {pendingQty} after waiting saves send
+                {projected.booked} on the books, {shownQty} after waiting saves send
               </p>
             ) : null}
             {status ? <span className={`stock-chip mt-2 ${status.className}`}>{status.label}</span> : null}
@@ -294,9 +295,9 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
             </p>
             {item.unitCostLabel ? <p className="text-base">Cost {item.unitCostLabel}</p> : null}
             {item.note ? <p className="mt-2 text-base">{item.note}</p> : null}
-            {pendingQty == null && item.lowStock && item.suggestedOrderQty > 0 ? (
-              <p className="mt-2 text-base text-[#9a3412]">Order {item.suggestedOrderQty}</p>
-            ) : pendingQty == null && item.lowStock ? (
+            {lowStock && orderQty > 0 ? (
+              <p className="mt-2 text-base text-[#9a3412]">Order {orderQty}</p>
+            ) : lowStock ? (
               <p className="mt-2 text-base text-[#9a3412]">Set a reorder amount</p>
             ) : null}
           </div>

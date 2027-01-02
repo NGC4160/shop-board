@@ -1,16 +1,28 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { refreshBeforeSentNotice, type SentSave } from "@/components/stock/stock-queue";
 
 /** Refresh open screens within a few seconds when another phone writes. */
-export function useStockPoll(onChange: () => void, revision: number | null) {
+export function useStockPoll(
+  onChange: () => void | Promise<void>,
+  revision: number | null,
+  afterSend?: (sent: SentSave[]) => Promise<void>,
+) {
   const revisionRef = useRef(revision);
   const onChangeRef = useRef(onChange);
+  const afterSendRef = useRef(afterSend);
 
   useEffect(() => {
     revisionRef.current = revision;
     onChangeRef.current = onChange;
-  }, [revision, onChange]);
+    afterSendRef.current = afterSend;
+  }, [revision, onChange, afterSend]);
+
+  useEffect(
+    () => refreshBeforeSentNotice((sent) => (afterSendRef.current ? afterSendRef.current(sent) : onChangeRef.current())),
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
