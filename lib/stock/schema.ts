@@ -154,6 +154,8 @@ export type SnapshotLine = {
   /** Counted qty plus movements recorded after this item was counted. */
   finalQty?: number;
   netAfterCount?: number;
+  /** Movements recorded while this count was open, in Review wording. */
+  changeNote?: string | null;
 };
 
 export type MonthSnapshot = {

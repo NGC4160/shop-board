@@ -8,7 +8,6 @@ import {
   clearShownQty,
   pendingOnHand,
   readSentNotice,
-  readShownQty,
   rememberShownQty,
   stockWrite,
   waitingCount,
@@ -75,8 +74,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const countBtn = useRef<HTMLButtonElement>(null);
   const [pendingQty, setPendingQty] = useState<number | null>(null);
   const [waitingSaves, setWaitingSaves] = useState(0);
-  const holdTries = useRef(0);
-  const loadRef = useRef<() => Promise<void>>(async () => undefined);
+  const loadSeq = useRef(0);
 
   function focusOpener() {
     const which = opener.current;
@@ -93,9 +91,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   }
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
       const response = await fetch(`/api/stock/items/${id}`, { cache: "no-store" });
       const body = await response.json();
+      if (seq !== loadSeq.current) return;
       if (!response.ok) {
         setError(body.error || "Could not open that item. Go back and pick it from the list.");
         setItem(null);
@@ -103,25 +103,15 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       }
       const serverQty = body.item.qtyOnHand as number;
       const waitingQty = pendingOnHand(id, serverQty);
-      const remembered = readShownQty(id);
-      const holdQty = waitingQty ?? (remembered != null && remembered !== serverQty ? remembered : null);
       setItem(body.item);
       setHistory(body.history ?? []);
       setRevision(body.revision ?? null);
-      if (holdQty != null && (waitingCount() > 0 || serverQty !== holdQty)) {
-        setPendingQty(holdQty);
-        rememberShownQty(id, holdQty);
-        if (waitingCount() === 0 && serverQty !== holdQty && holdTries.current < 8) {
-          holdTries.current += 1;
-          window.setTimeout(() => void loadRef.current(), 400);
-        } else if (waitingCount() === 0 && serverQty !== holdQty) {
-          setPendingQty(null);
-          clearShownQty(id);
-        }
-      } else {
-        holdTries.current = 0;
+      if (waitingQty != null && waitingCount() > 0) {
         setPendingQty(waitingQty);
-        if (waitingQty == null) clearShownQty(id);
+        rememberShownQty(id, waitingQty);
+      } else {
+        setPendingQty(null);
+        clearShownQty(id);
       }
       if (startAction === "count" && body.item) {
         setQty((current) => (current === "" ? String(body.item.qtyOnHand) : current));
@@ -134,10 +124,6 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   }, [id, startAction]);
 
   useEffect(() => {
-    loadRef.current = load;
-  }, [load]);
-
-  useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
@@ -147,8 +133,12 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     const refresh = () => {
       setWaitingSaves(waitingCount());
       if (!item) return;
-      const next = pendingOnHand(item.id, item.qtyOnHand) ?? readShownQty(item.id);
-      setPendingQty(next != null && (waitingCount() > 0 || next !== item.qtyOnHand) ? next : null);
+      if (waitingCount() === 0) {
+        setPendingQty(null);
+        return;
+      }
+      const next = pendingOnHand(item.id, item.qtyOnHand);
+      setPendingQty(next);
       if (next != null) rememberShownQty(item.id, next);
     };
     refresh();
@@ -165,6 +155,8 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         setError("");
         setAction(null);
         setSuccess(null);
+        if (notice) window.sessionStorage.setItem("ngc-stock-item-ready", String(notice.at));
+        window.dispatchEvent(new Event("ngc-stock-item-ready"));
         focusOpener();
       });
     };

@@ -4,7 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { flushWaitingSaves, readSentNotice, sentChangesLabel, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
+import {
+  flushWaitingSaves,
+  markSentNoticeShown,
+  readSentNotice,
+  sentChangesLabel,
+  waitingCount,
+  watchWaitingSaves,
+} from "@/components/stock/stock-queue";
 import { StockOfflineWatch } from "@/components/stock/stock-offline-watch";
 
 const LINKS = [
@@ -44,6 +51,9 @@ export function StockShell({
       }
       const notice = readSentNotice();
       if (!notice) return;
+      const onItem = window.location.pathname.startsWith("/stock/items/");
+      if (onItem && window.sessionStorage.getItem("ngc-stock-item-ready") !== String(notice.at)) return;
+      markSentNoticeShown();
       setSent(sentChangesLabel(notice.count));
     };
     refresh();
@@ -52,6 +62,7 @@ export function StockShell({
     window.addEventListener("ngc-stock-queue", refresh);
     window.addEventListener("ngc-stock-queue", showSent);
     window.addEventListener("ngc-stock-sent", showSent);
+    window.addEventListener("ngc-stock-item-ready", showSent);
     void flushWaitingSaves().then(() => {
       refresh();
       showSent();
@@ -61,6 +72,7 @@ export function StockShell({
       window.removeEventListener("ngc-stock-queue", refresh);
       window.removeEventListener("ngc-stock-queue", showSent);
       window.removeEventListener("ngc-stock-sent", showSent);
+      window.removeEventListener("ngc-stock-item-ready", showSent);
     };
   }, []);
 

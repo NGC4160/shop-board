@@ -22,6 +22,7 @@ type Snap = {
     kind: string;
     finalQty?: number;
     netAfterCount?: number;
+    changeNote?: string | null;
   }[];
 };
 
@@ -76,13 +77,14 @@ export function MonthlySummary({ id }: { id: string }) {
               <section key={kind} className="grid gap-2">
                 <h2 className="text-xl">{kind === "supply" ? "Shop supplies" : "Parts"}</h2>
                 {rows.map((line) => (
-                  <div key={line.itemId} className="rounded-lg border border-[#c5d0e6] bg-white p-3 text-sm">
+                  <div key={line.itemId} className="rounded-lg border border-[#c5d0e6] bg-white p-3 text-base">
                     <p className="font-semibold">{line.name}</p>
                     <p>
-                      Expected {line.expectedQty} · counted {line.countedQty}
+                      At start {line.expectedQty} · counted {line.countedQty}
                       {line.finalQty != null && line.finalQty !== line.countedQty ? ` · on hand ${line.finalQty}` : ""} · difference{" "}
                       {line.difference}
                     </p>
+                    {line.changeNote ? <p className="mt-1 font-semibold text-[#9a3412]">{line.changeNote}</p> : null}
                   </div>
                 ))}
               </section>

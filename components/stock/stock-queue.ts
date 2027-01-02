@@ -69,17 +69,31 @@ export function clearShownQty(itemId: string) {
   }
 }
 
-export function readSentNotice(): { count: number; at: number } | null {
+export function readSentNotice(): { count: number; at: number; shown?: boolean } | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.sessionStorage.getItem(SENT_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { count?: number; at?: number };
+    const parsed = JSON.parse(raw) as { count?: number; at?: number; shown?: boolean };
     if (typeof parsed.count !== "number" || typeof parsed.at !== "number") return null;
+    if (parsed.shown) return null;
     if (Date.now() - parsed.at > 20000) return null;
-    return { count: parsed.count, at: parsed.at };
+    return { count: parsed.count, at: parsed.at, shown: false };
   } catch {
     return null;
+  }
+}
+
+export function markSentNoticeShown() {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.sessionStorage.getItem(SENT_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { count?: number; at?: number };
+    if (typeof parsed.count !== "number" || typeof parsed.at !== "number") return;
+    window.sessionStorage.setItem(SENT_KEY, JSON.stringify({ count: parsed.count, at: parsed.at, shown: true }));
+  } catch {
+    /* ignore */
   }
 }
 

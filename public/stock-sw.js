@@ -1,4 +1,4 @@
-const CACHE = "ngc-stock-offline-v2";
+const CACHE = "ngc-stock-offline-v3";
 
 function offlineHtml(back) {
   const safeBack = back && back.startsWith("/stock") ? back : "/stock";
@@ -9,17 +9,68 @@ function offlineHtml(back) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>No signal</title>
   <style>
-    body { margin: 0; padding: 16px; color: #14245c; font-family: sans-serif; background: #f4f7fb; }
-    h1 { font-size: 2rem; margin: 0 0 12px; }
-    p { font-size: 1.125rem; line-height: 1.5; }
-    a { color: #14245c; font-weight: 700; }
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: #f4f7fb;
+      color: #14245c;
+      font-family: "Open Sans", "Segoe UI", sans-serif;
+      font-size: 1.125rem;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 40rem; margin: 0 auto; padding: 0 16px 40px; }
+    header {
+      margin: 0 -16px 16px;
+      padding: 16px;
+      background: #14245c;
+      color: #fff;
+    }
+    .kicker {
+      margin: 0;
+      color: #8cf675;
+      font-size: 0.875rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 4px 0 0; font-size: 2rem; line-height: 1.1; color: #fff; }
+    .card {
+      border: 2px solid #9a3412;
+      background: #ffedd5;
+      color: #9a3412;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card p { margin: 0 0 12px; }
+    .card p:last-child { margin: 0; }
+    #stock-waiting { font-weight: 700; font-size: 1.25rem; }
+    a.try {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      margin-top: 16px;
+      border-radius: 8px;
+      background: #8cf675;
+      color: #14245c;
+      font-weight: 700;
+      text-decoration: none;
+    }
   </style>
 </head>
 <body>
-  <h1>No signal</h1>
-  <p>Stock cannot load right now. Your waiting saves stay on this device and send when the signal returns.</p>
-  <p id="stock-waiting"><strong>Checking waiting saves…</strong></p>
-  <p><a href="${safeBack}">Try again</a></p>
+  <div class="wrap">
+    <header>
+      <p class="kicker">NGC Stock</p>
+      <h1>No signal</h1>
+    </header>
+    <div class="card">
+      <p>Stock cannot load right now. Your waiting saves stay on this device and send when the signal returns.</p>
+      <p id="stock-waiting">Checking waiting saves…</p>
+    </div>
+    <a class="try" href="${safeBack}">Try again</a>
+  </div>
   <script>
     (function () {
       var back = ${JSON.stringify(safeBack)};

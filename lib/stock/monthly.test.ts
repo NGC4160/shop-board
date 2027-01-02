@@ -129,6 +129,7 @@ describe("monthly count", () => {
     assert.equal(snap?.countedQty, 4);
     assert.equal(snap?.finalQty, 5);
     assert.equal(snap?.valueCents, 5 * 85);
+    assert.match(snap?.changeNote ?? "", /Stock changed during count \(\+1 received at /);
   });
 
   it("keeps a use recorded after an item is counted", () => {

@@ -266,6 +266,16 @@ export function adjustedCountedQty(doc: StockDocument, line: CountLine): number 
   return roundQty(counted + netMovementsAfter(doc, line.itemId, countedAt));
 }
 
+export function changeNoteForItem(
+  doc: StockDocument,
+  session: CountSession,
+  itemId: string,
+  untilMs = Number.POSITIVE_INFINITY,
+): string | null {
+  const during = qtyMovements(doc, itemId, session.startedAt).filter((row) => row.createdAt < untilMs);
+  return during.length > 0 ? `Stock changed during count (${during.map(movementPhrase).join("; ")})` : null;
+}
+
 function movementPhrase(row: StockMovement): string {
   const clock = formatChicagoClock(row.createdAt);
   const who = row.actorName || "someone";
@@ -297,9 +307,7 @@ export function reviewCount(doc: StockDocument, session: CountSession): CountRev
     const item = doc.items.find((row) => row.id === line.itemId);
     const currentQty = item?.qtyOnHand ?? 0;
     const adjustedQty = adjustedCountedQty(doc, line);
-    const during = qtyMovements(doc, line.itemId, session.startedAt);
-    const changeNote =
-      during.length > 0 ? `Stock changed during count (${during.map(movementPhrase).join("; ")})` : null;
+    const changeNote = changeNoteForItem(doc, session, line.itemId);
     rows.push({
       itemId: line.itemId,
       name: line.name,
@@ -307,7 +315,7 @@ export function reviewCount(doc: StockDocument, session: CountSession): CountRev
       currentQty,
       adjustedQty,
       difference: roundQty(adjustedQty - currentQty),
-      stockChanged: during.length > 0,
+      stockChanged: changeNote != null,
       changeNote,
     });
   }
@@ -404,6 +412,7 @@ export function finishMonthlyCount(
         countedAt: line.countedAt,
         finalQty,
         netAfterCount: applied?.netAfterCount ?? 0,
+        changeNote: changeNoteForItem(doc, session, line.itemId, now),
       };
     });
   const partsValueCents = snapshotLines.filter((line) => line.kind === "part").reduce((sum, line) => sum + line.valueCents, 0);
