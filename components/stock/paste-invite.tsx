@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { FormEvent, useState, useSyncExternalStore } from "react";
 import { ErrorNotice } from "@/components/stock/stock-ui";
 import { afterSignIn, inviteFromPaste } from "@/lib/tech/invite-link";
@@ -21,7 +20,6 @@ export function useInstalledApp(): boolean {
  * the browser. Pasting the link here signs in the app itself.
  */
 export function PasteInvite({ next }: { next: string | null }) {
-  const router = useRouter();
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,17 +41,15 @@ export function PasteInvite({ next }: { next: string | null }) {
         body: JSON.stringify({ invite }),
       });
       if (response.ok) {
-        router.replace(afterSignIn(next));
-        router.refresh();
+        window.location.replace(afterSignIn(next));
         return;
       }
       const body = await response.json().catch(() => null);
       setError(body?.error || "Could not open this invite. Try again.");
     } catch {
       setError("Could not open this invite. Try again.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   return (

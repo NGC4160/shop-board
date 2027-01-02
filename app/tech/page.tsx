@@ -48,7 +48,7 @@ export default function TechJobsPage() {
 
   return (
     <TechShell title="My jobs today">
-      <Link
+      <a
         href="/stock"
         className="flex min-h-14 items-center justify-between gap-3 rounded-xl bg-[#182b6d] px-4 py-3 text-white"
       >
@@ -57,7 +57,7 @@ export default function TechJobsPage() {
           <span className="block text-sm text-white/80">Find, receive, and use parts</span>
         </span>
         <ChevronRight className="size-6 shrink-0" aria-hidden />
-      </Link>
+      </a>
       {mock ? <p className="text-sm text-accent">Showing sample jobs. Housecall Pro is not connected.</p> : null}
       <label className="flex h-11 items-center gap-2 text-sm text-muted">
         <input

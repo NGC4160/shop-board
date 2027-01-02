@@ -14,8 +14,10 @@ export function BoardNav({ current }: { current: "aging" | "parts" }) {
     <nav aria-label="Shop boards" className="flex shrink-0 items-center gap-1">
       {LINKS.map((link) => {
         const active = link.current === current;
+        // A full page load into NGC Inventory, so the router never reuses a redirect to sign-in.
+        const Anchor = link.current ? Link : "a";
         return (
-          <Link
+          <Anchor
             key={link.href}
             href={link.href}
             aria-current={active ? "page" : undefined}
@@ -27,7 +29,7 @@ export function BoardNav({ current }: { current: "aging" | "parts" }) {
             )}
           >
             {link.label}
-          </Link>
+          </Anchor>
         );
       })}
     </nav>
