@@ -65,7 +65,10 @@ export function PasteInvite({ next }: { next: string | null }) {
           type="text"
           inputMode="url"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setError("");
+          }}
           className="stock-input"
           autoComplete="off"
           autoCapitalize="none"

@@ -58,13 +58,18 @@ export function PersonForm({
   onCancel: () => void;
 }) {
   const [form, setForm] = useState(start);
-  const set = (patch: Partial<Form>) => setForm((current) => ({ ...current, ...patch }));
+  const [edited, setEdited] = useState(false);
+  const set = (patch: Partial<Form>) => {
+    setForm((current) => ({ ...current, ...patch }));
+    setEdited(true);
+  };
   return (
     <form
       className="stock-card stock-card-focus stock-stack"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
+        setEdited(false);
         onSave(form);
       }}
     >
@@ -88,7 +93,7 @@ export function PersonForm({
           Their name exactly as it appears in Housecall Pro, so their jobs show up.
         </p>
       </div>
-      {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+      {error && !edited ? <ErrorNotice>{error}</ErrorNotice> : null}
       <div className="stock-buttons">
         <button type="submit" disabled={busy} className="stock-btn stock-btn-primary stock-btn-lg">
           {busy ? "Saving…" : isNew ? "Add person" : "Save changes"}
