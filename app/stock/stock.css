@@ -996,6 +996,41 @@ body:has(.stock-app) {
   color: var(--ngc-white);
 }
 
+.stock-pick-new {
+  min-height: var(--ngc-tap-lg);
+  border-style: dashed;
+  color: var(--ngc-navy);
+}
+
+.stock-pick-new[aria-expanded="true"] {
+  border-style: solid;
+  border-color: var(--ngc-navy);
+  background: var(--ngc-navy-tint);
+}
+
+.stock-pick-new[aria-expanded="true"] .stock-pick-mark {
+  background: var(--ngc-navy);
+  color: var(--ngc-white);
+}
+
+.stock-new-vendor {
+  padding: var(--ngc-space-3);
+  border-left: 4px solid var(--ngc-navy);
+  border-radius: var(--ngc-radius-md);
+  background: var(--ngc-surface);
+}
+
+.stock-new-vendor .stock-chips button {
+  padding-inline: var(--ngc-space-3);
+}
+
+.stock-chips.stock-suggest button {
+  max-width: 100%;
+  padding: var(--ngc-space-1) var(--ngc-space-3);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
 .stock-breakdown {
   display: flex;
   width: 100%;

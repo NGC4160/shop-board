@@ -1,0 +1,60 @@
+<div class="stock-field" role="group" aria-labelledby="vendor-picker-label">
+<p id="vendor-picker-label" class="stock-label">Which vendor?</p>
+<button type="button" class="stock-pick" aria-pressed="false">
+<span class="stock-pick-mark">
+</span>
+<span class="stock-row-main">
+<span class="stock-strong">Sample Electric</span>
+<span class="stock-muted">
+<span class="stock-code">SMP-FUSE-10</span> · OEM</span>
+</span>
+<span class="stock-row-qty">
+<span class="stock-strong stock-num">3</span>
+<span class="stock-muted">on hand</span>
+</span>
+</button>
+<button type="button" class="stock-pick" aria-pressed="false">
+<span class="stock-pick-mark">
+</span>
+<span class="stock-row-main">
+<span class="stock-strong">Example Parts Co</span>
+<span class="stock-muted">
+<span class="stock-code">EX-4410</span> · Aftermarket</span>
+</span>
+<span class="stock-row-qty">
+<span class="stock-strong stock-num">1</span>
+<span class="stock-muted">on hand</span>
+</span>
+</button>
+<button type="button" class="stock-pick stock-pick-new" aria-expanded="true" aria-controls="new-vendor-fields">
+<span class="stock-pick-mark">
+<svg class="lucide lucide-check"/>
+</span>
+<span class="stock-row-main">
+<span class="stock-strong">New vendor</span>
+</span>
+</button>
+<div id="new-vendor-fields" class="stock-new-vendor stock-stack" role="group" aria-label="New vendor details">
+<div class="stock-field">
+<label class="stock-label" for="new-vendor-name">Vendor name</label>
+<input id="new-vendor-name" class="stock-input" autoComplete="off" autoCapitalize="words" enterKeyHint="next" maxLength="80" autofocus="" value="Sample"/>
+<div class="stock-chips stock-suggest" role="group" aria-label="Vendors you already use">
+<button type="button">Sample Motors</button>
+<button type="button">Sample Warehouse</button>
+</div>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="new-vendor-number">Vendor part number (optional)</label>
+<input id="new-vendor-number" class="stock-input stock-code-input" autoComplete="off" autoCapitalize="characters" enterKeyHint="next" maxLength="80" value="SM-12"/>
+</div>
+<div class="stock-field">
+<p id="new-vendor-note-label" class="stock-label">Vendor note (optional)</p>
+<div class="stock-chips" role="group" aria-labelledby="new-vendor-note-label">
+<button type="button" aria-pressed="true">
+<svg class="lucide lucide-check"/>OEM</button>
+<button type="button" aria-pressed="false">Aftermarket</button>
+<button type="button" aria-pressed="false">Other</button>
+</div>
+</div>
+</div>
+</div>

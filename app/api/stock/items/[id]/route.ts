@@ -1,5 +1,5 @@
 import { countsPerVendor } from "@/lib/stock/numbers";
-import { editItem, itemHistory, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
+import { editItem, itemHistory, knownVendors, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
 import {
   actorFrom,
   presentItem,
@@ -35,6 +35,7 @@ export async function GET(request: Request, ctx: Ctx) {
         ok: true,
         revision: doc.revision,
         item: presentItem(item, person.role, countsPerVendor(doc)),
+        vendors: countsPerVendor(doc) ? knownVendors(doc) : [],
         history: itemHistory(doc, id).map((row) => ({
           ...presentMovement(row, person.role),
           undone: movementUndone(doc, row.id),

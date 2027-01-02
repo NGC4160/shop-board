@@ -133,8 +133,10 @@ function isForItem(save: WaitingSave, itemId: string): boolean {
 }
 
 function applySave(qty: number, save: WaitingSave, lines: Map<string, number>): number {
-  const body = (save.body ?? {}) as { qty?: unknown; counted?: unknown; lineId?: unknown };
+  const body = (save.body ?? {}) as { qty?: unknown; counted?: unknown; lineId?: unknown; newVendor?: unknown };
   const round = (value: number) => Math.round(value * 1000) / 1000;
+  // A new vendor line starts from nothing.
+  if (body.newVendor && save.url.endsWith("/count")) return round(qty + applySave(0, { ...save, body: { counted: body.counted } }, lines));
   const lineId = typeof body.lineId === "string" ? body.lineId : "";
   const held = lines.get(lineId);
   if (held !== undefined) {

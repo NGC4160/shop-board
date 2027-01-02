@@ -34,6 +34,7 @@ import { importStatus, isStockPath, lowStockHint, movementLabel, plainReason, pr
 import { parseInventoryCsv, previewImport } from "./import.ts";
 import { finishMonthlyCount, presentSession, recordMonthlyCount, startMonthlyCount } from "./monthly.ts";
 import { formatCents } from "./money.ts";
+import { EMPTY_NEW_VENDOR } from "./new-vendor.ts";
 import { presentItem } from "./present.ts";
 import { SAMPLE_IMPORT_CSV, sampleStockDocument } from "./sample.ts";
 import { MOVEMENT_TYPES } from "./schema.ts";
@@ -256,6 +257,26 @@ describe("vendor lines on screen", () => {
     assert.doesNotMatch(one, /<button/);
     assert.match(one, /Sample Electric/);
     assert.equal(render(h(VendorPicker, { lines: [], value: null, onPick: noop })), "");
+  });
+
+  it("offers New vendor last and expands its fields in place", () => {
+    const addNew = { open: false, draft: EMPTY_NEW_VENDOR, known: ["Sample Motors", "Sample Warehouse"], nextId: "q", onOpen: noop, onChange: noop, onUseExisting: noop };
+    const closed = render(h(VendorPicker, { lines: fuse.lines, value: null, onPick: noop, addNew }));
+    assert.match(closed, /EX-4410[\s\S]*aria-expanded="false"[\s\S]*New vendor<\/span><\/span><\/button><\/div>$/);
+    assert.doesNotMatch(closed, /<input/);
+    const one = render(h(VendorPicker, { lines: fuse.lines.slice(0, 1), value: fuse.lines[0].id, onPick: noop, addNew }));
+    assert.match(one, /aria-pressed="true"[\s\S]*New vendor/);
+    const open = (draft: object) => render(h(VendorPicker, { lines: fuse.lines, value: null, onPick: noop, addNew: { ...addNew, open: true, draft: { ...EMPTY_NEW_VENDOR, ...draft } } }));
+    const html = open({ vendor: "Sample", partNumber: "SM-12", note: "OEM" });
+    assert.match(html, /Vendor name<\/label>[\s\S]*>Sample Motors<\/button>[\s\S]*Vendor part number \(optional\)[\s\S]*Vendor note \(optional\)/);
+    assert.match(html, /aria-pressed="true"><svg[\s\S]*?OEM<\/button>/);
+    assert.match(html, />Aftermarket<\/button><button[^>]*>Other<\/button>/);
+    assert.doesNotMatch(html, /Other note|already on this item/);
+    matchesSnapshot("new-vendor", html);
+    assert.match(open({ otherNote: true }), /aria-label="Other note"/);
+    assert.match(open({ vendor: "sample electric", partNumber: "SMP-FUSE-10" }), /already on this item[\s\S]*Use that line/);
+    const bare = render(h(CrossRefList, { refs: [{ id: "n", vendor: "Acme", partNumber: "", note: "OEM", qty: 2 }], onEdit: noop, onAskRemove: noop, onRemove: noop }));
+    assert.match(bare, /<p class="stock-strong">Acme<\/p>[\s\S]*aria-label="Edit Acme"/);
   });
 
   it("shows line quantities, breakdowns, and history", () => {

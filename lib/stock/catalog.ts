@@ -32,7 +32,9 @@ import {
   activeCrossRefs,
   crossRefLabel,
   defaultLine,
+  countsPerVendor,
   ensureLines,
+  findSameLine,
   lineLabel,
   nextNgcNumber,
   ngcCounters,
@@ -321,15 +323,17 @@ function readCrossRef(
   draft: CrossRefDraft,
   current: CrossRef | null,
   others: CrossRef[],
+  numberOptional = false,
 ): { ok: true; value: CrossRefFields } | { ok: false; error: string; status: number } {
   const pick = (field: keyof CrossRefFields, max: number) => (draft[field] !== undefined ? clipText(draft[field], max) : (current?.[field] ?? ""));
   const value = { vendor: pick("vendor", VENDOR_MAX), partNumber: pick("partNumber", PART_NUMBER_MAX), note: pick("note", CROSS_REF_NOTE_MAX) };
-  if (!value.partNumber) return { ok: false, error: "Enter the vendor part number", status: 400 };
+  if (numberOptional && !value.partNumber && !value.vendor) return { ok: false, error: "Enter the vendor name", status: 400 };
+  if (!numberOptional && !value.partNumber) return { ok: false, error: "Enter the vendor part number", status: 400 };
   if (parseNgcNumber(value.partNumber)) return { ok: false, error: "That is an NGC number. Enter the vendor's part number.", status: 400 };
   const clash = others.some(
     (ref) => ref.deletedAt == null && !ref.isDefault && ref.id !== current?.id && samePartNumber(ref.partNumber, value.partNumber) && samePartNumber(ref.vendor, value.vendor),
   );
-  if (clash) return { ok: false, error: "This item already has that vendor part number", status: 409 };
+  if (clash) return { ok: false, error: value.partNumber ? "This item already has that vendor part number" : "This item already has that vendor", status: 409 };
   return { ok: true, value };
 }
 
@@ -402,7 +406,7 @@ export function editCrossRef(
   if (!item) return { ok: false, error: "Item not found", status: 404 };
   const current = activeCrossRefs(item).find((ref) => ref.id === refId);
   if (!current) return { ok: false, error: "That vendor number was removed", status: 404 };
-  const fields = readCrossRef(draft, current, item.crossRefs);
+  const fields = readCrossRef(draft, current, item.crossRefs, !current.partNumber);
   if (!fields.ok) return fields;
   const { vendor, partNumber, note } = fields.value;
   if (vendor === current.vendor && partNumber === current.partNumber && note === current.note) {
@@ -624,6 +628,58 @@ export function countStock(
   const note = clipText(reason, REASON_MAX) || "Shelf count";
   const next = found.line ? new Map([[found.line.id, amount]]) : spreadTotal(found.item, amount);
   return applyQtyChange(doc, found.item, next, "count", actor, note, null, idempotencyKey, now);
+}
+
+/** Every vendor name in use, most used first. */
+export function knownVendors(doc: StockDocument): string[] {
+  const seen = new Map<string, { name: string; uses: number }>();
+  for (const item of activeItems(doc)) {
+    const names = new Map<string, string>();
+    for (const name of [item.vendor, ...vendorLines(item).map((line) => line.vendor)]) if (name?.trim()) names.set(name.trim().toLowerCase(), name.trim());
+    for (const [key, name] of names) {
+      const entry = seen.get(key) ?? { name, uses: 0 };
+      entry.uses += 1;
+      seen.set(key, entry);
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name)).map((entry) => entry.name);
+}
+
+/**
+ * Finds or adds the line for a vendor typed while receiving or counting, then
+ * applies the change to it. Both land in the same document write.
+ */
+export function withNewVendor(
+  doc: StockDocument,
+  id: string,
+  input: unknown,
+  actor: StockActor,
+  idempotencyKey: string,
+  now: number,
+  apply: (doc: StockDocument, lineId: string) => QtyResult,
+): QtyResult {
+  const item = liveItem(doc, id);
+  if (!item) return { ok: false, error: "Item not found", status: 404 };
+  if (!countsPerVendor(doc)) return { ok: false, error: "Counting by vendor is turned off", status: 409 };
+  const draft = (input && typeof input === "object" ? input : {}) as CrossRefDraft;
+  const typed = clipText(draft.vendor, VENDOR_MAX);
+  if (!typed) return { ok: false, error: "Enter the vendor name", status: 400 };
+  // Keep the spelling the catalog already uses.
+  const vendor = knownVendors(doc).find((name) => samePartNumber(name, typed)) ?? typed;
+  // Someone else may have added the same line a moment ago.
+  const same = findSameLine(vendorLines(item), vendor, clipText(draft.partNumber, PART_NUMBER_MAX));
+  if (same) return apply(doc, same.id);
+  const fields = readCrossRef({ vendor, partNumber: draft.partNumber, note: draft.note }, null, item.crossRefs, true);
+  if (!fields.ok) return fields;
+  const line: CrossRef = { id: createStockId(), ...fields.value, qty: 0, createdAt: now, updatedAt: now, deletedAt: null };
+  // The new line starts empty. An empty placeholder steps aside; one holding stock stays.
+  const refs = item.crossRefs.map((ref) =>
+    ref.isDefault && !ref.vendor && ref.deletedAt == null && ref.qty === 0 && !lineInOpenCount(doc, id, ref.id) ? { ...ref, updatedAt: now, deletedAt: now } : ref,
+  );
+  const added = saveLines(doc, item, [...refs, line], line, `Added vendor ${crossRefLabel(line)}`, actor, idempotencyKey, now);
+  if (!added.ok) return added;
+  const result = apply(added.doc, line.id);
+  return result.ok ? { ...result, doc: { ...result.doc, revision: doc.revision + 1 } } : result;
 }
 
 /** Sets several lines of one item in a single movement. */

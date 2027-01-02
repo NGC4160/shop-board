@@ -19,7 +19,8 @@ import {
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 import { isStaleResponse, projectOnHand } from "@/lib/stock/offline-queue";
 import { VendorPicker, MovementLines } from "@/components/stock/vendor-lines";
-import { preselectLine, type ShownRef } from "@/lib/stock/numbers";
+import { checkNewVendor, cleanNewVendor, EMPTY_NEW_VENDOR, type NewVendorDraft } from "@/lib/stock/new-vendor";
+import { lineLabel, preselectLine, type ShownRef } from "@/lib/stock/numbers";
 import type { LineChange } from "@/lib/stock/schema";
 import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
 
@@ -68,6 +69,11 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   const [action, setAction] = useState<"receive" | "use" | "count" | null>(startAction ?? null);
   const [qty, setQty] = useState(startAction === "count" ? "" : "1");
   const [pickedLine, setPickedLine] = useState<string | null>(startLine ?? null);
+  const [vendors, setVendors] = useState<string[]>([]);
+  const [addingVendor, setAddingVendor] = useState(false);
+  const [newVendor, setNewVendor] = useState<NewVendorDraft>(EMPTY_NEW_VENDOR);
+  const [vendorNote, setVendorNote] = useState("");
+  const lastTry = useRef<{ payload: string; key: string } | null>(null);
   const [jobNumber, setJobNumber] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -89,11 +95,19 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
     queueMicrotask(() => button?.focus(options));
   }
 
+  function resetNewVendor() {
+    setAddingVendor(false);
+    setNewVendor(EMPTY_NEW_VENDOR);
+    setVendorNote("");
+    lastTry.current = null;
+  }
+
   function closeForm() {
     setAction(null);
     setReason("");
     setJobNumber("");
     setError("");
+    resetNewVendor();
     focusOpener();
   }
 
@@ -115,6 +129,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
         shown.current = incoming;
         setItem(body.item);
         setHistory(body.history ?? []);
+        setVendors(body.vendors ?? []);
         setRevision(incoming.revision);
         if (startAction === "count" && body.item) {
           const lines: ShownRef[] = body.item.lines ?? [];
@@ -173,6 +188,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
     setJobNumber("");
     const line = preselectLine(lines, startLine);
     setPickedLine(line);
+    resetNewVendor();
     setQty(next === "count" && item ? countStart(line) : "1");
   }
 
@@ -184,7 +200,29 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   function pickLine(line: string) {
     setPickedLine(line);
     setError("");
+    setVendorNote("");
+    setAddingVendor(false);
     if (action === "count") setQty(countStart(line));
+  }
+
+  function openNewVendor() {
+    if (addingVendor) return;
+    setAddingVendor(true);
+    setError("");
+    setVendorNote("");
+    if (action === "count") setQty("");
+  }
+
+  function chooseExistingLine(line: ShownRef) {
+    setPickedLine(line.id);
+    setAddingVendor(false);
+    setError("");
+    setVendorNote(`${lineLabel(line)} is already on this item, so it is selected. Check the number and tap Done.`);
+  }
+
+  function showError(message: string) {
+    setError(message);
+    queueMicrotask(() => errorRef.current?.focus());
   }
 
   useEffect(() => {
@@ -200,23 +238,38 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
 
   async function submit() {
     if (!item || !action || busy) return;
-    if (lines.length > 0 && !lineId) {
+    const path = action === "receive" ? "receive" : action === "use" ? "use" : "count";
+    const url = `/api/stock/items/${item.id}/${path}`;
+    const fields =
+      action === "count" ? { counted: qty, reason } : action === "use" ? { qty, jobNumber, reason } : { qty, reason };
+    // On a retry the earlier try may have saved this very line, so the server decides.
+    const retrying = adding && lastTry.current?.payload === url + JSON.stringify({ ...fields, newVendor: cleanNewVendor(newVendor) });
+    const check = adding ? checkNewVendor(newVendor, retrying ? [] : lines, action, qty) : null;
+    if (check?.kind === "invalid") {
+      showError(check.error);
+      return;
+    }
+    if (check?.kind === "existing") {
+      chooseExistingLine(check.line);
+      return;
+    }
+    if (!check && lines.length > 0 && !lineId) {
       setError("Pick a vendor first.");
       return;
     }
     setBusy(true);
     setError("");
     setSuccess(null);
-    const path = action === "receive" ? "receive" : action === "use" ? "use" : "count";
-    const fields =
-      action === "count" ? { counted: qty, reason } : action === "use" ? { qty, jobNumber, reason } : { qty, reason };
-    const payload = lineId ? { ...fields, lineId } : fields;
+    const payload = check ? { ...fields, newVendor: check.vendor } : lineId ? { ...fields, lineId } : fields;
+    // Trying the same save again reuses its key, so it can never count twice.
+    const tried = url + JSON.stringify(payload);
+    const key = lastTry.current?.payload === tried ? lastTry.current.key : newIdempotencyKey();
+    lastTry.current = { payload: tried, key };
     try {
-      const response = await stockWrite(`/api/stock/items/${item.id}/${path}`, payload, newIdempotencyKey());
-      const body = await response.json();
+      const response = await stockWrite(url, payload, key);
+      const body = response.ok ? await response.json() : await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(body.error || "Could not save. Your numbers are still on the screen.");
-        queueMicrotask(() => errorRef.current?.focus());
+        showError(body.error || "Could not save. Your numbers are still on the screen.");
         return;
       }
       await load();
@@ -287,8 +340,10 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   const shownQty = projected.qty;
   const lines: ShownRef[] = (item?.lines ?? []).map((line) => ({ ...line, qty: projected.lines[line.id] ?? line.qty }));
   const perVendor = lines.length > 0;
-  const lineId = preselectLine(lines, pickedLine);
-  const choosing = perVendor && !lineId;
+  const canAddVendor = perVendor && (action === "receive" || action === "count");
+  const adding = canAddVendor && addingVendor;
+  const lineId = adding ? null : preselectLine(lines, pickedLine);
+  const choosing = perVendor && !lineId && !adding;
   const projectedItem = { qtyOnHand: shownQty, minOnHand: item?.minOnHand ?? null, minOrderQty: item?.minOrderQty ?? null, deletedAt: null };
   const lowStock = projected.waiting ? isLowStock(projectedItem) : Boolean(item?.lowStock);
   const orderQty = projected.waiting ? suggestedOrderQty(projectedItem) : (item?.suggestedOrderQty ?? 0);
@@ -368,11 +423,37 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
                 }}
               >
                 <h2 className="stock-h2">{action === "receive" ? "Receive" : action === "use" ? "Use" : "Count"}</h2>
-                <VendorPicker lines={lines} value={lineId} onPick={pickLine} />
+                <VendorPicker
+                  lines={lines}
+                  value={lineId}
+                  onPick={pickLine}
+                  addNew={
+                    canAddVendor
+                      ? {
+                          open: adding,
+                          draft: newVendor,
+                          known: vendors,
+                          nextId: "item-qty",
+                          onOpen: openNewVendor,
+                          onUseExisting: chooseExistingLine,
+                          onChange: (next) => {
+                            setNewVendor(next);
+                            setError("");
+                          },
+                        }
+                      : undefined
+                  }
+                />
+                {vendorNote ? (
+                  <Notice tone="info">
+                    <p>{vendorNote}</p>
+                  </Notice>
+                ) : null}
                 {choosing ? null : (
                   <QtyPad
                     inputId="item-qty"
                     focusKey={`${action}-${item.id}`}
+                    holdFocus={adding}
                     value={qty}
                     onChange={setQty}
                     onEnter={() => void submit()}

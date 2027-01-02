@@ -83,12 +83,13 @@ export function withCrossRefs(item: StockItem, crossRefs: CrossRef[]): StockItem
   return {
     ...item,
     crossRefs,
-    partNumber: live.find((ref) => !ref.isDefault)?.partNumber ?? "",
+    partNumber: live.find((ref) => !ref.isDefault && ref.partNumber)?.partNumber ?? "",
     qtyOnHand: roundQty(live.reduce((sum, ref) => sum + ref.qty, 0)),
   };
 }
 
 export function crossRefLabel(ref: Pick<CrossRef, "vendor" | "partNumber" | "note">): string {
+  if (!ref.partNumber) return `${ref.vendor || UNKNOWN_VENDOR}${ref.note ? ` (${ref.note})` : ""}`;
   return `${ref.partNumber} (${ref.vendor || UNKNOWN_VENDOR}${ref.note ? `, ${ref.note}` : ""})`;
 }
 
@@ -183,7 +184,7 @@ export type NumberedItem = { ngcNumber?: string; partNumber?: string; crossRefs?
 
 /** The vendor number worth showing on a row: the one a search hit, else the first. */
 export function rowVendorNumber(item: NumberedItem, query = ""): { partNumber: string; more: number } {
-  const refs = item.crossRefs ?? (item.partNumber ? [{ partNumber: item.partNumber, vendor: "" }] : []);
+  const refs = (item.crossRefs ?? (item.partNumber ? [{ partNumber: item.partNumber, vendor: "" }] : [])).filter((ref) => ref.partNumber);
   if (refs.length === 0) return { partNumber: "", more: 0 };
   const needle = query.trim().toLowerCase();
   const hit = needle
@@ -203,4 +204,22 @@ export function scannedLine(lines: readonly ShownRef[], code: string): string | 
 export function preselectLine(lines: readonly ShownRef[], wanted?: string | null): string | null {
   if (wanted && lines.some((line) => line.id === wanted)) return wanted;
   return lines.length === 1 ? lines[0]!.id : null;
+}
+
+export type NewVendor = { vendor: string; partNumber: string; note: string };
+
+/** The existing line with the same vendor and part number, ignoring case. */
+export function findSameLine<T extends ShownRef>(lines: readonly T[], vendor: string, partNumber: string): T | undefined {
+  if (!vendor.trim()) return undefined;
+  return lines.find((line) => samePartNumber(line.vendor, vendor) && samePartNumber(line.partNumber, partNumber));
+}
+
+/** Known vendor names matching what was typed, best first. */
+export function suggestVendors(known: readonly string[], typed: string, limit = 4): string[] {
+  const needle = typed.trim().toLowerCase();
+  const rest = known.filter((name) => name.toLowerCase() !== needle);
+  if (!needle) return rest.slice(0, limit);
+  const starts = rest.filter((name) => name.toLowerCase().startsWith(needle));
+  const inside = rest.filter((name) => !name.toLowerCase().startsWith(needle) && name.toLowerCase().includes(needle));
+  return [...starts, ...inside].slice(0, limit);
 }

@@ -18,6 +18,7 @@ export function QtyPad({
   focusKey,
   steady = false,
   manual = false,
+  holdFocus = false,
   describedBy,
 }: {
   value: string;
@@ -30,6 +31,8 @@ export function QtyPad({
   steady?: boolean;
   /** One field among several: no automatic focus, and Enter submits the form as usual. */
   manual?: boolean;
+  /** Leave focus where it is when the pad appears. */
+  holdFocus?: boolean;
   describedBy?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -38,10 +41,10 @@ export function QtyPad({
 
   useEffect(() => {
     const input = inputRef.current;
-    if (!input || steady || manual) return;
+    if (!input || steady || manual || holdFocus) return;
     input.focus();
     input.select();
-  }, [focusKey, inputId, steady, manual]);
+  }, [focusKey, inputId, steady, manual, holdFocus]);
 
   useLayoutEffect(() => {
     const input = inputRef.current;

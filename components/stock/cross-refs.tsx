@@ -34,7 +34,7 @@ export function CrossRefList({
           <li key={ref.id} className="stock-card stock-stack-tight">
             <div className="stock-line-head">
               <div className="stock-row-main">
-                {ref.isDefault ? (
+                {ref.isDefault || !ref.partNumber ? (
                   <p className="stock-strong">{lineName(ref)}</p>
                 ) : (
                   <>
@@ -69,10 +69,10 @@ export function CrossRefList({
               </>
             ) : (
               <div className="stock-pair">
-                <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Edit ${ref.partNumber}`} onClick={() => onEdit(ref)}>
+                <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Edit ${ref.partNumber || ref.vendor}`} onClick={() => onEdit(ref)}>
                   Edit
                 </button>
-                <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Remove ${ref.partNumber}`} onClick={() => onAskRemove(ref.id)}>
+                <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Remove ${ref.partNumber || ref.vendor}`} onClick={() => onAskRemove(ref.id)}>
                   Remove
                 </button>
               </div>
@@ -125,6 +125,7 @@ export function CrossRefs({ itemId, refs, perVendor = false, onSaved }: { itemId
     }
   }
 
+  const numberOptional = Boolean(draft?.refId) && refs.some((ref) => ref.id === draft?.refId && !ref.partNumber);
   const set = (field: "vendor" | "partNumber" | "note", value: string) => setDraft((current) => (current ? { ...current, [field]: value } : current));
 
   return (
@@ -148,7 +149,7 @@ export function CrossRefs({ itemId, refs, perVendor = false, onSaved }: { itemId
         >
           <h3 className="stock-h3">{draft.refId ? "Edit vendor number" : "Add vendor number"}</h3>
           <label className="stock-field">
-            <span className="stock-label">Vendor part number</span>
+            <span className="stock-label">{numberOptional ? "Vendor part number (optional)" : "Vendor part number"}</span>
             <input
               value={draft.partNumber}
               onChange={(event) => set("partNumber", event.target.value)}
@@ -177,7 +178,7 @@ export function CrossRefs({ itemId, refs, perVendor = false, onSaved }: { itemId
           </label>
           {error ? <ErrorNotice>{error}</ErrorNotice> : null}
           <div className="stock-buttons">
-            <button type="submit" disabled={busy || !draft.partNumber.trim()} className="stock-btn stock-btn-primary stock-btn-lg">
+            <button type="submit" disabled={busy || !(draft.partNumber.trim() || (numberOptional && draft.vendor.trim()))} className="stock-btn stock-btn-primary stock-btn-lg">
               {busy ? "Saving…" : "Save vendor number"}
             </button>
             <button type="button" className="stock-btn stock-btn-secondary" onClick={() => open(null)}>
