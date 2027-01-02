@@ -74,6 +74,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const useBtn = useRef<HTMLButtonElement>(null);
   const countBtn = useRef<HTMLButtonElement>(null);
   const [pendingQty, setPendingQty] = useState<number | null>(null);
+  const [waitingSaves, setWaitingSaves] = useState(0);
   const holdTries = useRef(0);
   const loadRef = useRef<() => Promise<void>>(async () => undefined);
 
@@ -144,6 +145,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
 
   useEffect(() => {
     const refresh = () => {
+      setWaitingSaves(waitingCount());
       if (!item) return;
       const next = pendingOnHand(item.id, item.qtyOnHand) ?? readShownQty(item.id);
       setPendingQty(next != null && (waitingCount() > 0 || next !== item.qtyOnHand) ? next : null);
@@ -263,7 +265,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   }
 
   const shownQty = pendingQty ?? item?.qtyOnHand ?? 0;
-  const status = item ? stockStatus(shownQty, item.lowStock || shownQty <= 0) : null;
+  const status = item ? stockStatus(shownQty, shownQty <= 0 || (pendingQty == null && item.lowStock)) : null;
 
   return (
     <StockShell title={item?.name || "Item"}>
@@ -288,7 +290,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
           <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
             <p className="text-5xl font-semibold leading-none">{shownQty}</p>
             <p className="mt-1 text-base text-[#24366e]">on hand</p>
-            {pendingQty != null && pendingQty !== item.qtyOnHand && waitingCount() > 0 ? (
+            {pendingQty != null && pendingQty !== item.qtyOnHand && waitingSaves > 0 ? (
               <p className="mt-2 text-base font-semibold text-[#9a3412]">
                 {item.qtyOnHand} on the books, {pendingQty} after waiting saves send
               </p>
@@ -300,9 +302,9 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
             </p>
             {item.unitCostLabel ? <p className="text-base">Cost {item.unitCostLabel}</p> : null}
             {item.note ? <p className="mt-2 text-base">{item.note}</p> : null}
-            {item.lowStock && item.suggestedOrderQty > 0 ? (
+            {pendingQty == null && item.lowStock && item.suggestedOrderQty > 0 ? (
               <p className="mt-2 text-base text-[#9a3412]">Order {item.suggestedOrderQty}</p>
-            ) : item.lowStock ? (
+            ) : pendingQty == null && item.lowStock ? (
               <p className="mt-2 text-base text-[#9a3412]">Set a reorder amount</p>
             ) : null}
           </div>
