@@ -7,7 +7,7 @@ export const STOCK_INSTALL: Metadata = {
   manifest: "/ngc-inventory.webmanifest",
   appleWebApp: { capable: true, title: STOCK_APP_NAME, statusBarStyle: "default" },
   icons: {
-    icon: [{ url: "/brand/inventory-icon-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/brand/inventory-icon-180.png", sizes: "180x180", type: "image/png" }],
+    icon: [{ url: "/brand/ngc-inventory-icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/brand/ngc-inventory-icon-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
