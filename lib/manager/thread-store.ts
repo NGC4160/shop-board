@@ -1,4 +1,4 @@
-import { getBlobBytes, putBlob, usesBlob } from "@/lib/blob-store";
+import { createBlobIfAbsent, getBlobBytes, getBlobText, putBlob, usesBlob, usesSupabase, withWriteRetry } from "@/lib/blob-store";
 import { assertWritableStorage, isReadOnlyStorage, READ_ONLY_MESSAGE } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -50,8 +50,9 @@ const cache = createDocCache<ThreadDocument>({
   missing: async () => {
     if (!shouldSeedSampleThreads()) return emptyThreadDocument();
     const seeded = sampleThreadDocument();
-    await putBlob(BLOB_PATH, JSON.stringify(seeded));
-    return seeded;
+    if (await createBlobIfAbsent(BLOB_PATH, JSON.stringify(seeded))) return seeded;
+    const winner = await getBlobText(BLOB_PATH);
+    return winner ? normalizeDoc(JSON.parse(winner) as ThreadDocument) : seeded;
   },
 });
 
@@ -75,7 +76,12 @@ async function writeDoc(doc: ThreadDocument): Promise<void> {
   assertWritableStorage();
   if (usesBlob()) {
     const next = { ...doc, revision: threadRevision(doc) + 1 };
-    await putBlob(BLOB_PATH, JSON.stringify(next));
+    try {
+      await putBlob(BLOB_PATH, JSON.stringify(next));
+    } catch (error) {
+      if (usesSupabase()) cache.invalidate();
+      throw error;
+    }
     cache.written(next);
     return;
   }
@@ -86,7 +92,8 @@ async function writeDoc(doc: ThreadDocument): Promise<void> {
 let writeChain: Promise<unknown> = Promise.resolve();
 
 export function enqueueThreadMutation<T>(work: () => Promise<T>): Promise<T> {
-  const run = writeChain.then(work, work);
+  const attempt = () => withWriteRetry(work);
+  const run = writeChain.then(attempt, attempt);
   writeChain = run.then(
     () => undefined,
     () => undefined,

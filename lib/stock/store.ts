@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { putBlob, usesBlob } from "@/lib/blob-store";
+import { createBlobIfAbsent, getBlobText, putBlob, usesBlob, usesSupabase, withWriteRetry } from "@/lib/blob-store";
 import { createDocCache } from "@/lib/doc-cache";
 import { assertWritableStorage, resolveStorageMode } from "@/lib/storage-mode";
 import { migrateStockDocument } from "@/lib/stock/migrations";
@@ -106,6 +106,8 @@ async function backupPrior(current: StockDocument | null): Promise<void> {
     await writeFile(priorFilePath(), body, "utf8");
     return;
   }
+  // Supabase keeps earlier versions in its history table.
+  if (usesSupabase()) return;
   await putBlob(checkedBlobPath().replace(/\.json$/, STOCK_BLOB_PRIOR_SUFFIX), body);
 }
 
@@ -117,8 +119,9 @@ const cache = createDocCache<StockDocument>({
   missing: async () => {
     if (!shouldSeedSampleStock()) return emptyStockDocument();
     const seeded = sampleStockDocument();
-    await writeBlobStore(seeded);
-    return seeded;
+    if (await createBlobIfAbsent(checkedBlobPath(), JSON.stringify(seeded))) return seeded;
+    const winner = await getBlobText(checkedBlobPath());
+    return (winner && parseDoc(JSON.parse(winner))) || seeded;
   },
 });
 
@@ -132,7 +135,8 @@ function sampleInMemory(): StockDocument {
 let mutationTail: Promise<void> = Promise.resolve();
 
 export function enqueueStockMutation<T>(task: () => Promise<T>): Promise<T> {
-  const run = mutationTail.then(task, task);
+  const attempt = () => withWriteRetry(task);
+  const run = mutationTail.then(attempt, attempt);
   mutationTail = run.then(
     () => undefined,
     () => undefined,
@@ -176,7 +180,12 @@ export async function writeStockDocument(doc: StockDocument, prior: StockDocumen
     await writeFileStore(doc);
     return;
   }
-  await writeBlobStore(doc);
+  try {
+    await writeBlobStore(doc);
+  } catch (error) {
+    if (usesSupabase()) cache.invalidate();
+    throw error;
+  }
   cache.written(doc);
 }
 

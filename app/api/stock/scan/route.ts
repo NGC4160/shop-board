@@ -1,3 +1,4 @@
+import { countsPerVendor, scannedLine } from "@/lib/stock/numbers";
 import { findByBarcode, listItems } from "@/lib/stock/catalog";
 import { presentItem, stockRead, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
 
@@ -13,13 +14,14 @@ export async function GET(request: Request) {
   try {
     return await stockRead(request, (doc) => {
       const exact = findByBarcode(doc, code);
-      const items = (exact.length > 0 ? exact : listItems(doc, { q: code, kind: "all" })).map((item) =>
-        presentItem(item, person.role),
-      );
+      const items = (exact.length > 0 ? exact : listItems(doc, { q: code, kind: "all" })).map((item) => {
+        const shown = presentItem(item, person.role, countsPerVendor(doc));
+        return { ...shown, scannedLineId: exact.length > 0 ? scannedLine(shown.lines, code) : null };
+      });
       return stockJson({ ok: true, items, exact: exact.length > 0 });
     });
   } catch (error) {
     console.error("Stock scan failed", error instanceof Error ? error.message : "unknown");
-    return stockJson({ ok: false, error: "Stock store could not be read" }, 502);
+    return stockJson({ ok: false, error: "Could not load inventory. Try again in a moment." }, 502);
   }
 }

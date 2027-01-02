@@ -1,6 +1,7 @@
 "use client";
 
 import { ErrorNotice, StockFooter } from "@/components/stock/stock-ui";
+import { STOCK_APP_NAME } from "@/lib/stock/display";
 
 export default function StockError({ retry }: { error: Error & { digest?: string }; retry: () => void }) {
   return (
@@ -8,7 +9,7 @@ export default function StockError({ retry }: { error: Error & { digest?: string
       <header className="stock-header">
         <div className="stock-frame stock-header-inner">
           <div className="stock-header-text">
-            <p className="stock-eyebrow">NGC Stock</p>
+            <p className="stock-eyebrow">{STOCK_APP_NAME}</p>
             <h1 className="stock-title">Something went wrong</h1>
           </div>
         </div>

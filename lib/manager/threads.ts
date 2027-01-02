@@ -67,7 +67,7 @@ export type ThreadDocument = {
   threads: ManagerThread[];
 };
 
-export const GUARDRAIL_NOTE = "Customer sends, pricing and approvals still go through Ryan.";
+export const GUARDRAIL_NOTE = "Customer sends, pricing and approvals still go through management.";
 export const FRONT_DESK_TYPING_TTL_MS = 90_000;
 export const FRONT_DESK_TYPING_LABEL = "Front Desk is typing…";
 
@@ -203,7 +203,7 @@ export type CreateThreadInput = {
 export function parseCreateThread(input: CreateThreadInput):
   | { ok: true; kind: ThreadKind; hcpNumber: string | null; title: string; body: string }
   | { ok: false; error: string } {
-  if (!isThreadKind(input.kind)) return { ok: false, error: "Thread kind must be job, estimate, or general" };
+  if (!isThreadKind(input.kind)) return { ok: false, error: "Choose job, estimate, or general" };
   const body = typeof input.body === "string" ? input.body.trim() : "";
   if (!body) return { ok: false, error: "Message is required" };
   if (body.length > 4000) return { ok: false, error: "Message is too long" };
@@ -291,7 +291,7 @@ export function appendMessage(
 }
 
 export function setThreadStatus(thread: ManagerThread, status: unknown, now = Date.now()): ManagerThread | string {
-  if (!isThreadStatus(status)) return "Unknown thread status";
+  if (!isThreadStatus(status)) return "That did not work. Reload the page and try again.";
   return { ...thread, status, updatedAt: now };
 }
 

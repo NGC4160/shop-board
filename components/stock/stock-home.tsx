@@ -2,12 +2,14 @@
 
 import { ClipboardCheck, Hash, PackageMinus, PackagePlus, ScanBarcode, Search, SearchX, TriangleAlert } from "lucide-react";
 import { Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
+import type { NumberedItem } from "@/lib/stock/numbers";
+import { lowStockHint, STOCK_APP_NAME } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
-type Item = {
+type Item = NumberedItem & {
   id: string;
   name: string;
   partNumber: string;
@@ -20,7 +22,7 @@ export function StockHome() {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [suggestions, setSuggestions] = useState<Item[]>([]);
-  const [lowCount, setLowCount] = useState<number | null>(null);
+  const [lowHint, setLowHint] = useState(lowStockHint(null));
   const [countLabel, setCountLabel] = useState("Checking…");
   const [revision, setRevision] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,14 +33,15 @@ export function StockHome() {
       const listRes = await fetch(`/api/stock?kind=all&summary=1&q=${encodeURIComponent(q)}`, { cache: "no-store" });
       const list = await listRes.json();
       if (!listRes.ok) {
-        setError(list.error || "Could not load stock. Check your signal and try again.");
+        setError(list.error || "Could not load inventory. Check your signal and try again.");
         return;
       }
       setError("");
       setItems((list.items ?? []).slice(0, 8));
       setSuggestions(list.suggestions ?? []);
       setRevision(list.revision ?? null);
-      setLowCount(list.summary?.lowCount ?? 0);
+      const { lowCount = 0, lowParts, lowSupplies } = list.summary ?? {};
+      setLowHint(lowStockHint(lowCount, typeof lowParts === "number" ? { parts: lowParts, supplies: lowSupplies ?? 0 } : null));
       const progress = list.summary?.countProgress;
       if (progress) {
         setCountLabel(`${progress.counted} of ${progress.total} counted`);
@@ -46,7 +49,7 @@ export function StockHome() {
         setCountLabel("Start or resume this month");
       }
     } catch {
-      setError("Could not load stock. Check your signal and try again.");
+      setError("Could not load inventory. Check your signal and try again.");
     } finally {
       setLoading(false);
     }
@@ -63,11 +66,11 @@ export function StockHome() {
     { href: "/stock/use", title: "Use", hint: "Pulled for a job", icon: PackageMinus },
     { href: "/stock/shelf-count", title: "Count", hint: "Count one item", icon: Hash },
     { href: "/stock/count", title: "Monthly count", hint: countLabel, icon: ClipboardCheck },
-    { href: "/stock/low", title: "Low stock", hint: lowCount == null ? "Checking…" : lowCount === 0 ? "Nothing to order" : `${lowCount} to reorder`, icon: TriangleAlert },
+    { href: "/stock/low", title: "Low stock", hint: lowHint, icon: TriangleAlert },
   ];
 
   return (
-    <StockShell title="Shop stock">
+    <StockShell title={STOCK_APP_NAME}>
       <p className="stock-intro">Scan a part, or tap Receive, Use, or Count. Receive and Use start at 1. Count starts at the number on the shelf.</p>
       <div className="stock-actions">
         <Link href="/stock/scan" className="stock-action stock-action-scan">
@@ -88,10 +91,10 @@ export function StockHome() {
         ))}
       </div>
       <label className="stock-field">
-        <span className="stock-label">Find by name or part number</span>
+        <span className="stock-label">Find by name, NGC or vendor number</span>
         <span className="stock-search">
           <Search className="stock-search-icon" size={20} aria-hidden />
-          <input type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Fuse, cable, José…" />
+          <input type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Fuse, NGC-P-00001…" />
         </span>
       </label>
       {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
@@ -118,7 +121,7 @@ export function StockHome() {
       {items.length > 0 ? (
         <div className="stock-rows stock-rows-2">
           {items.map((item) => (
-            <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} partNumber={item.partNumber} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
+            <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} numbers={item} query={q} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
               <StatusChip qty={item.qtyOnHand} low={item.lowStock} />
             </ItemRow>
           ))}

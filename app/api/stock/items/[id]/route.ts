@@ -1,4 +1,5 @@
-import { editItem, itemHistory, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
+import { countsPerVendor } from "@/lib/stock/numbers";
+import { editItem, itemHistory, knownVendors, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
 import {
   actorFrom,
   presentItem,
@@ -33,7 +34,8 @@ export async function GET(request: Request, ctx: Ctx) {
       return stockJson({
         ok: true,
         revision: doc.revision,
-        item: presentItem(item, person.role),
+        item: presentItem(item, person.role, countsPerVendor(doc)),
+        vendors: countsPerVendor(doc) ? knownVendors(doc) : [],
         history: itemHistory(doc, id).map((row) => ({
           ...presentMovement(row, person.role),
           undone: movementUndone(doc, row.id),
@@ -46,7 +48,7 @@ export async function GET(request: Request, ctx: Ctx) {
     });
   } catch (error) {
     console.error("Stock item read failed", error instanceof Error ? error.message : "unknown");
-    return stockJson({ ok: false, error: "Stock store could not be read" }, 502);
+    return stockJson({ ok: false, error: "Could not load inventory. Try again in a moment." }, 502);
   }
 }
 
@@ -65,7 +67,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       return {
         ok: true,
         doc: edited.doc,
-        body: { ok: true, item: presentItem(edited.value, person.role), revision: edited.doc.revision },
+        body: { ok: true, item: presentItem(edited.value, person.role, countsPerVendor(doc)), revision: edited.doc.revision },
       };
     },
     parsed.body,
@@ -83,7 +85,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
       const parsed = JSON.parse(raw) as unknown;
       if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
     } catch {
-      return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+      return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
     }
   }
   return withStockMutation(
@@ -95,7 +97,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
       return {
         ok: true,
         doc: removed.doc,
-        body: { ok: true, item: presentItem(removed.value, person.role), revision: removed.doc.revision },
+        body: { ok: true, item: presentItem(removed.value, person.role, countsPerVendor(doc)), revision: removed.doc.revision },
       };
     },
     body,

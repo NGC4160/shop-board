@@ -42,7 +42,7 @@ export async function PATCH(
   const readOnly = readOnlyGuard();
   if (readOnly) return readOnly;
   const body = (await request.json().catch(() => null)) as { status?: unknown } | null;
-  if (!body) return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+  if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
   const updated = await updateThreadDocument((doc) => {
     const thread = findThread(doc, threadId);
     if (!thread) return "Thread not found";

@@ -103,7 +103,7 @@ export async function resolveApprovedWork(jobNumber: string): Promise<ApprovedWo
       approved,
       source: "mock",
       reason: approved
-        ? "Mock job has approved work."
+        ? "This sample job has approved work."
         : "This job has no approved work. Send findings to Front Desk.",
     };
   }

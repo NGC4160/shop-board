@@ -42,7 +42,7 @@ export default function ManagerHomePage() {
         setEstimates(estimatesBody.data ?? []);
         setMock(Boolean(jobsBody.mock || estimatesBody.mock));
       })
-      .catch(() => setError("Could not load Housecall Pro reads"))
+      .catch(() => setError("Could not load jobs and estimates"))
       .finally(() => setLoading(false));
   }, []);
 
@@ -67,7 +67,7 @@ export default function ManagerHomePage() {
   return (
     <ManagerShell title="Open work" area="manager">
       <GuardrailBanner />
-      {mock ? <p className="text-sm text-accent">Showing mock HCP jobs and estimates until HCP_API_KEY is set.</p> : null}
+      {mock ? <p className="text-sm text-accent">Showing sample jobs and estimates. Housecall Pro is not connected.</p> : null}
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <label className="text-sm text-muted" htmlFor="hcp-search">
         Search jobs and estimates
@@ -79,7 +79,7 @@ export default function ManagerHomePage() {
         placeholder="HCP number or customer"
         className="h-12 rounded-md border px-3"
       />
-      {loading ? <p className="text-sm text-muted">Loading Housecall Pro reads…</p> : null}
+      {loading ? <p className="text-sm text-muted">Loading jobs and estimates…</p> : null}
       <section className="grid gap-3">
         <h2 className="font-display text-2xl">Open jobs</h2>
         {visibleJobs.map((job) => (

@@ -47,7 +47,7 @@ export default function TechJobsPage() {
 
   return (
     <TechShell title="My jobs today">
-      {mock ? <p className="text-sm text-accent">Showing mock HCP jobs until HCP_API_KEY is set.</p> : null}
+      {mock ? <p className="text-sm text-accent">Showing sample jobs. Housecall Pro is not connected.</p> : null}
       <label className="flex h-11 items-center gap-2 text-sm text-muted">
         <input
           type="checkbox"

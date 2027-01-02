@@ -1,4 +1,5 @@
-import { countStock } from "@/lib/stock/catalog";
+import { countsPerVendor } from "@/lib/stock/numbers";
+import { countStock, withNewVendor } from "@/lib/stock/catalog";
 import {
   actorFrom,
   presentItem,
@@ -23,21 +24,17 @@ export async function POST(request: Request, ctx: Ctx) {
     request,
     person,
     (doc, key) => {
-      const result = countStock(
-        doc,
-        normalizeStockId(id),
-        parsed.body.counted ?? parsed.body.qty,
-        parsed.body.reason,
-        actorFrom(person),
-        key,
-      );
+      const now = Date.now();
+      const count = (from: typeof doc, lineId: unknown) =>
+        countStock(from, normalizeStockId(id), parsed.body.counted ?? parsed.body.qty, parsed.body.reason, actorFrom(person), key, now, lineId);
+      const result = parsed.body.newVendor ? withNewVendor(doc, normalizeStockId(id), parsed.body.newVendor, actorFrom(person), key, now, count) : count(doc, parsed.body.lineId);
       if (!result.ok) return result;
       return {
         ok: true,
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person.role),
+          item: presentItem(result.value.item, person.role, countsPerVendor(doc)),
           movement: presentMovement(result.value.movement, person.role),
           revision: result.doc.revision,
         },

@@ -1,8 +1,11 @@
 "use client";
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
-import Image from "next/image";
+import { PlainPage } from "@/components/stock/plain-page";
+import { Loading, Notice } from "@/components/stock/stock-ui";
 import { useRouter, useSearchParams } from "next/navigation";
+import { roleName, TEST_SIGN_IN_NOTE } from "@/lib/plain-copy";
+import { isStockPath, STOCK_APP_NAME } from "@/lib/stock/display";
 
 type RosterRow = { id: string; name: string; role: string };
 
@@ -72,66 +75,60 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="tech-login-hero -mx-4 -mt-4 px-4 py-5">
-        <Image
-          src="/brand/logo-white-transparent.png"
-          alt="Neighborhood Golf Carts"
-          width={112}
-          height={112}
-          className="mx-auto h-28 w-28 object-contain"
-          priority
-        />
-        <h1 className="font-display mt-3 text-4xl leading-none text-white">Tech sign-in</h1>
-        <p className="mt-2 text-sm text-white">Private app. Each person uses their own invite from Ryan or Christine. No shared PIN.</p>
-      </div>
-      <form onSubmit={(event) => void requestLink(event)} className="flex flex-col gap-3">
-        <label className="text-sm text-muted" htmlFor="email">
-          Work email
-        </label>
-        <input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          className="h-12 rounded-md border border-border bg-surface px-3 text-base"
-          autoComplete="email"
-        />
-        <button type="submit" disabled={busy} className="h-12 rounded-md bg-accent font-semibold text-accent-ink disabled:opacity-50">
+    <PlainPage
+      title={isStockPath(params.get("next")) ? `${STOCK_APP_NAME} sign-in` : "Tech sign-in"}
+      intro="Private app. Each person signs in with their own invite from management. No shared passwords."
+    >
+      <form onSubmit={(event) => void requestLink(event)} className="stock-card stock-stack">
+        <div className="stock-field">
+          <label className="stock-label" htmlFor="email">
+            Work email
+          </label>
+          <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="stock-input" autoComplete="email" />
+        </div>
+        <button type="submit" disabled={busy} className="stock-btn stock-btn-primary stock-btn-lg">
           Continue
         </button>
+        {message ? (
+          <Notice tone="info">
+            <p>{message}</p>
+          </Notice>
+        ) : null}
+        {link ? (
+          <a href={link} className="stock-link stock-link-wrap">
+            {link}
+          </a>
+        ) : null}
       </form>
-      {message ? <p className="text-sm text-muted">{message}</p> : null}
-      {link ? (
-        <a href={link} className="break-all text-sm text-accent">
-          {link}
-        </a>
-      ) : null}
       {mock ? (
-        <div className="rounded-lg border border-border bg-surface p-3">
-          <p className="mb-2 text-sm text-muted">Local / mock sign-in for testing. Off on Production unless TECH_APP_MOCK=1.</p>
-          <div className="grid gap-2">
-            {roster.map((person) => (
-              <button
-                key={person.id}
-                type="button"
-                disabled={busy}
-                onClick={() => void mockSignIn(person.id)}
-                className="h-12 rounded-md border border-border bg-surface-2 px-3 text-left disabled:opacity-50"
-              >
-                {person.name} · {person.role}
-              </button>
-            ))}
-          </div>
+        <div className="stock-card stock-stack-tight">
+          <p className="stock-muted">{TEST_SIGN_IN_NOTE}</p>
+          {roster.map((person) => (
+            <button
+              key={person.id}
+              type="button"
+              disabled={busy}
+              onClick={() => void mockSignIn(person.id)}
+              className="stock-btn stock-btn-secondary stock-btn-start"
+            >
+              {person.name} · {roleName(person.role)}
+            </button>
+          ))}
         </div>
       ) : null}
-    </div>
+    </PlainPage>
   );
 }
 
 export default function TechLoginPage() {
   return (
-    <Suspense fallback={<p className="text-muted">Loading sign-in…</p>}>
+    <Suspense
+      fallback={
+        <div className="stock-frame stock-body stock-plain">
+          <Loading label="Loading sign-in…" rows={1} />
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );

@@ -5,10 +5,10 @@ export default async function StockItemRoute({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ do?: string }>;
+  searchParams: Promise<{ do?: string; line?: string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
   const start = query.do === "receive" || query.do === "use" || query.do === "count" ? query.do : null;
-  return <StockItemPage id={id} startAction={start} />;
+  return <StockItemPage id={id} startAction={start} startLine={typeof query.line === "string" ? query.line : null} />;
 }

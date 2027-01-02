@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Notice, StockFooter } from "@/components/stock/stock-ui";
+import { STOCK_APP_NAME } from "@/lib/stock/display";
 import { OFFLINE_PING_SCRIPT } from "@/lib/stock/offline-ping";
 
 export default function StockOfflinePage() {
@@ -9,7 +10,7 @@ export default function StockOfflinePage() {
         <div className="stock-frame stock-header-inner">
           <Image src="/brand/logo-white-transparent.png" alt="Neighborhood Golf Carts" width={48} height={48} className="stock-logo" priority />
           <div className="stock-header-text">
-            <p className="stock-eyebrow">NGC Stock</p>
+            <p className="stock-eyebrow">{STOCK_APP_NAME}</p>
             <h1 className="stock-title">No signal</h1>
           </div>
         </div>
@@ -17,7 +18,7 @@ export default function StockOfflinePage() {
       <div className="stock-frame stock-body">
         <main className="stock-main">
           <Notice tone="err" role="status">
-            <p>Stock cannot load right now. Your waiting saves stay on this device and send when the signal returns.</p>
+            <p>{STOCK_APP_NAME} cannot load right now. Your waiting saves stay on this device and send when the signal returns.</p>
           </Notice>
           <div className="stock-card stock-card-focus stock-form stock-stack">
             <h2 className="stock-h2">Waiting for signal</h2>

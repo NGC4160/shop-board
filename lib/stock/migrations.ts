@@ -1,3 +1,4 @@
+import { assignNgcNumbers, ensureLines } from "@/lib/stock/numbers";
 import {
   STOCK_SCHEMA_VERSION,
   emptyQboSync,
@@ -54,6 +55,31 @@ export const STOCK_MIGRATIONS: Migration[] = [
       return { ...(rest as StockDocument), version: 1, settings: emptyStockSettings(), countSessions: [], snapshots: [] };
     },
   },
+  {
+    version: 3,
+    name: "ngc-numbers-and-cross-refs",
+    up: (doc) => ({ ...assignNgcNumbers(doc), version: 3 }),
+    // partNumber already mirrors the first cross-reference. The NGC fields stay
+    // in the document, ignored by version 2, so numbers survive a rollback.
+    down: (doc) => ({ ...doc, version: 2 }),
+  },
+  {
+    version: 4,
+    name: "per-vendor-counts",
+    // Each item's on-hand moves to its first vendor line. History and past counts are untouched.
+    up: (doc) => ({
+      ...doc,
+      version: 4,
+      items: doc.items.map(ensureLines),
+      settings: { ...doc.settings, perVendorCounts: doc.settings?.perVendorCounts ?? true },
+    }),
+    // qtyOnHand already holds the total. Dropping the default lines leaves plain cross-references.
+    down: (doc) => ({
+      ...doc,
+      version: 3,
+      items: doc.items.map((item) => ({ ...item, crossRefs: (item.crossRefs ?? []).filter((ref) => !ref.isDefault) })),
+    }),
+  },
 ];
 
 export function migrateStockDocument(
@@ -76,6 +102,13 @@ export function migrateStockDocument(
     applied.push(migration.name);
   }
   doc.version = target;
+  // Repairs a version 3 document that arrived without numbers, such as a hand-built import.
+  if (target >= 3 && Array.isArray(doc.items) && doc.items.some((item) => !item.ngcNumber || !Array.isArray(item.crossRefs))) {
+    doc = assignNgcNumbers(doc);
+  }
+  if (target >= 4 && Array.isArray(doc.items) && doc.items.some((item) => !item.crossRefs.some((ref) => ref.deletedAt == null && typeof ref.qty === "number"))) {
+    doc = { ...doc, items: doc.items.map(ensureLines) };
+  }
   return { ok: true, doc, applied };
 }
 

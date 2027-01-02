@@ -3,7 +3,7 @@ import { getTechJob, postTechJobNote } from "@/lib/tech/hcp-adapter";
 import { partsWriteToken } from "@/lib/parts-auth";
 import { upsertPartLine } from "@/lib/parts";
 import { emptySharedPartsDocument, replacePartsLines } from "@/lib/parts-board";
-import { readOnlyGuard } from "@/lib/storage-mode";
+import { READ_ONLY_MESSAGE, readOnlyGuard } from "@/lib/storage-mode";
 import { enqueuePartsMutation, readSharedParts, writeSharedParts } from "@/lib/parts-board-backend";
 import { loadTechStock } from "@/lib/tech/inventory";
 import { resolveApprovedWork } from "@/lib/tech/approved-work";
@@ -28,11 +28,16 @@ type PartLineWrite = {
   note: string;
 };
 
+/** The parts board API speaks to other programs. People get a plain message. */
+function boardFailed(status: number, detail: unknown) {
+  console.error("Tech parts board write failed", detail);
+  const error = detail === READ_ONLY_MESSAGE ? READ_ONLY_MESSAGE : "Could not add this to the parts board. Try again, or tell the front desk.";
+  return { ok: false as const, status, error };
+}
+
 async function writeBoardLine(request: Request, line: PartLineWrite) {
   const token = partsWriteToken();
-  if (!token && process.env.VERCEL === "1") {
-    return { ok: false as const, status: 503, error: "PARTS_WRITE_TOKEN is not configured" };
-  }
+  if (!token && process.env.VERCEL === "1") return boardFailed(503, "PARTS_WRITE_TOKEN is not configured");
   if (!token) {
     const wrote = await enqueuePartsMutation(async () => {
       const current = (await readSharedParts()) ?? emptySharedPartsDocument();
@@ -41,7 +46,7 @@ async function writeBoardLine(request: Request, line: PartLineWrite) {
       await writeSharedParts(replacePartsLines(current, result.parts, Date.now()));
       return { ok: true as const, upserted: result.line };
     });
-    if (!wrote.ok) return { ok: false as const, status: 400, error: wrote.error };
+    if (!wrote.ok) return boardFailed(400, wrote.error);
     return { ok: true as const, upserted: wrote.upserted };
   }
 
@@ -53,11 +58,7 @@ async function writeBoardLine(request: Request, line: PartLineWrite) {
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) {
-    return {
-      ok: false as const,
-      status: response.status,
-      error: result?.error || `Parts board ${response.status}`,
-    };
+    return boardFailed(response.status, result?.error || `Parts board ${response.status}`);
   }
   return { ok: true as const, upserted: result?.upserted ?? null };
 }

@@ -1,4 +1,4 @@
-import { getBlobBytes, getBlobText, putBlob, usesBlob } from "@/lib/blob-store";
+import { getBlobBytes, getBlobText, putBlob, usesBlob, withWriteRetry } from "@/lib/blob-store";
 import { assertWritableStorage, isReadOnlyStorage, READ_ONLY_MESSAGE } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -60,7 +60,8 @@ export async function listTechJobRecords(): Promise<TechJobRecord[]> {
 let jobWriteChain: Promise<unknown> = Promise.resolve();
 
 function enqueueJobWrite<T>(task: () => Promise<T>): Promise<T> {
-  const run = jobWriteChain.then(task, task);
+  const attempt = () => withWriteRetry(task);
+  const run = jobWriteChain.then(attempt, attempt);
   jobWriteChain = run.then(
     () => undefined,
     () => undefined,

@@ -1,4 +1,6 @@
-import { createItem, lowStockRows } from "@/lib/stock/catalog";
+import { countsPerVendor } from "@/lib/stock/numbers";
+import { createItemWithCount, lowStockRows } from "@/lib/stock/catalog";
+import { nextNgcNumber, ngcCounters } from "@/lib/stock/numbers";
 import { openSession, sessionProgress } from "@/lib/stock/monthly";
 import {
   actorFrom,
@@ -30,19 +32,27 @@ export async function GET(request: Request) {
   try {
     return await stockRead(request, (doc) => {
       const payload = listPayload(doc, person, parseListQuery(url));
+      if (url.searchParams.get("next") === "1") {
+        const counters = ngcCounters(doc);
+        return stockJson({ ok: true, revision: doc.revision, nextNgcNumbers: { part: nextNgcNumber(counters, "part").ngcNumber, supply: nextNgcNumber(counters, "supply").ngcNumber } });
+      }
       if (url.searchParams.get("summary") !== "1") return stockJson(payload);
       const session = openSession(doc);
+      const low = lowStockRows(doc, "all");
+      const lowSupplies = low.filter((row) => row.item.kind === "supply").length;
       return stockJson({
         ...payload,
         summary: {
-          lowCount: lowStockRows(doc, "all").length,
+          lowCount: low.length,
+          lowParts: low.length - lowSupplies,
+          lowSupplies,
           countProgress: session ? sessionProgress(session) : null,
         },
       });
     });
   } catch (error) {
     console.error("Stock read failed", error instanceof Error ? error.message : "unknown");
-    return stockJson({ ok: false, error: "Stock store could not be read" }, 502);
+    return stockJson({ ok: false, error: "Could not load inventory. Try again in a moment." }, 502);
   }
 }
 
@@ -55,12 +65,12 @@ export async function POST(request: Request) {
     request,
     person,
     (doc, key) => {
-      const created = createItem(doc, parsed.body, actorFrom(person), key);
+      const created = createItemWithCount(doc, parsed.body, actorFrom(person), key);
       if (!created.ok) return created;
       return {
         ok: true,
         doc: created.doc,
-        body: { ok: true, item: presentItem(created.value, person.role), revision: created.doc.revision },
+        body: { ok: true, item: presentItem(created.value, person.role, countsPerVendor(doc)), revision: created.doc.revision },
       };
     },
     parsed.body,

@@ -1,3 +1,4 @@
+import { countsPerVendor } from "@/lib/stock/numbers";
 import { undoMovement } from "@/lib/stock/catalog";
 import {
   actorFrom,
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person.role),
+          item: presentItem(result.value.item, person.role, countsPerVendor(doc)),
           movement: presentMovement(result.value.movement, person.role),
           revision: result.doc.revision,
         },

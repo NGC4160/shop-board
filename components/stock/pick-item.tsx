@@ -2,11 +2,12 @@
 
 import { ScanBarcode, Search, SearchX } from "lucide-react";
 import { Empty, ErrorNotice, ItemRow, Loading } from "@/components/stock/stock-ui";
+import type { NumberedItem } from "@/lib/stock/numbers";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
 
-type Item = { id: string; name: string; partNumber: string; location: string; qtyOnHand: number };
+type Item = NumberedItem & { id: string; name: string; partNumber: string; location: string; qtyOnHand: number };
 
 export function PickItem({
   title,
@@ -56,11 +57,11 @@ export function PickItem({
       </Link>
       <div className="stock-field">
         <label htmlFor="pick-search" className="stock-label">
-          Search name or part number
+          Search name, NGC or vendor number
         </label>
         <span className="stock-search">
           <Search className="stock-search-icon" size={20} aria-hidden />
-          <input id="pick-search" type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Name or part number" />
+          <input id="pick-search" type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Name, NGC or vendor number" />
         </span>
       </div>
       {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
@@ -73,7 +74,7 @@ export function PickItem({
       {items.length > 0 ? (
         <div className="stock-rows stock-rows-2">
           {items.map((item) => (
-            <ItemRow key={item.id} href={`/stock/items/${item.id}?do=${action}`} name={item.name} partNumber={item.partNumber} detail={item.location || "No shelf listed"} qty={item.qtyOnHand} />
+            <ItemRow key={item.id} href={`/stock/items/${item.id}?do=${action}`} name={item.name} numbers={item} query={q} detail={item.location || "No shelf listed"} qty={item.qtyOnHand} />
           ))}
         </div>
       ) : null}

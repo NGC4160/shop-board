@@ -1,30 +1,16 @@
 "use client";
 
-import { CheckCircle2, MapPin } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { CountCard, CountList, CountProgress, CountStatusLine, countStatus, type CountConflict, type CountRow } from "@/components/stock/count-card";
 import { CountReview, type ReviewLine } from "@/components/stock/count-review";
-import { Empty, ErrorNotice, Loading, Notice, PartNumber, Progress } from "@/components/stock/stock-ui";
+import { Empty, ErrorNotice, Loading, Notice } from "@/components/stock/stock-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { QtyPad } from "@/components/stock/qty-pad";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
 import { stockWrite } from "@/components/stock/stock-queue";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
-
-type Line = {
-  itemId: string;
-  kind: "part" | "supply";
-  name: string;
-  location: string;
-  partNumber: string;
-  barcode: string;
-  expectedQty: number | null;
-  countedQty: number | null;
-  countedById: string | null;
-  countedByName: string | null;
-  recountNeeded: boolean;
-  skipped: boolean;
-};
+import { anchorShift, itemTotal, lineKey, needsCount, nextToCount, tallestLines } from "@/lib/stock/count-flow";
 
 type Session = {
   id: string;
@@ -32,42 +18,79 @@ type Session = {
   status: string;
   includeSupplies: boolean;
   blindCount: boolean;
-  lines: Line[];
+  lines: CountRow[];
   claims?: { location: string; actorId: string; actorName: string }[];
   progress: { total: number; counted: number; remaining: number; recounts: number };
 };
 
-type Conflict = { itemId: string; name: string; qty: number; mine: string };
+/** The item on the card and the number typed for it. `picked` means chosen from the list. */
+/** `back` is where to return after fixing an earlier count. */
+type Active = { key: string; qty: string; picked: boolean; back?: string };
 
 function draftKey(sessionId: string, itemId: string) {
   return `ngc-stock-count:${sessionId}:${itemId}`;
 }
 
-function shelfOrder(lines: Line[]): Line[] {
-  return [...lines].sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "part" ? -1 : 1;
-    const shelf = a.location.localeCompare(b.location, undefined, { sensitivity: "base", numeric: true });
-    if (shelf !== 0) return shelf;
-    return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-  });
+function startQty(session: Session, line: CountRow): string {
+  const saved = window.localStorage.getItem(draftKey(session.id, lineKey(line)));
+  if (saved != null) return saved;
+  if (line.countedQty != null && !line.recountNeeded) return String(line.countedQty);
+  if (!session.blindCount && line.expectedQty != null) return String(line.expectedQty);
+  return "";
 }
+
+const countedByOther = (line: CountRow, meId: string) => line.countedQty != null && Boolean(line.countedById) && line.countedById !== meId;
 
 export function MonthlyCountSession({ id }: { id: string }) {
   const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
   const [snapshotId, setSnapshotId] = useState<string | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
-  const [qty, setQty] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [meId, setMeId] = useState("");
   const [message, setMessage] = useState("");
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [review, setReview] = useState(false);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [active, setActive] = useState<Active | null>(null);
+  const [conflict, setConflict] = useState<CountConflict | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const [reviewLines, setReviewLines] = useState<ReviewLine[]>([]);
+
+  const latest = useRef<{ active: Active | null; conflict: CountConflict | null; revision: number }>({ active: null, conflict: null, revision: -1 });
+  const saving = useRef(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const held = useRef<number | null>(null);
+
+  /** Remember where the controls sit so the next render leaves them there. */
+  const hold = useCallback(() => {
+    held.current = anchor.current ? anchor.current.getBoundingClientRect().top : null;
+  }, []);
+
+  useLayoutEffect(() => {
+    const before = held.current;
+    held.current = null;
+    if (before == null || !anchor.current) return;
+    const shift = anchorShift(before, anchor.current.getBoundingClientRect().top);
+    if (shift) window.scrollBy(0, shift);
+  });
+
+  const show = useCallback((next: Active | null, clash: CountConflict | null = null) => {
+    latest.current.active = next;
+    latest.current.conflict = clash;
+    setActive(next);
+    setConflict(clash);
+  }, []);
+
+  const advance = useCallback(
+    (from: Session, me: string, fromId: string | null) => {
+      const next = from.status === "finished" ? null : nextToCount(from.lines, from.claims ?? [], me, fromId);
+      show(next ? { key: lineKey(next), qty: startQty(from, next), picked: false } : null);
+      setFocusTick((value) => value + 1);
+    },
+    [show],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -77,23 +100,45 @@ export function MonthlyCountSession({ id }: { id: string }) {
       ]);
       const body = await sessionRes.json();
       const me = await meRes.json();
+      const who = (me.person?.id ?? "") as string;
       setAdmin(me.person?.role === "admin");
-      setMeId(me.person?.id ?? "");
+      setMeId(who);
       if (!sessionRes.ok) {
+        hold();
         setError(body.error || "Could not open this count");
         return;
       }
+      if (typeof body.revision === "number") {
+        if (body.revision < latest.current.revision) return;
+        latest.current.revision = body.revision;
+      }
+      const fresh = body.session as Session;
+      hold();
       setError("");
-      setSession(body.session);
+      setSession(fresh);
       setSnapshotId(body.snapshotId ?? null);
       setRevision(body.revision ?? null);
-      if (body.session?.status === "finished" && body.snapshotId) {
+      if (fresh.status === "finished" && body.snapshotId) {
         router.replace(`/stock/count/summary/${body.snapshotId}`);
+        return;
+      }
+      const now = latest.current.active;
+      const line = now ? fresh.lines.find((row) => lineKey(row) === now.key && !row.skipped) : undefined;
+      if (!now || !line) {
+        advance(fresh, who, null);
+      } else if (!latest.current.conflict && !now.picked && !needsCount(line)) {
+        if (countedByOther(line, who) && now.qty !== "") {
+          show(now, { key: now.key, name: line.countedByName ?? "someone", qty: line.countedQty ?? 0, mine: now.qty });
+        } else {
+          window.localStorage.removeItem(draftKey(id, now.key));
+          advance(fresh, who, now.key);
+        }
       }
     } catch {
+      hold();
       setError("Could not open this count. Check your signal.");
     }
-  }, [id, router]);
+  }, [id, router, advance, hold, show]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -101,110 +146,108 @@ export function MonthlyCountSession({ id }: { id: string }) {
   }, [load]);
   useStockPoll(load, revision);
 
-  const nextLine = useMemo(() => {
-    if (!session || session.status === "finished") return null;
-    const open = shelfOrder(session.lines.filter((line) => !line.skipped));
-    const claimedElsewhere = new Set(
-      (session.claims ?? []).filter((claim) => claim.actorId !== meId).map((claim) => claim.location),
-    );
-    const free = open.filter((line) => !claimedElsewhere.has(line.location));
-    const pool = free.length > 0 ? free : open;
-    return pool.find((line) => line.recountNeeded) ?? pool.find((line) => line.countedQty == null) ?? null;
-  }, [session, meId]);
+  const current = useMemo(
+    () => (session && active ? (session.lines.find((line) => lineKey(line) === active.key) ?? null) : null),
+    [session, active],
+  );
 
-  const current = useMemo(() => {
-    if (!session) return null;
-    if (conflict) return session.lines.find((line) => line.itemId === conflict.itemId) ?? nextLine;
-    if (activeId) {
-      const held = session.lines.find((line) => line.itemId === activeId && !line.skipped);
-      if (held && (held.countedQty == null || held.recountNeeded || qty !== "")) return held;
-    }
-    return nextLine;
-  }, [session, conflict, activeId, qty, nextLine]);
+  const sizers = useMemo(() => (session ? tallestLines(session.lines) : []), [session]);
 
-  useEffect(() => {
-    if (!current || conflict) return;
-    const timer = window.setTimeout(() => {
-      setActiveId(current.itemId);
-      setMessage("");
-      const saved = window.localStorage.getItem(draftKey(id, current.itemId));
-      if (saved != null) setQty(saved);
-      else if (!session?.blindCount && current.expectedQty != null) setQty(String(current.expectedQty));
-      else setQty("");
-      setFocusTick((value) => value + 1);
-    }, 0);
-    return () => window.clearTimeout(timer);
-    // current is read from the item id above
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.itemId, conflict, id, session?.blindCount, current?.expectedQty]);
-
-  useEffect(() => {
-    if (!session || !activeId || conflict) return;
-    const line = session.lines.find((row) => row.itemId === activeId);
-    const mine = window.localStorage.getItem(draftKey(id, activeId)) ?? qty;
-    if (!line || line.countedQty == null || !line.countedById || line.countedById === meId) return;
-    if (mine === "") return;
-    const timer = window.setTimeout(() => {
-      setConflict({
-        itemId: line.itemId,
-        name: line.countedByName ?? "someone",
-        qty: line.countedQty ?? 0,
-        mine,
-      });
-      setQty(mine);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [session, activeId, conflict, id, meId, qty]);
-
-  async function post(body: Record<string, unknown>, key = newIdempotencyKey()) {
+  /** Resolves with the response body, or the HTTP status when refused. */
+  async function post(body: Record<string, unknown>): Promise<{ ok: true; session: Session; line?: CountRow } | { ok: false; status: number }> {
+    if (saving.current) return { ok: false, status: 0 };
+    saving.current = true;
     setBusy(true);
     setError("");
     try {
-      const response = await stockWrite(`/api/stock/count/${id}`, body, key);
+      const response = await stockWrite(`/api/stock/count/${id}`, body, newIdempotencyKey());
       const payload = await response.json();
+      hold();
       if (!response.ok) {
         setError(payload.error || "Could not save. Your number is still on the screen.");
-        return null;
+        return { ok: false, status: response.status };
       }
-      await load();
+      if (typeof payload.revision === "number") {
+        latest.current.revision = payload.revision;
+        setRevision(payload.revision);
+      }
+      setSession(payload.session);
       return payload;
     } catch {
+      hold();
       setError("No signal. Your number is saved on this device and will send when the signal returns.");
-      return null;
+      return { ok: false, status: 0 };
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
 
-  async function saveCount(replace = false) {
-    if (!current || qty === "") return;
-    window.localStorage.setItem(draftKey(id, current.itemId), qty);
-    const payload = await post({ action: "count", itemId: current.itemId, counted: qty, replace });
-    if (!payload) return;
-    window.localStorage.removeItem(draftKey(id, current.itemId));
-    const left = (payload.session?.progress?.remaining ?? 1) as number;
-    const recount = Boolean(payload.line?.recountNeeded);
-    setMessage(
-      recount
-        ? `Saved ${current.name}. Please recount this item.`
-        : left > 0
-          ? `Saved ${current.name}. Next item is ready.`
-          : `Saved ${current.name}. Review the differences, then finish.`,
-    );
-    setConflict(null);
-    setActiveId(null);
-    setQty("");
-    setFocusTick((value) => value + 1);
+  async function saveCount() {
+    if (!current || !active || active.qty === "" || saving.current) return;
+    if (!conflict && countedByOther(current, meId) && !current.recountNeeded) {
+      show(active, { key: active.key, name: current.countedByName ?? "someone", qty: current.countedQty ?? 0, mine: active.qty });
+      return;
+    }
+    const replace = Boolean(conflict);
+    window.localStorage.setItem(draftKey(id, active.key), active.qty);
+    const result = await post({ action: "count", itemId: current.itemId, lineId: current.lineId, counted: active.qty, replace });
+    if (!result.ok) {
+      // Someone else got there first. Reloading offers Keep mine or Use theirs.
+      if (result.status === 409) await load();
+      return;
+    }
+    window.localStorage.removeItem(draftKey(id, active.key));
+    if (result.line?.recountNeeded) {
+      show({ key: active.key, qty: startQty(result.session, result.line), picked: false, back: active.back });
+      setLastSaved(null);
+      setMessage("Saved. Please recount this one. The first number was far from the books.");
+      setFocusTick((value) => value + 1);
+      return;
+    }
+    const { remaining, recounts } = result.session.progress;
+    const group = itemTotal(result.session.lines, current.itemId);
+    const verb = active.picked ? "Updated to" : "Saved";
+    const saved = group.count > 1 && group.total != null ? `${verb} ${active.qty}. Total for ${current.name}: ${group.total}.` : `${verb} ${active.qty} for ${current.name}.`;
+    setMessage(remaining + recounts > 0 ? saved : `${group.count > 1 ? saved : `${verb} ${active.qty} for ${current.name}.`} Review the differences, then finish.`);
+    setLastSaved(active.key);
+    const back = active.back ? result.session.lines.find((line) => lineKey(line) === active.back && needsCount(line)) : undefined;
+    if (back) {
+      show({ key: lineKey(back), qty: startQty(result.session, back), picked: false });
+      setFocusTick((value) => value + 1);
+    } else {
+      advance(result.session, meId, active.key);
+    }
   }
 
   function useTheirs() {
-    if (!conflict) return;
-    window.localStorage.removeItem(draftKey(id, conflict.itemId));
-    setConflict(null);
-    setActiveId(null);
-    setQty("");
+    if (!conflict || !session) return;
+    window.localStorage.removeItem(draftKey(id, conflict.key));
+    hold();
+    setError("");
     setMessage(`Using ${conflict.name}'s count of ${conflict.qty}.`);
+    setLastSaved(null);
+    advance(session, meId, conflict.key);
+  }
+
+  function pick(key: string) {
+    const line = session?.lines.find((row) => lineKey(row) === key);
+    if (!session || !line || saving.current) return;
+    if (conflict) window.localStorage.removeItem(draftKey(id, conflict.key));
+    hold();
+    setError("");
+    setMessage("");
+    setLastSaved(null);
+    const picked = !needsCount(line);
+    const back = picked && active ? (active.picked ? active.back : active.key) : undefined;
+    show({ key, qty: startQty(session, line), picked, back });
     setFocusTick((value) => value + 1);
+  }
+
+  function type(qty: string) {
+    if (!active || saving.current) return;
+    window.localStorage.setItem(draftKey(id, active.key), qty);
+    show({ ...active, qty }, latest.current.conflict);
   }
 
   async function openReview() {
@@ -219,6 +262,8 @@ export function MonthlyCountSession({ id }: { id: string }) {
       setSession(body.session);
       setReviewLines(Array.isArray(body.review) ? body.review : []);
       setMessage("");
+      setLastSaved(null);
+      setError("");
       setReview(true);
     } catch {
       setError("Could not load the review. Check your signal and try again.");
@@ -249,40 +294,22 @@ export function MonthlyCountSession({ id }: { id: string }) {
     }
   }
 
-  const remaining = session ? shelfOrder(session.lines.filter((line) => !line.skipped && line.countedQty == null)) : [];
-  const recounts = session?.lines.filter((line) => line.recountNeeded) ?? [];
+  function setPaused(paused: boolean) {
+    setMessage("");
+    setLastSaved(null);
+    void post({ action: paused ? "pause" : "resume" });
+  }
+
   const differences = reviewLines.filter((line) => line.difference !== 0 || line.stockChanged);
+  const siblings = session && current ? session.lines.filter((line) => line.itemId === current.itemId && !line.skipped) : [];
+  const group = current ? { count: siblings.length, index: siblings.indexOf(current) } : undefined;
+  const last = lastSaved && lastSaved !== active?.key ? session?.lines.find((line) => lineKey(line) === lastSaved && !line.skipped) : undefined;
+  const change = last && message ? { name: last.name, onChange: () => pick(lineKey(last)) } : null;
+  const counting = Boolean(session && session.status === "open" && !review && current && active);
 
   return (
     <StockShell title={session?.title || "Monthly count"}>
       {!session && !error ? <Loading label="Loading this count…" rows={2} /> : null}
-      {error ? <ErrorNotice onRetry={session ? undefined : () => void load()}>{error}</ErrorNotice> : null}
-      {message && session?.status !== "paused" ? (
-        <Notice tone="ok">
-          <p>{message}</p>
-        </Notice>
-      ) : null}
-      {conflict ? (
-        <Notice
-          tone="warn"
-          role="alert"
-          action={
-            <div className="stock-pair">
-              <button type="button" className="stock-btn stock-btn-apply" onClick={() => void saveCount(true)}>
-                Keep mine
-              </button>
-              <button type="button" className="stock-btn stock-btn-secondary" onClick={useTheirs}>
-                Use theirs
-              </button>
-            </div>
-          }
-        >
-          <p className="stock-strong">
-            Already counted by {conflict.name}: {conflict.qty}
-          </p>
-          <p>Your number {conflict.mine} is still here.</p>
-        </Notice>
-      ) : null}
       {session?.status === "paused" ? (
         <Notice tone="info">
           <p>This count is paused. Tap Resume to keep going.</p>
@@ -293,91 +320,56 @@ export function MonthlyCountSession({ id }: { id: string }) {
           <p>This count is finished. {snapshotId ? "Opening the summary…" : "Open Past counts for the summary."}</p>
         </Notice>
       ) : null}
+      {!counting && error ? <ErrorNotice onRetry={session ? undefined : () => void load()}>{error}</ErrorNotice> : null}
+      {!counting && message && session?.status === "open" ? <CountStatusLine status={{ tone: "ok", text: message }} change={change} /> : null}
       {session && session.status !== "finished" ? (
         <div className="stock-form stock-stack">
-          <div className="stock-stack-tight">
-            <p className="stock-strong stock-num">
-              {session.progress.counted} of {session.progress.total} counted
-            </p>
-            <Progress counted={session.progress.counted} total={session.progress.total} />
-            <p className="stock-muted">
-              {session.blindCount ? "Expected numbers are hidden." : "Expected numbers are filled in."} {session.progress.remaining} left.{" "}
-              {session.progress.recounts === 1 ? "1 needs a recount." : `${session.progress.recounts} need a recount.`}
-            </p>
-          </div>
+          <CountProgress progress={session.progress} blind={session.blindCount} />
           {review ? (
             <CountReview
               differences={differences}
-              partNumbers={Object.fromEntries(session.lines.map((line) => [line.itemId, line.partNumber]))}
+              partNumbers={Object.fromEntries(session.lines.map((line) => [lineKey(line), { ngcNumber: line.ngcNumber, partNumber: line.lineId ? "" : line.partNumber }]))}
               busy={busy}
-              onRecount={(itemId) => {
-                void post({ action: "recount", itemId }).then((payload) => {
-                  if (!payload) return;
+              onRecount={(itemId, lineId) => {
+                const key = lineKey({ itemId, lineId });
+                void post({ action: "recount", itemId, lineId }).then((result) => {
+                  if (!result.ok) return;
+                  const line = result.session.lines.find((row) => lineKey(row) === key);
+                  window.localStorage.removeItem(draftKey(id, key));
                   setReview(false);
-                  setActiveId(itemId);
-                  setQty("");
+                  setMessage("Enter the new count for this item.");
+                  if (line) show({ key, qty: startQty(result.session, line), picked: false });
                 });
               }}
               onApply={() => void finish()}
-              onBack={() => setReview(false)}
+              onBack={() => {
+                setReview(false);
+                void load();
+              }}
             />
           ) : session.status === "paused" ? (
             <div className="stock-card stock-stack">
               <p className="stock-strong">Paused.</p>
-              <button
-                type="button"
-                className="stock-btn stock-btn-primary stock-btn-lg"
-                onClick={() => {
-                  setMessage("");
-                  void post({ action: "resume" });
-                }}
-              >
+              <button type="button" className="stock-btn stock-btn-primary stock-btn-lg" onClick={() => setPaused(false)}>
                 Resume
               </button>
             </div>
-          ) : current ? (
-            <form
-              className="stock-card stock-card-focus stock-stack"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveCount(Boolean(conflict));
-              }}
-            >
-              <div className="stock-stack-tight">
-                <p className="stock-shelf">
-                  <MapPin size={18} aria-hidden />
-                  <span>
-                    {current.kind === "supply" ? "Shop supplies" : "Parts"} · {current.location}
-                  </span>
-                </p>
-                <h2 className="stock-h2">{current.name}</h2>
-                <p className="stock-muted">
-                  <PartNumber value={current.partNumber} />
-                </p>
-                {current.expectedQty != null ? <p className="stock-text stock-num">Expected {current.expectedQty}</p> : null}
-              </div>
-              {current.recountNeeded && !conflict ? (
-                <Notice tone="warn">
-                  <p>Please recount this one. The first number was far from the books.</p>
-                </Notice>
-              ) : null}
-              <QtyPad
-                inputId="monthly-qty"
-                focusKey={`${current.itemId}-${focusTick}`}
-                value={qty}
-                onChange={(next) => {
-                  setQty(next);
-                  window.localStorage.setItem(draftKey(id, current.itemId), next);
-                }}
-                onEnter={() => void saveCount(Boolean(conflict))}
-                label="Number on the shelf"
-              />
-              {conflict ? null : (
-                <button type="submit" disabled={busy || qty === ""} className="stock-btn stock-btn-primary stock-btn-lg">
-                  {busy ? "Saving…" : "Save and next"}
-                </button>
-              )}
-            </form>
+          ) : current && active ? (
+            <CountCard
+              line={current}
+              sizers={sizers}
+              group={group}
+              qty={active.qty}
+              busy={busy}
+              status={countStatus(current, error, message)}
+              conflict={conflict}
+              focusKey={`${active.key}-${focusTick}`}
+              anchorRef={anchor}
+              onChange={type}
+              onSave={() => void saveCount()}
+              onUseTheirs={useTheirs}
+              change={change}
+            />
           ) : session.progress.total === 0 ? (
             <Empty title="Nothing to count.">This count has no items in it.</Empty>
           ) : (
@@ -385,49 +377,8 @@ export function MonthlyCountSession({ id }: { id: string }) {
               Review the differences, then finish.
             </Empty>
           )}
-          {remaining.length > 0 ? (
-            <section className="stock-section">
-              <h2 className="stock-h2 stock-h2-rule">Not counted yet</h2>
-              {(["part", "supply"] as const).map((kind) => {
-                const rows = remaining.filter((line) => line.kind === kind);
-                if (rows.length === 0) return null;
-                return (
-                  <div key={kind} className="stock-stack-tight">
-                    <h3 className="stock-h3">{kind === "supply" ? "Shop supplies" : "Parts"}</h3>
-                    <ul className="stock-list">
-                      {rows.map((line) => (
-                        <li key={line.itemId}>
-                          <span className="stock-text">{line.name}</span>
-                          <span className="stock-muted">{line.location}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                );
-              })}
-            </section>
-          ) : null}
-          {recounts.length > 0 ? (
-            <section className="stock-section">
-              <h2 className="stock-h2 stock-h2-rule">Needs a recount</h2>
-              <ul className="stock-list">
-                {recounts.map((line) => (
-                  <li key={line.itemId} className="stock-text stock-text-warn">
-                    {line.name} · counted by {line.countedByName}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
           <div className={admin ? "stock-pair" : "stock-buttons"}>
-            <button
-              type="button"
-              className="stock-btn stock-btn-secondary"
-              onClick={() => {
-                setMessage("");
-                void post({ action: session.status === "paused" ? "resume" : "pause" });
-              }}
-            >
+            <button type="button" className="stock-btn stock-btn-secondary" onClick={() => setPaused(session.status !== "paused")}>
               {session.status === "paused" ? "Resume" : "Pause"}
             </button>
             {admin ? (
@@ -442,10 +393,19 @@ export function MonthlyCountSession({ id }: { id: string }) {
             ) : null}
           </div>
           {admin && session.includeSupplies ? (
-            <button type="button" className="stock-link" onClick={() => void post({ action: "skip-supplies" })}>
+            <button
+              type="button"
+              className="stock-link"
+              onClick={() =>
+                void post({ action: "skip-supplies" }).then((result) => {
+                  if (result.ok && current?.kind === "supply") advance(result.session, meId, null);
+                })
+              }
+            >
               Skip shop supplies
             </button>
           ) : null}
+          <CountList lines={session.lines} activeId={counting ? (active?.key ?? null) : null} onPick={session.status === "open" && !review ? pick : undefined} />
         </div>
       ) : null}
       <Link href="/stock/count" className="stock-link">

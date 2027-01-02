@@ -104,11 +104,13 @@ export function sentChangesLabel(count: number): string {
   return count === 1 ? "Sent 1 change" : `Sent ${count} changes`;
 }
 
+type LineQty = { id: string; qty?: number };
+
 /** A queued save the server accepted, with what the server answered. */
 export type SentSave = {
   save: WaitingSave;
   revision: number | null;
-  item: { id: string; qtyOnHand: number } | null;
+  item: { id: string; qtyOnHand: number; lines?: LineQty[] } | null;
   movement: { id: string; idempotencyKey?: string } | null;
 };
 
@@ -130,9 +132,18 @@ function isForItem(save: WaitingSave, itemId: string): boolean {
   return save.url.startsWith(`/api/stock/items/${itemId}/`) && /\/(receive|use|count)$/.test(save.url);
 }
 
-function applySave(qty: number, save: WaitingSave): number {
-  const body = (save.body ?? {}) as { qty?: unknown; counted?: unknown };
+function applySave(qty: number, save: WaitingSave, lines: Map<string, number>): number {
+  const body = (save.body ?? {}) as { qty?: unknown; counted?: unknown; lineId?: unknown; newVendor?: unknown };
   const round = (value: number) => Math.round(value * 1000) / 1000;
+  // A new vendor line starts from nothing.
+  if (body.newVendor && save.url.endsWith("/count")) return round(qty + applySave(0, { ...save, body: { counted: body.counted } }, lines));
+  const lineId = typeof body.lineId === "string" ? body.lineId : "";
+  const held = lines.get(lineId);
+  if (held !== undefined) {
+    const next = applySave(held, save, new Map());
+    lines.set(lineId, next);
+    return round(qty + next - held);
+  }
   if (save.url.endsWith("/count")) {
     const counted = Number(body.counted);
     return Number.isFinite(counted) ? counted : qty;
@@ -153,10 +164,13 @@ export function projectOnHand(input: {
   appliedKeys: Iterable<string>;
   sent: SentSave[];
   waiting: WaitingSave[];
-}): { booked: number; qty: number; waiting: boolean; newer: SentSave[] } {
+  lines?: LineQty[];
+}): { booked: number; qty: number; waiting: boolean; newer: SentSave[]; lines: Record<string, number> } {
   const applied = new Set(input.appliedKeys);
   const newer: SentSave[] = [];
   let booked = input.qty;
+  const toMap = (rows: LineQty[] | undefined) => new Map((rows ?? []).map((row) => [row.id, row.qty ?? 0]));
+  let lines = toMap(input.lines);
   for (const row of input.sent) {
     if (!isForItem(row.save, input.itemId)) continue;
     const included =
@@ -164,16 +178,17 @@ export function projectOnHand(input: {
     applied.add(row.save.id);
     if (included) continue;
     newer.push(row);
-    booked = row.item ? row.item.qtyOnHand : applySave(booked, row.save);
+    booked = row.item ? row.item.qtyOnHand : applySave(booked, row.save, lines);
+    if (row.item?.lines) lines = toMap(row.item.lines);
   }
   let qty = booked;
   let waiting = false;
   for (const row of input.waiting) {
     if (!isForItem(row, input.itemId) || applied.has(row.id)) continue;
-    qty = applySave(qty, row);
+    qty = applySave(qty, row, lines);
     waiting = true;
   }
-  return { booked, qty, waiting, newer };
+  return { booked, qty, waiting, newer, lines: Object.fromEntries(lines) };
 }
 
 /** True when a response is older than what the screen already shows. */

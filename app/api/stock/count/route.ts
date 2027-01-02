@@ -15,6 +15,8 @@ import {
   withStockMutation,
 } from "@/lib/stock/http";
 
+import { canSeeCosts } from "@/lib/stock/schema";
+
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
@@ -37,8 +39,8 @@ export async function GET(request: Request) {
           title: snap.title,
           monthKey: snap.monthKey,
           takenAt: snap.takenAt,
-          inventoryAssetCompareCents: snap.inventoryAssetCompareCents,
-          totalValueCents: snap.totalValueCents,
+          inventoryAssetCompareCents: canSeeCosts(person.role) ? snap.inventoryAssetCompareCents : 0,
+          totalValueCents: canSeeCosts(person.role) ? snap.totalValueCents : 0,
         })),
         canStart: person.role === "admin",
       });

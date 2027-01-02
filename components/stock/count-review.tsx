@@ -1,8 +1,11 @@
 import { CheckCircle2 } from "lucide-react";
-import { Difference, Empty, Figures, Notice, PartNumber } from "@/components/stock/stock-ui";
+import { lineKey } from "@/lib/stock/count-flow";
+import { Difference, Empty, Figures, ItemNumbers, Notice } from "@/components/stock/stock-ui";
 
 export type ReviewLine = {
   itemId: string;
+  lineId?: string;
+  lineLabel?: string;
   name: string;
   countedQty: number;
   currentQty: number;
@@ -21,9 +24,9 @@ export function CountReview({
   onBack,
 }: {
   differences: ReviewLine[];
-  partNumbers: Record<string, string>;
+  partNumbers: Record<string, { ngcNumber?: string; partNumber: string }>;
   busy: boolean;
-  onRecount: (itemId: string) => void;
+  onRecount: (itemId: string, lineId?: string) => void;
   onApply: () => void;
   onBack: () => void;
 }) {
@@ -40,15 +43,12 @@ export function CountReview({
       ) : (
         <ul className="stock-rows">
           {differences.map((line) => (
-            <li key={line.itemId} className="stock-subcard stock-stack-tight">
+            <li key={lineKey(line)} className="stock-subcard stock-stack-tight">
               <div className="stock-entry-head">
                 <div className="stock-row-main">
                   <p className="stock-strong">{line.name}</p>
-                  {partNumbers[line.itemId] ? (
-                    <p className="stock-muted">
-                      <PartNumber value={partNumbers[line.itemId]} />
-                    </p>
-                  ) : null}
+                  {partNumbers[lineKey(line)] ? <ItemNumbers item={partNumbers[lineKey(line)]!} /> : null}
+                  {line.lineLabel ? <p className="stock-vendor-tag">{line.lineLabel}</p> : null}
                 </div>
                 {line.difference !== 0 ? <Difference value={line.difference} /> : null}
               </div>
@@ -65,7 +65,7 @@ export function CountReview({
                   <p>{line.changeNote}</p>
                 </Notice>
               ) : null}
-              <button type="button" className="stock-btn stock-btn-secondary" onClick={() => onRecount(line.itemId)}>
+              <button type="button" className="stock-btn stock-btn-secondary" onClick={() => onRecount(line.itemId, line.lineId)}>
                 Recount
               </button>
             </li>

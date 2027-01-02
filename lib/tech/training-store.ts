@@ -1,4 +1,4 @@
-import { getBlobText, putBlob, usesBlob } from "@/lib/blob-store";
+import { getBlobText, putBlob, usesBlob, withWriteRetry } from "@/lib/blob-store";
 import { assertWritableStorage, isReadOnlyStorage } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -50,7 +50,11 @@ export async function readTrainingFor(personIds: string[]): Promise<TrainingReco
   return personIds.map((id) => doc.people[id] ?? MOCK_TRAINING[id] ?? emptyTraining(id));
 }
 
-export async function addSignOff(signOff: SignOff): Promise<TrainingRecord> {
+export function addSignOff(signOff: SignOff): Promise<TrainingRecord> {
+  return withWriteRetry(() => addSignOffOnce(signOff));
+}
+
+async function addSignOffOnce(signOff: SignOff): Promise<TrainingRecord> {
   assertWritableStorage();
   const doc = await readDoc();
   const current = doc.people[signOff.personId] ?? MOCK_TRAINING[signOff.personId] ?? emptyTraining(signOff.personId);

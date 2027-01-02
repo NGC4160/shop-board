@@ -34,7 +34,7 @@ export async function POST(
   const kind = String(form?.get("kind") ?? "");
   const itemId = String(form?.get("itemId") ?? "");
   if (!(file instanceof File)) return Response.json({ ok: false, error: "Photo is required" }, { status: 400 });
-  if (!isPhotoKind(kind)) return Response.json({ ok: false, error: "Unknown photo kind" }, { status: 400 });
+  if (!isPhotoKind(kind)) return Response.json({ ok: false, error: "That did not work. Reload the page and try again." }, { status: 400 });
   if (!file.type.startsWith("image/")) return Response.json({ ok: false, error: "Photo must be an image" }, { status: 400 });
   if (file.size > MAX_BYTES) return Response.json({ ok: false, error: "Photo is too large" }, { status: 400 });
 

@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const person = bootstrapAdminForEmail(email);
   if (!person) {
     return Response.json(
-      { ok: false, error: "Bootstrap is limited to the Ryan or Christine admin email" },
+      { ok: false, error: "Bootstrap is limited to an admin email" },
       { status: 403 },
     );
   }
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     const error =
       issued.reason === "admin-exists"
         ? "An admin has already signed in"
-        : "Bootstrap is limited to the Ryan or Christine admin email";
+        : "Bootstrap is limited to an admin email";
     return Response.json({ ok: false, error }, { status });
   }
 

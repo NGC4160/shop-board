@@ -15,7 +15,7 @@
  * - qboSync cursor fields on the document
  */
 
-export const STOCK_SCHEMA_VERSION = 2;
+export const STOCK_SCHEMA_VERSION = 4;
 
 export const STOCK_KINDS = ["part", "supply"] as const;
 export type StockKind = (typeof STOCK_KINDS)[number];
@@ -28,21 +28,50 @@ export const MOVEMENT_TYPES = [
   "import",
   "create",
   "edit",
+  "crossref",
+  "countedit",
   "delete",
   "undo",
 ] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
+/** A vendor's number for an item. Removed entries keep a deletedAt. */
+export type CrossRef = {
+  id: string;
+  /** Empty when the vendor is unknown. */
+  vendor: string;
+  partNumber: string;
+  note: string;
+  /** On hand for this vendor line. */
+  qty: number;
+  /** The "No vendor listed" line that holds stock when an item has no vendor number. */
+  isDefault?: boolean;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+};
+
+/** How one movement changed one vendor line. */
+export type LineChange = { lineId: string; label: string; before: number; after: number };
+
+/** The last NGC number handed out for each kind. Only ever goes up. */
+export type NgcCounters = Record<StockKind, number>;
+
 export type StockItem = {
   /** Stable id. Never reused. Later QBO sync keys off this. */
   id: string;
+  /** NGC internal number, such as NGC-P-00001. Assigned once and never changed. */
+  ngcNumber: string;
   kind: StockKind;
   name: string;
+  /** Mirrors the first active cross-reference for older readers. */
   partNumber: string;
+  crossRefs: CrossRef[];
   barcode: string;
   location: string;
   category: string;
   vendor: string;
+  /** Always the sum of the active vendor lines. */
   qtyOnHand: number;
   minOnHand: number | null;
   minOrderQty: number | null;
@@ -64,6 +93,8 @@ export type StockMovement = {
   qtyDelta: number;
   qtyBefore: number;
   qtyAfter: number;
+  /** Vendor lines touched. qtyBefore and qtyAfter stay item totals. Missing on older entries. */
+  lineChanges?: LineChange[];
   unitCostCents: number | null;
   jobNumber: string | null;
   reason: string;
@@ -94,6 +125,8 @@ export type StockSettings = {
   recountAbsDiff: number;
   /** Also flag when the difference is at least this share of expected (0-1). */
   recountPctDiff: number;
+  /** Count each vendor line separately. Off shows one combined count and keeps the line data. */
+  perVendorCounts?: boolean;
 };
 
 export type CountSessionStatus = "open" | "paused" | "finished";
@@ -103,6 +136,7 @@ export type CountLine = {
   kind: StockKind;
   name: string;
   location: string;
+  ngcNumber?: string;
   partNumber: string;
   barcode: string;
   expectedQty: number;
@@ -112,6 +146,10 @@ export type CountLine = {
   countedAt: number | null;
   recountNeeded: boolean;
   skipped: boolean;
+  /** Set when each vendor line is counted on its own. */
+  lineId?: string;
+  lineLabel?: string;
+  lineOrder?: number;
 };
 
 export type LocationClaim = {
@@ -142,6 +180,7 @@ export type SnapshotLine = {
   itemId: string;
   kind: StockKind;
   name: string;
+  ngcNumber?: string;
   partNumber: string;
   location: string;
   expectedQty: number;
@@ -156,6 +195,21 @@ export type SnapshotLine = {
   netAfterCount?: number;
   /** Movements recorded while this count was open, in Review wording. */
   changeNote?: string | null;
+  /** Per vendor line. The fields above are the item totals. */
+  vendorLines?: SnapshotVendorLine[];
+};
+
+export type SnapshotVendorLine = {
+  lineId: string;
+  label: string;
+  expectedQty: number;
+  countedQty: number;
+  finalQty: number;
+  difference: number;
+  netAfterCount: number;
+  countedByName: string | null;
+  countedAt: number | null;
+  changeNote: string | null;
 };
 
 export type MonthSnapshot = {
@@ -184,6 +238,7 @@ export type StockDocument = {
   version: number;
   revision: number;
   updatedAt: number;
+  ngcCounters: NgcCounters;
   items: StockItem[];
   movements: StockMovement[];
   idempotency: IdempotencyRecord[];
@@ -208,6 +263,7 @@ export const VENDOR_MAX = 80;
 export const NOTE_MAX = 400;
 export const PHOTO_MAX = 500;
 export const REASON_MAX = 200;
+export const CROSS_REF_NOTE_MAX = 120;
 export const JOB_MAX = 32;
 export const IDEMPOTENCY_MAX = 200;
 export const MOVEMENT_KEEP = 20_000;
@@ -221,7 +277,7 @@ export function emptyQboSync(): QboSyncState {
 }
 
 export function emptyStockSettings(): StockSettings {
-  return { blindCount: true, recountAbsDiff: 3, recountPctDiff: 0.25 };
+  return { blindCount: true, recountAbsDiff: 3, recountPctDiff: 0.25, perVendorCounts: true };
 }
 
 export function emptyStockDocument(now = Date.now()): StockDocument {
@@ -229,6 +285,7 @@ export function emptyStockDocument(now = Date.now()): StockDocument {
     version: STOCK_SCHEMA_VERSION,
     revision: 0,
     updatedAt: now,
+    ngcCounters: { part: 0, supply: 0 },
     items: [],
     movements: [],
     idempotency: [],
@@ -289,8 +346,8 @@ export function normalizeStockId(value: unknown): string {
 
 export function stockIdError(value: unknown): string | null {
   const id = normalizeStockId(value);
-  if (!id) return "Item id is required";
-  if (/\s/.test(id)) return "Item id cannot contain spaces";
+  if (!id) return "That item link is incomplete";
+  if (/\s/.test(id)) return "That item link is not valid";
   return null;
 }
 

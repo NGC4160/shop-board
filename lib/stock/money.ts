@@ -37,3 +37,10 @@ export function lineValueCents(qtyOnHand: number, unitCostCents: number | null):
   if (unitCostCents == null) return 0;
   return Math.round(qtyOnHand * unitCostCents);
 }
+
+/** Parts plus shop supplies. The total is always their sum. */
+export function inventoryValue(partsCents: number | null | undefined, suppliesCents: number | null | undefined) {
+  const parts = partsCents ?? 0;
+  const supplies = suppliesCents ?? 0;
+  return { partsCents: parts, suppliesCents: supplies, totalCents: parts + supplies };
+}

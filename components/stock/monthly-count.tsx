@@ -24,11 +24,12 @@ export function MonthlyCountHome() {
   const [canStart, setCanStart] = useState(false);
   const [includeSupplies, setIncludeSupplies] = useState(true);
   const [blindCount, setBlindCount] = useState(true);
+  const [perVendor, setPerVendor] = useState(true);
   const [revision, setRevision] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [snapshots, setSnapshots] = useState<{ id: string; title: string; takenAt?: number; inventoryAssetCompareCents: number }[]>([]);
+  const [snapshots, setSnapshots] = useState<{ id: string; title: string; takenAt?: number }[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -42,6 +43,7 @@ export function MonthlyCountHome() {
       setSession(body.session);
       setCanStart(Boolean(body.canStart));
       setBlindCount(Boolean(body.settings?.blindCount));
+      setPerVendor(body.settings?.perVendorCounts !== false);
       setSnapshots(body.snapshots ?? []);
       setRevision(body.revision ?? null);
     } catch {
@@ -79,22 +81,23 @@ export function MonthlyCountHome() {
     }
   }
 
-  async function saveBlind(next: boolean) {
-    setBlindCount(next);
+  async function saveSetting(field: "blindCount" | "perVendorCounts", next: boolean) {
+    const set = field === "blindCount" ? setBlindCount : setPerVendor;
+    set(next);
     setError("");
     try {
       const response = await fetch("/api/stock/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
-        body: JSON.stringify({ blindCount: next }),
+        body: JSON.stringify({ [field]: next }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        setBlindCount(!next);
+        set(!next);
         setError(body.error || "Could not save that setting");
       }
     } catch {
-      setBlindCount(!next);
+      set(!next);
       setError("Could not save that setting. Check your signal and try again.");
     }
   }
@@ -127,12 +130,16 @@ export function MonthlyCountHome() {
           <div className="stock-card stock-card-focus stock-stack">
             <div className="stock-checks">
               <label className="stock-check">
-                <input type="checkbox" checked={blindCount} onChange={(event) => void saveBlind(event.target.checked)} />
+                <input type="checkbox" checked={blindCount} onChange={(event) => void saveSetting("blindCount", event.target.checked)} />
                 Hide the expected number while counting
               </label>
               <label className="stock-check">
                 <input type="checkbox" checked={includeSupplies} onChange={(event) => setIncludeSupplies(event.target.checked)} />
                 Include shop supplies
+              </label>
+              <label className="stock-check">
+                <input type="checkbox" checked={perVendor} onChange={(event) => void saveSetting("perVendorCounts", event.target.checked)} />
+                Count each vendor separately everywhere
               </label>
             </div>
             <button type="button" disabled={busy} onClick={() => void start()} className="stock-btn stock-btn-primary stock-btn-lg">
@@ -141,7 +148,7 @@ export function MonthlyCountHome() {
           </div>
         ) : (
           <Empty title="No count is open." icon={ClipboardCheck}>
-            Ask Ryan or Christine to start this month’s count.
+            Ask an admin to start this month’s count.
           </Empty>
         )}
         <Link href="/stock/shelf-count" className="stock-link">

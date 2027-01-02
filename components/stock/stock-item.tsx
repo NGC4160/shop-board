@@ -1,7 +1,8 @@
 "use client";
 
-import { Check, Undo2 } from "lucide-react";
-import { Chip, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber, Reason } from "@/components/stock/stock-ui";
+import { Undo2 } from "lucide-react";
+import { CrossRefs } from "@/components/stock/cross-refs";
+import { Chip, Empty, ErrorNotice, Figures, Loading, NgcNumber, Notice, Reason, ReasonChips } from "@/components/stock/stock-ui";
 import { movementLabel, stockStatus } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -17,11 +18,18 @@ import {
 } from "@/components/stock/stock-queue";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 import { isStaleResponse, projectOnHand } from "@/lib/stock/offline-queue";
+import { VendorPicker, MovementLines } from "@/components/stock/vendor-lines";
+import { checkNewVendor, cleanNewVendor, EMPTY_NEW_VENDOR, type NewVendorDraft } from "@/lib/stock/new-vendor";
+import { lineLabel, preselectLine, type ShownRef } from "@/lib/stock/numbers";
+import type { LineChange } from "@/lib/stock/schema";
 import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
 
 type Item = {
   id: string;
   name: string;
+  ngcNumber?: string;
+  crossRefs?: ShownRef[];
+  lines?: ShownRef[];
   partNumber: string;
   barcode: string;
   location: string;
@@ -44,6 +52,7 @@ type HistoryRow = {
   qtyAfter: number;
   actorName: string;
   reason: string;
+  lineChanges?: LineChange[];
   jobNumber: string | null;
   createdAtLabel: string;
   idempotencyKey?: string;
@@ -51,13 +60,7 @@ type HistoryRow = {
   canUndo?: boolean;
 };
 
-const REASONS = {
-  receive: ["Delivery", "Customer return"],
-  use: ["Customer job", "Damaged"],
-  count: ["Shelf fix", "Damaged"],
-} as const;
-
-export function StockItemPage({ id, startAction }: { id: string; startAction?: "receive" | "use" | "count" | null }) {
+export function StockItemPage({ id, startAction, startLine }: { id: string; startAction?: "receive" | "use" | "count" | null; startLine?: string | null }) {
   const [loaded, setItem] = useState<Item | null>(null);
   const [loadedHistory, setHistory] = useState<HistoryRow[]>([]);
   const [revision, setRevision] = useState<number | null>(null);
@@ -65,6 +68,12 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const [error, setError] = useState("");
   const [action, setAction] = useState<"receive" | "use" | "count" | null>(startAction ?? null);
   const [qty, setQty] = useState(startAction === "count" ? "" : "1");
+  const [pickedLine, setPickedLine] = useState<string | null>(startLine ?? null);
+  const [vendors, setVendors] = useState<string[]>([]);
+  const [addingVendor, setAddingVendor] = useState(false);
+  const [newVendor, setNewVendor] = useState<NewVendorDraft>(EMPTY_NEW_VENDOR);
+  const [vendorNote, setVendorNote] = useState("");
+  const lastTry = useRef<{ payload: string; key: string } | null>(null);
   const [jobNumber, setJobNumber] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -86,11 +95,19 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     queueMicrotask(() => button?.focus(options));
   }
 
+  function resetNewVendor() {
+    setAddingVendor(false);
+    setNewVendor(EMPTY_NEW_VENDOR);
+    setVendorNote("");
+    lastTry.current = null;
+  }
+
   function closeForm() {
     setAction(null);
     setReason("");
     setJobNumber("");
     setError("");
+    resetNewVendor();
     focusOpener();
   }
 
@@ -112,9 +129,13 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         shown.current = incoming;
         setItem(body.item);
         setHistory(body.history ?? []);
+        setVendors(body.vendors ?? []);
         setRevision(incoming.revision);
         if (startAction === "count" && body.item) {
-          setQty((current) => (current === "" ? String(body.item.qtyOnHand) : current));
+          const lines: ShownRef[] = body.item.lines ?? [];
+          const first = preselectLine(lines, startLine);
+          const start = lines.length === 0 ? body.item.qtyOnHand : lines.find((line) => line.id === first)?.qty;
+          if (start != null) setQty((current) => (current === "" ? String(start) : current));
         }
         return true;
       } catch {
@@ -124,7 +145,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         setLoading(false);
       }
     },
-    [id, startAction],
+    [id, startAction, startLine],
   );
 
   const load = useCallback(async () => {
@@ -165,7 +186,43 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     setAction(next);
     setReason("");
     setJobNumber("");
-    setQty(next === "count" && item ? String(shownQty) : "1");
+    const line = preselectLine(lines, startLine);
+    setPickedLine(line);
+    resetNewVendor();
+    setQty(next === "count" && item ? countStart(line) : "1");
+  }
+
+  function countStart(line: string | null): string {
+    if (lines.length === 0) return String(shownQty);
+    return line ? String(lines.find((row) => row.id === line)?.qty ?? 0) : "";
+  }
+
+  function pickLine(line: string) {
+    setPickedLine(line);
+    setError("");
+    setVendorNote("");
+    setAddingVendor(false);
+    if (action === "count") setQty(countStart(line));
+  }
+
+  function openNewVendor() {
+    if (addingVendor) return;
+    setAddingVendor(true);
+    setError("");
+    setVendorNote("");
+    if (action === "count") setQty("");
+  }
+
+  function chooseExistingLine(line: ShownRef) {
+    setPickedLine(line.id);
+    setAddingVendor(false);
+    setError("");
+    setVendorNote(`${lineLabel(line)} is already on this item, so it is selected. Check the number and tap Done.`);
+  }
+
+  function showError(message: string) {
+    setError(message);
+    queueMicrotask(() => errorRef.current?.focus());
   }
 
   useEffect(() => {
@@ -181,18 +238,38 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
 
   async function submit() {
     if (!item || !action || busy) return;
+    const path = action === "receive" ? "receive" : action === "use" ? "use" : "count";
+    const url = `/api/stock/items/${item.id}/${path}`;
+    const fields =
+      action === "count" ? { counted: qty, reason } : action === "use" ? { qty, jobNumber, reason } : { qty, reason };
+    // On a retry the earlier try may have saved this very line, so the server decides.
+    const retrying = adding && lastTry.current?.payload === url + JSON.stringify({ ...fields, newVendor: cleanNewVendor(newVendor) });
+    const check = adding ? checkNewVendor(newVendor, retrying ? [] : lines, action, qty) : null;
+    if (check?.kind === "invalid") {
+      showError(check.error);
+      return;
+    }
+    if (check?.kind === "existing") {
+      chooseExistingLine(check.line);
+      return;
+    }
+    if (!check && lines.length > 0 && !lineId) {
+      setError("Pick a vendor first.");
+      return;
+    }
     setBusy(true);
     setError("");
     setSuccess(null);
-    const path = action === "receive" ? "receive" : action === "use" ? "use" : "count";
-    const payload =
-      action === "count" ? { counted: qty, reason } : action === "use" ? { qty, jobNumber, reason } : { qty, reason };
+    const payload = check ? { ...fields, newVendor: check.vendor } : lineId ? { ...fields, lineId } : fields;
+    // Trying the same save again reuses its key, so it can never count twice.
+    const tried = url + JSON.stringify(payload);
+    const key = lastTry.current?.payload === tried ? lastTry.current.key : newIdempotencyKey();
+    lastTry.current = { payload: tried, key };
     try {
-      const response = await stockWrite(`/api/stock/items/${item.id}/${path}`, payload, newIdempotencyKey());
-      const body = await response.json();
+      const response = await stockWrite(url, payload, key);
+      const body = response.ok ? await response.json() : await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(body.error || "Could not save. Your numbers are still on the screen.");
-        queueMicrotask(() => errorRef.current?.focus());
+        showError(body.error || "Could not save. Your numbers are still on the screen.");
         return;
       }
       await load();
@@ -249,6 +326,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
     appliedKeys: loadedHistory.map((row) => row.idempotencyKey ?? ""),
     sent: queue.sent,
     waiting: queue.waiting,
+    lines: loaded?.lines,
   });
   const confirmed = projected.newer.filter((row) => row.item && row.movement);
   const latest = confirmed[confirmed.length - 1];
@@ -260,6 +338,12 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       ]
     : loadedHistory;
   const shownQty = projected.qty;
+  const lines: ShownRef[] = (item?.lines ?? []).map((line) => ({ ...line, qty: projected.lines[line.id] ?? line.qty }));
+  const perVendor = lines.length > 0;
+  const canAddVendor = perVendor && (action === "receive" || action === "count");
+  const adding = canAddVendor && addingVendor;
+  const lineId = adding ? null : preselectLine(lines, pickedLine);
+  const choosing = perVendor && !lineId && !adding;
   const projectedItem = { qtyOnHand: shownQty, minOnHand: item?.minOnHand ?? null, minOrderQty: item?.minOrderQty ?? null, deletedAt: null };
   const lowStock = projected.waiting ? isLowStock(projectedItem) : Boolean(item?.lowStock);
   const orderQty = projected.waiting ? suggestedOrderQty(projectedItem) : (item?.suggestedOrderQty ?? 0);
@@ -303,10 +387,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         <>
           <div className={action ? "stock-split stock-split-open" : "stock-split"}>
             <div className="stock-card stock-kpi">
+              <NgcNumber value={item.ngcNumber} large />
               <div className="stock-kpi-head">
                 <div>
                   <p className="stock-big">{shownQty}</p>
-                  <p className="stock-kpi-label">on hand</p>
+                  <p className="stock-kpi-label">{lines.length > 1 ? "total on hand" : "on hand"}</p>
                 </div>
                 {status ? <Chip tone={status.tone}>{status.label}</Chip> : null}
               </div>
@@ -323,7 +408,6 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
               <Figures
                 rows={[
                   { label: "Shelf", value: item.location || "No shelf listed" },
-                  { label: "Part number", value: <PartNumber value={item.partNumber} /> },
                   { label: "Category", value: item.category || "No category" },
                   ...(item.unitCostLabel ? [{ label: "Cost", value: item.unitCostLabel }] : []),
                 ]}
@@ -339,15 +423,44 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                 }}
               >
                 <h2 className="stock-h2">{action === "receive" ? "Receive" : action === "use" ? "Use" : "Count"}</h2>
-                <QtyPad
-                  inputId="item-qty"
-                  focusKey={`${action}-${item.id}`}
-                  value={qty}
-                  onChange={setQty}
-                  onEnter={() => void submit()}
-                  label={action === "count" ? "Number on the shelf" : "Quantity"}
+                <VendorPicker
+                  lines={lines}
+                  value={lineId}
+                  onPick={pickLine}
+                  addNew={
+                    canAddVendor
+                      ? {
+                          open: adding,
+                          draft: newVendor,
+                          known: vendors,
+                          nextId: "item-qty",
+                          onOpen: openNewVendor,
+                          onUseExisting: chooseExistingLine,
+                          onChange: (next) => {
+                            setNewVendor(next);
+                            setError("");
+                          },
+                        }
+                      : undefined
+                  }
                 />
-                {action === "use" ? (
+                {vendorNote ? (
+                  <Notice tone="info">
+                    <p>{vendorNote}</p>
+                  </Notice>
+                ) : null}
+                {choosing ? null : (
+                  <QtyPad
+                    inputId="item-qty"
+                    focusKey={`${action}-${item.id}`}
+                    holdFocus={adding}
+                    value={qty}
+                    onChange={setQty}
+                    onEnter={() => void submit()}
+                    label={action === "count" ? "Number on the shelf" : "Quantity"}
+                  />
+                )}
+                {action === "use" && !choosing ? (
                   <div className="stock-field">
                     <label className="stock-label" htmlFor="item-job">
                       Job number (optional)
@@ -355,23 +468,20 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                     <input id="item-job" value={jobNumber} onChange={(event) => setJobNumber(event.target.value)} className="stock-input stock-code-input" placeholder="173128" autoComplete="off" />
                   </div>
                 ) : null}
-                <div className="stock-chips" role="group" aria-label="Quick reasons">
-                  {REASONS[action].map((chip) => (
-                    <button key={chip} type="button" aria-pressed={reason === chip} onClick={() => setReason(chip)}>
-                      {reason === chip ? <Check size={18} strokeWidth={3} aria-hidden /> : null}
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-                <div className="stock-field">
-                  <label className="stock-label" htmlFor="item-reason">
-                    Note (optional)
-                  </label>
-                  <input id="item-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="stock-input" placeholder="Why this changed" />
-                </div>
+                {choosing ? null : (
+                  <>
+                    <ReasonChips action={action} value={reason} onPick={setReason} />
+                    <div className="stock-field">
+                      <label className="stock-label" htmlFor="item-reason">
+                        Note (optional)
+                      </label>
+                      <input id="item-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="stock-input" placeholder="Why this changed" />
+                    </div>
+                  </>
+                )}
                 {error ? <ErrorNotice ref={errorRef}>{error}</ErrorNotice> : null}
                 <div className="stock-buttons">
-                  <button type="submit" disabled={busy} className="stock-btn stock-btn-primary stock-btn-lg">
+                  <button type="submit" disabled={busy || choosing} className="stock-btn stock-btn-primary stock-btn-lg">
                     {busy ? "Saving…" : "Done"}
                   </button>
                   <button type="button" onClick={() => closeForm()} className="stock-btn stock-btn-secondary">
@@ -384,6 +494,12 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
             ) : null}
             {actions}
           </div>
+          <CrossRefs
+            itemId={item.id}
+            perVendor={perVendor}
+            refs={perVendor ? lines : (item.crossRefs ?? []).map((ref) => ({ ...ref, qty: undefined }))}
+            onSaved={load}
+          />
           <section className="stock-section">
             <h2 className="stock-h2 stock-h2-rule">History</h2>
             {history.length === 0 ? <Empty title="No changes yet.">Receive, use, or count this item to start the history.</Empty> : null}
@@ -394,11 +510,14 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                     <p className="stock-strong">
                       {movementLabel(row.type)} · {row.actorName}
                     </p>
-                    <p className="stock-change">
-                      {row.qtyBefore} → {row.qtyAfter}
-                    </p>
+                    {row.type === "crossref" || row.type === "countedit" ? null : (
+                      <p className="stock-change">
+                        {row.qtyBefore} → {row.qtyAfter}
+                      </p>
+                    )}
                   </div>
                   <Reason reason={row.reason} jobNumber={row.jobNumber} />
+                  {perVendor ? <MovementLines changes={row.lineChanges} type={row.type} /> : null}
                   <p className="stock-muted">{row.createdAtLabel}</p>
                   {row.undone ? (
                     <p>

@@ -145,10 +145,11 @@ export async function listManagerEstimates(): Promise<ManagerReadResult<ManagerE
       data: collected.map(mapEstimate).filter((row): row is ManagerEstimateSummary => row != null),
     };
   } catch (error) {
+    console.error("HCP estimates failed", error instanceof Error ? error.message : "unknown");
     return {
       ok: false,
       mock: false,
-      error: error instanceof Error ? error.message : "HCP estimates failed",
+      error: "Could not load estimates from Housecall Pro. Try again in a moment.",
     };
   }
 }

@@ -75,7 +75,7 @@ export async function POST(
   const readOnly = readOnlyGuard();
   if (readOnly) return readOnly;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body) return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+  if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
 
   if (body.action === "clock-on" || body.action === "clock-off") {
     const other = await findOpenClock(access.person.id);
@@ -115,10 +115,11 @@ export async function POST(
   const before = await readTechJobRecord(jobNumber);
   let clockClosed = false;
   const updated = await updateTechJobRecord(jobNumber, (record) => {
+    clockClosed = false;
     if (typeof body.curtisEquipped === "boolean") record.curtisEquipped = body.curtisEquipped;
     if (typeof body.oemLithium === "boolean") record.oemLithium = body.oemLithium;
     if (typeof body.status === "string") {
-      if (!isTechJobStatus(body.status)) return "Unknown status";
+      if (!isTechJobStatus(body.status)) return "That did not work. Reload the page and try again.";
       if (body.status === "Ready for Pickup") {
         const block = curtisPickupBlock({ ...record, curtisEquipped: typeof body.curtisEquipped === "boolean" ? body.curtisEquipped : record.curtisEquipped });
         if (block) return block;

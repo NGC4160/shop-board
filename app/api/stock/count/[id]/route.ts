@@ -1,5 +1,6 @@
 import {
   claimLocation,
+  countLineKey,
   locationsForSession,
   markCountRecount,
   presentSession,
@@ -64,10 +65,11 @@ export async function POST(request: Request, ctx: Ctx) {
     person,
     (doc) => {
       const sessionId = normalizeStockId(id);
+      const lineId = typeof parsed.body.lineId === "string" ? parsed.body.lineId : null;
       if (action === "pause" || action === "resume") {
         const result = setSessionStatus(doc, sessionId, action === "pause" ? "paused" : "open");
         if (!result.ok) return result;
-        return { ok: true, doc: result.doc, body: { ok: true, session: presentSession(result.value, person.role, false) } };
+        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) } };
       }
       if (action === "claim") {
         const result = claimLocation(doc, sessionId, String(parsed.body.location ?? ""), actorFrom(person));
@@ -75,7 +77,7 @@ export async function POST(request: Request, ctx: Ctx) {
         return {
           ok: true,
           doc: result.doc,
-          body: { ok: true, session: presentSession(result.value, person.role, false), locations: locationsForSession(result.value) },
+          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false), locations: locationsForSession(result.value) },
         };
       }
       if (action === "count") {
@@ -87,6 +89,7 @@ export async function POST(request: Request, ctx: Ctx) {
           actorFrom(person),
           Date.now(),
           parsed.body.replace === true,
+        lineId,
         );
         if (!result.ok) return result;
         return {
@@ -94,27 +97,28 @@ export async function POST(request: Request, ctx: Ctx) {
           doc: result.doc,
           body: {
             ok: true,
-            line: presentSession(result.value.session, person.role, false).lines.find((row) => row.itemId === result.value.line.itemId),
+            revision: result.doc.revision,
+            line: presentSession(result.value.session, person.role, false).lines.find((row) => countLineKey(row) === countLineKey(result.value.line)),
             session: presentSession(result.value.session, person.role, false),
           },
         };
       }
       if (action === "recount") {
-        const result = markCountRecount(doc, sessionId, String(parsed.body.itemId ?? ""));
+        const result = markCountRecount(doc, sessionId, String(parsed.body.itemId ?? ""), Date.now(), lineId);
         if (!result.ok) return result;
         return {
           ok: true,
           doc: result.doc,
-          body: { ok: true, session: presentSession(result.value, person.role, false) },
+          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) },
         };
       }
       if (action === "skip-supplies") {
         if (person.role !== "admin") return { ok: false, error: "Admin only", status: 403 };
         const result = skipSupplySection(doc, sessionId);
         if (!result.ok) return result;
-        return { ok: true, doc: result.doc, body: { ok: true, session: presentSession(result.value, person.role, false) } };
+        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) } };
       }
-      return { ok: false, error: "Unknown count action", status: 400 };
+      return { ok: false, error: "That did not work. Reload the page and try again.", status: 400 };
     },
     parsed.body,
   );

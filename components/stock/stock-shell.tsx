@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { sentChangesLabel, takeSentNotice, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
 import { StockOfflineWatch } from "@/components/stock/stock-offline-watch";
 import { Notice, StockFooter } from "@/components/stock/stock-ui";
+import { STOCK_APP_NAME } from "@/lib/stock/display";
 
 const LINKS = [
   { href: "/stock", label: "Home" },
@@ -79,7 +80,8 @@ export function StockShell({
         <div className="stock-frame stock-header-inner">
           <Image src="/brand/logo-white-transparent.png" alt="Neighborhood Golf Carts" width={48} height={48} className="stock-logo" priority />
           <div className="stock-header-text">
-            <p className="stock-eyebrow">NGC Stock</p>
+            {/* Home uses the app name as its title, so it shows once there. */}
+            {title === STOCK_APP_NAME ? null : <p className="stock-eyebrow">{STOCK_APP_NAME}</p>}
             <h1 className="stock-title">{title}</h1>
             {name ? <p className="stock-who">{name}</p> : null}
             {waiting > 0 ? <p className="stock-chip stock-chip-warn stock-wait">{waiting === 1 ? "1 waiting to send" : `${waiting} waiting to send`}</p> : null}
@@ -96,7 +98,7 @@ export function StockShell({
             <p className="stock-strong">{sent.text}</p>
           </Notice>
         ) : null}
-        <nav className="stock-nav" aria-label="Stock">
+        <nav className="stock-nav" aria-label={STOCK_APP_NAME}>
           {LINKS.map((link) => {
             const active =
               pathname === link.href || (link.href !== "/stock" && pathname.startsWith(`${link.href}/`));

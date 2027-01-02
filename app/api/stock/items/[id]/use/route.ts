@@ -1,3 +1,4 @@
+import { countsPerVendor } from "@/lib/stock/numbers";
 import { useStock as recordStockUse } from "@/lib/stock/catalog";
 import {
   actorFrom,
@@ -31,6 +32,8 @@ export async function POST(request: Request, ctx: Ctx) {
         parsed.body.reason,
         actorFrom(person),
         key,
+        Date.now(),
+        parsed.body.lineId,
       );
       if (!result.ok) return result;
       return {
@@ -38,7 +41,7 @@ export async function POST(request: Request, ctx: Ctx) {
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person.role),
+          item: presentItem(result.value.item, person.role, countsPerVendor(doc)),
           movement: presentMovement(result.value.movement, person.role),
           revision: result.doc.revision,
         },

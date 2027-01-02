@@ -88,17 +88,6 @@ body:has(.tech-app) {
   background: transparent;
 }
 
-.tech-login-hero {
-  background: #182b6d;
-  color: #ffffff;
-}
-
-.tech-app .tech-login-hero h1,
-.tech-app .tech-login-hero .font-display,
-.tech-app .tech-login-hero p {
-  color: #ffffff;
-}
-
 .tech-app .tech-fred {
   border-color: #182b6d;
   background: #fff8e8;

@@ -1,3 +1,4 @@
+import { countsPerVendor } from "@/lib/stock/numbers";
 import { etagMatches } from "@/lib/doc-cache";
 import { readOnlyGuard } from "@/lib/storage-mode";
 import { requireAdmin, requirePerson } from "@/lib/tech/request-auth";
@@ -97,7 +98,7 @@ export async function stockPollResponse(request: Request): Promise<Response> {
   } catch (error) {
     console.error("Stock poll failed", error instanceof Error ? error.message : "unknown");
     return Response.json(
-      { ok: false, error: "Stock store could not be read" },
+      { ok: false, error: "Could not load inventory. Try again in a moment." },
       { status: 502, headers: { ...noStore, "Retry-After": String(stockRetryAfterSeconds()) } },
     );
   }
@@ -117,11 +118,12 @@ export function requireStockAdmin(request: Request): TechPerson | Response {
 
 export function storeUnavailable(): Response | null {
   if (isStockStoreConfigured()) return null;
+  console.error("Stock store is not configured. Local next dev uses .data/. On Vercel, connect storage.");
   return stockJson(
     {
       ok: false,
       configured: false,
-      error: "Stock store is not configured. Local next dev uses .data/. On Vercel, connect the existing Blob store.",
+      error: "Inventory storage is not set up yet. Ask management for help.",
     },
     503,
   );
@@ -137,19 +139,19 @@ export function idempotencyKey(request: Request, body: { idempotencyKey?: unknow
 export async function readJson(request: Request): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; response: Response }> {
   try {
     const body = (await request.json()) as unknown;
-    if (!body || typeof body !== "object") return { ok: false, response: stockJson({ ok: false, error: "JSON object required" }, 400) };
+    if (!body || typeof body !== "object") return { ok: false, response: stockJson({ ok: false, error: "That request could not be read. Reload the page and try again." }, 400) };
     return { ok: true, body: body as Record<string, unknown> };
   } catch {
-    return { ok: false, response: stockJson({ ok: false, error: "Invalid JSON" }, 400) };
+    return { ok: false, response: stockJson({ ok: false, error: "That request could not be read. Reload the page and try again." }, 400) };
   }
 }
 
 export function listPayload(doc: StockDocument, person: TechPerson, query: ListQuery) {
-  const items = listItems(doc, query).map((item) => presentItem(item, person.role));
+  const items = listItems(doc, query).map((item) => presentItem(item, person.role, countsPerVendor(doc)));
   const facets = catalogFacets(doc, query.kind);
   const suggestions =
     items.length === 0 && query.q
-      ? suggestItems(doc, query.q, query.kind).map((item) => presentItem(item, person.role))
+      ? suggestItems(doc, query.q, query.kind).map((item) => presentItem(item, person.role, countsPerVendor(doc)))
       : [];
   return {
     ok: true,
@@ -198,7 +200,7 @@ export async function withStockMutation(
   const readOnly = readOnlyGuard();
   if (readOnly) return readOnly;
   const key = idempotencyKey(request, body);
-  if (!key) return stockJson({ ok: false, error: "Idempotency-Key is required" }, 400);
+  if (!key) return stockJson({ ok: false, error: "That did not work. Reload the page and try again." }, 400);
 
   return enqueueStockMutation(async () => {
     try {
@@ -212,7 +214,7 @@ export async function withStockMutation(
       return withSeenRevision(request, stockJson(result.body, result.status ?? 200), remembered.revision);
     } catch (error) {
       console.error("Stock write failed", error instanceof Error ? error.message : "unknown");
-      return stockJson({ ok: false, error: "Stock store could not be written" }, 502);
+      return stockJson({ ok: false, error: "Could not save. Try again in a moment." }, 502);
     }
   });
 }
