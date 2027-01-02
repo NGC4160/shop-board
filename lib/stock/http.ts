@@ -1,4 +1,7 @@
+import { etagMatches } from "@/lib/doc-cache";
+import { readOnlyGuard } from "@/lib/storage-mode";
 import { requireAdmin, requirePerson } from "@/lib/tech/request-auth";
+import { readCookie } from "@/lib/tech/session";
 import type { TechPerson } from "@/lib/tech/roster";
 import {
   catalogFacets,
@@ -23,7 +26,9 @@ import {
 import {
   enqueueStockMutation,
   isStockStoreConfigured,
+  readCachedStockDocument,
   readStockDocument,
+  stockRetryAfterSeconds,
   writeStockDocument,
 } from "@/lib/stock/store";
 
@@ -31,6 +36,71 @@ const noStore = { "Cache-Control": "no-store" };
 
 export function stockJson(data: unknown, status = 200) {
   return Response.json(data, { status, headers: noStore });
+}
+
+/**
+ * Remembers the newest revision this browser has seen, so a server instance
+ * with an older cached copy reads again instead of showing stale numbers.
+ */
+export const STOCK_REVISION_COOKIE = "ngc_stock_rev";
+
+function seenRevision(request: Request): number {
+  try {
+    const value = Number(readCookie(request.headers.get("cookie"), STOCK_REVISION_COOKIE));
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function withSeenRevision(request: Request, response: Response, revision: number): Response {
+  if (revision !== seenRevision(request)) {
+    const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+    response.headers.append(
+      "Set-Cookie",
+      `${STOCK_REVISION_COOKIE}=${revision}; Path=/api/stock; HttpOnly; SameSite=Lax; Max-Age=300${secure}`,
+    );
+  }
+  return response;
+}
+
+export function readStockForRequest(request: Request, minRevision = 0): Promise<StockDocument> {
+  return readCachedStockDocument(Math.max(minRevision, seenRevision(request)));
+}
+
+/** Runs a GET handler against the cached catalog and records the revision served. */
+export async function stockRead(
+  request: Request,
+  handler: (doc: StockDocument) => Response,
+  options: { fresh?: boolean } = {},
+): Promise<Response> {
+  const doc = options.fresh ? await readStockDocument() : await readStockForRequest(request);
+  return withSeenRevision(request, handler(doc), doc.revision);
+}
+
+function revisionEtag(revision: number): string {
+  return `"stock-${revision}"`;
+}
+
+/** Answers a poll with 304 when the browser already has this revision. */
+export async function stockPollResponse(request: Request): Promise<Response> {
+  const header = request.headers.get("if-none-match");
+  const known = Number(/"stock-(\d+)"/.exec(header ?? "")?.[1] ?? 0);
+  try {
+    const doc = await readStockForRequest(request, Number.isSafeInteger(known) ? known : 0);
+    const etag = revisionEtag(doc.revision);
+    const headers = { ...noStore, ETag: etag };
+    const response = etagMatches(header, etag)
+      ? new Response(null, { status: 304, headers })
+      : Response.json({ ok: true, revision: doc.revision, updatedAt: doc.updatedAt }, { headers });
+    return withSeenRevision(request, response, doc.revision);
+  } catch (error) {
+    console.error("Stock poll failed", error instanceof Error ? error.message : "unknown");
+    return Response.json(
+      { ok: false, error: "Stock store could not be read" },
+      { status: 502, headers: { ...noStore, "Retry-After": String(stockRetryAfterSeconds()) } },
+    );
+  }
 }
 
 export function actorFrom(person: TechPerson): StockActor {
@@ -125,6 +195,8 @@ export async function withStockMutation(
 ): Promise<Response> {
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
   const key = idempotencyKey(request, body);
   if (!key) return stockJson({ ok: false, error: "Idempotency-Key is required" }, 400);
 
@@ -132,12 +204,12 @@ export async function withStockMutation(
     try {
       const current = await readStockDocument();
       const replay = findIdempotent(current, key);
-      if (replay) return stockJson(replay.body, replay.status);
+      if (replay) return withSeenRevision(request, stockJson(replay.body, replay.status), current.revision);
       const result = await work(current, key);
       if (!result.ok) return stockJson({ ok: false, error: result.error }, result.status ?? 400);
       const remembered = rememberIdempotent(result.doc, key, result.status ?? 200, result.body);
       await writeStockDocument(remembered, current);
-      return stockJson(result.body, result.status ?? 200);
+      return withSeenRevision(request, stockJson(result.body, result.status ?? 200), remembered.revision);
     } catch (error) {
       console.error("Stock write failed", error instanceof Error ? error.message : "unknown");
       return stockJson({ ok: false, error: "Stock store could not be written" }, 502);

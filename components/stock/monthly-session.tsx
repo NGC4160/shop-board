@@ -36,6 +36,17 @@ type Session = {
 
 type Conflict = { itemId: string; name: string; qty: number; mine: string };
 
+type ReviewLine = {
+  itemId: string;
+  name: string;
+  countedQty: number;
+  currentQty: number;
+  adjustedQty: number;
+  difference: number;
+  stockChanged: boolean;
+  changeNote: string | null;
+};
+
 function draftKey(sessionId: string, itemId: string) {
   return `ngc-stock-count:${sessionId}:${itemId}`;
 }
@@ -64,6 +75,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [focusTick, setFocusTick] = useState(0);
+  const [reviewLines, setReviewLines] = useState<ReviewLine[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -213,6 +225,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
         return;
       }
       setSession(body.session);
+      setReviewLines(Array.isArray(body.review) ? body.review : []);
       setMessage("");
       setReview(true);
     } finally {
@@ -243,10 +256,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
   const pct = session && session.progress.total > 0 ? Math.round((session.progress.counted / session.progress.total) * 100) : 0;
   const remaining = session ? shelfOrder(session.lines.filter((line) => !line.skipped && line.countedQty == null)) : [];
   const recounts = session?.lines.filter((line) => line.recountNeeded) ?? [];
-  const differences =
-    session?.lines.filter(
-      (line) => !line.skipped && line.countedQty != null && line.expectedQty != null && line.countedQty !== line.expectedQty,
-    ) ?? [];
+  const differences = reviewLines.filter((line) => line.difference !== 0 || line.stockChanged);
 
   return (
     <StockShell title={session?.title || "Monthly count"}>
@@ -295,12 +305,37 @@ export function MonthlyCountSession({ id }: { id: string }) {
           {review ? (
             <div className="rounded-xl border-2 border-[#14245c] bg-white p-4">
               <h2 className="text-2xl">Review differences</h2>
-              <p className="mt-2 text-base">Check these before the shelf numbers change.</p>
-              {differences.length === 0 ? <p className="mt-2 text-base">No differences. Counted numbers match the books.</p> : null}
-              <ul className="mt-2 grid gap-2 text-base">
+              <p className="mt-2 text-base">Check these against current stock before the shelf numbers change.</p>
+              {differences.length === 0 ? <p className="mt-2 text-base">No differences. Counted numbers match current stock.</p> : null}
+              <ul className="mt-2 grid gap-3 text-base">
                 {differences.map((line) => (
-                  <li key={line.itemId}>
-                    {line.name}: expected {line.expectedQty}, counted {line.countedQty}
+                  <li key={line.itemId} className="rounded-md border-2 border-[#9aabc8] p-3">
+                    <p className="font-semibold">{line.name}</p>
+                    <p>
+                      Current stock {line.currentQty}, counted {line.countedQty}
+                      {line.adjustedQty !== line.countedQty ? `, on hand after finish ${line.adjustedQty}` : ""}
+                    </p>
+                    {line.changeNote ? <p className="mt-1 font-semibold text-[#9a3412]">{line.changeNote}</p> : null}
+                    {line.difference !== 0 ? (
+                      <p className="mt-1">
+                        Difference {line.difference > 0 ? "+" : ""}
+                        {line.difference}
+                      </p>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white"
+                      onClick={() => {
+                        void post({ action: "recount", itemId: line.itemId }).then((payload) => {
+                          if (!payload) return;
+                          setReview(false);
+                          setActiveId(line.itemId);
+                          setQty("");
+                        });
+                      }}
+                    >
+                      Recount
+                    </button>
                   </li>
                 ))}
               </ul>

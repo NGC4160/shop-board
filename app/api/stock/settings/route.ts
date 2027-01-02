@@ -1,5 +1,5 @@
 import { updateStockSettings } from "@/lib/stock/monthly";
-import { readJson, readStockDocument, requireStockAdmin, requireStockPerson, stockJson, storeUnavailable, withStockMutation } from "@/lib/stock/http";
+import { readJson, stockRead, requireStockAdmin, requireStockPerson, stockJson, storeUnavailable, withStockMutation } from "@/lib/stock/http";
 
 export const dynamic = "force-dynamic";
 
@@ -8,8 +8,9 @@ export async function GET(request: Request) {
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
-  const doc = await readStockDocument();
-  return stockJson({ ok: true, settings: doc.settings, canEdit: person.role === "admin" });
+  return stockRead(request, (doc) => {
+    return stockJson({ ok: true, settings: doc.settings, canEdit: person.role === "admin" });
+  });
 }
 
 export async function PATCH(request: Request) {

@@ -1,19 +1,34 @@
 "use client";
 
+import { stockPoller } from "@/components/stock/stock-poller";
+import type { Poller } from "@/lib/poller";
 import {
   browserStore,
+  createSentAnnouncer,
   enqueueSave as enqueue,
   flushWaitingSaves as flush,
-  nextRetryMs,
+  startQueueRetry,
+  sentChangesLabel,
+  toSentSave,
+  type SentSave,
   type WaitingSave,
 } from "@/lib/stock/offline-queue";
 
-export type { WaitingSave };
+export { sentChangesLabel };
+export type { SentSave, WaitingSave };
+
+export type QueueState = { waiting: WaitingSave[]; sent: SentSave[] };
+
+export const EMPTY_QUEUE: QueueState = { waiting: [], sent: [] };
 
 let flushing = false;
-let attempt = 0;
-let timer: number | null = null;
+let retry: Poller | null = null;
 let watching = false;
+let sentSaves: SentSave[] = [];
+let batchSent: SentSave[] = [];
+let batchCount = 0;
+let snapshot: QueueState = EMPTY_QUEUE;
+const announcer = createSentAnnouncer();
 
 function store() {
   return browserStore();
@@ -27,92 +42,122 @@ export function waitingSaves(): WaitingSave[] {
   return store().read();
 }
 
-export function pendingOnHand(itemId: string, current: number): number | null {
-  let qty = current;
-  let touched = false;
-  for (const row of store().read()) {
-    if (!row.url.includes(`/api/stock/items/${itemId}/`)) continue;
-    const body = row.body as { qty?: unknown; counted?: unknown };
-    if (row.url.endsWith("/receive")) {
-      const amount = Number(body.qty);
-      if (Number.isFinite(amount)) qty += amount;
-      touched = true;
-    } else if (row.url.endsWith("/use")) {
-      const amount = Number(body.qty);
-      if (Number.isFinite(amount)) qty -= amount;
-      touched = true;
-    } else if (row.url.endsWith("/count")) {
-      const amount = Number(body.counted);
-      if (Number.isFinite(amount)) qty = amount;
-      touched = true;
-    }
-  }
-  return touched ? qty : null;
+/** Stable snapshot for useSyncExternalStore. */
+export function readQueueState(): QueueState {
+  const waiting = store().read();
+  const same =
+    snapshot.sent === sentSaves &&
+    snapshot.waiting.length === waiting.length &&
+    snapshot.waiting.every((row, index) => row.id === waiting[index]?.id);
+  if (!same) snapshot = { waiting, sent: sentSaves };
+  return snapshot;
+}
+
+export function subscribeQueue(listener: () => void): () => void {
+  window.addEventListener("ngc-stock-queue", listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    window.removeEventListener("ngc-stock-queue", listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+/** Screens register here so their data refreshes before "Sent N changes" shows. */
+export function refreshBeforeSentNotice(refresh: (sent: SentSave[]) => unknown): () => void {
+  return announcer.onRefresh(refresh);
+}
+
+/** Returns the sent count once. Later calls, and any reload, get nothing. */
+export function takeSentNotice(): number | null {
+  return announcer.take();
 }
 
 export function enqueueSave(save: WaitingSave) {
+  announcer.clear();
   enqueue(store(), save);
-  scheduleRetry();
+  stockPoller.markOffline();
+  startRetry(false);
 }
 
 async function send(url: string, init: { method: string; headers: Record<string, string>; body: string }) {
   const response = await fetch(url, init);
-  return { ok: response.ok, status: response.status };
+  const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+  return { ok: response.ok, status: response.status, body };
 }
 
-export async function flushWaitingSaves(): Promise<void> {
-  if (flushing || typeof window === "undefined") return;
-  if (store().read().length === 0) return;
+/** Resolves true when nothing is left waiting. */
+export async function flushWaitingSaves(): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  if (flushing) return false;
+  if (store().read().length === 0) {
+    stopRetry();
+    return true;
+  }
   flushing = true;
+  let left: WaitingSave[];
   try {
-    const left = await flush(store(), send);
-    if (left.length === 0) attempt = 0;
-    else scheduleRetry();
+    left = await flush(store(), send, (row, response) => {
+      batchCount += 1;
+      if (!response.ok) return;
+      const sent = toSentSave(row, response.body);
+      batchSent = [...batchSent, sent];
+      if (sent.revision != null) sentSaves = [...sentSaves, sent].slice(-50);
+      window.dispatchEvent(new Event("ngc-stock-queue"));
+    });
   } finally {
     flushing = false;
   }
+  if (left.length > 0) return false;
+  stopRetry();
+  stockPoller.markOnline();
+  const count = batchCount;
+  const sent = batchSent;
+  batchCount = 0;
+  batchSent = [];
+  await announcer.announce(count, sent);
+  if (store().read().length > 0) {
+    announcer.clear();
+    startRetry(false);
+    return true;
+  }
+  window.dispatchEvent(new Event("ngc-stock-sent"));
+  return true;
 }
 
-function scheduleRetry() {
-  if (typeof window === "undefined" || timer != null) return;
+function startRetry(immediate: boolean) {
+  if (typeof window === "undefined" || retry || !watching) return;
   if (store().read().length === 0) return;
-  const wait = nextRetryMs(attempt);
-  attempt += 1;
-  timer = window.setTimeout(() => {
-    timer = null;
-    void flushWaitingSaves();
-  }, wait);
+  retry = startQueueRetry(flushWaitingSaves, { immediate });
+}
+
+function stopRetry() {
+  retry?.stop();
+  retry = null;
 }
 
 export function watchWaitingSaves(): () => void {
   if (typeof window === "undefined" || watching) return () => undefined;
   watching = true;
-  const kick = () => {
-    attempt = 0;
-    void flushWaitingSaves();
-  };
-  const onVisible = () => {
-    if (document.visibilityState === "visible") kick();
-  };
-  window.addEventListener("online", kick);
-  window.addEventListener("focus", kick);
-  document.addEventListener("visibilitychange", onVisible);
-  if (store().read().length > 0) kick();
+  // Another tab may have queued a save.
+  const onStorage = () => startRetry(false);
+  window.addEventListener("storage", onStorage);
+  startRetry(true);
   return () => {
     watching = false;
-    window.removeEventListener("online", kick);
-    window.removeEventListener("focus", kick);
-    document.removeEventListener("visibilitychange", onVisible);
+    stopRetry();
+    window.removeEventListener("storage", onStorage);
   };
 }
 
 export async function stockWrite(url: string, body: unknown, id: string): Promise<Response> {
   try {
-    return await fetch(url, {
+    const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": id },
       body: JSON.stringify(body),
     });
+    if (response.ok) stockPoller.markOnline();
+    return response;
   } catch (error) {
     enqueueSave({ id, url, body });
     throw error;

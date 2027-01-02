@@ -89,8 +89,11 @@ export function StockScan() {
           const { BrowserMultiFormatReader } = await import("@zxing/browser");
           const reader = new BrowserMultiFormatReader();
           if (!videoRef.current) return;
+          // The reader reports the same code many times a second. Look up once per camera start.
+          let handled = false;
           await reader.decodeFromVideoElement(videoRef.current, (result) => {
-            if (result && !stop) {
+            if (result && !stop && !handled) {
+              handled = true;
               const value = result.getText();
               setCode(value);
               void lookup(value);

@@ -1,15 +1,17 @@
 import {
   claimLocation,
   locationsForSession,
+  markCountRecount,
   presentSession,
   recordMonthlyCount,
+  reviewCount,
   setSessionStatus,
   skipSupplySection,
 } from "@/lib/stock/monthly";
 import {
   actorFrom,
   readJson,
-  readStockDocument,
+  stockRead,
   requireStockPerson,
   stockJson,
   storeUnavailable,
@@ -28,19 +30,22 @@ export async function GET(request: Request, ctx: Ctx) {
   if (unavailable) return unavailable;
   const { id } = await ctx.params;
   try {
-    const doc = await readStockDocument();
-    const session = doc.countSessions.find((row) => row.id === normalizeStockId(id));
-    if (!session) return stockJson({ ok: false, error: "Count not found" }, 404);
     const reveal = new URL(request.url).searchParams.get("reveal") === "1" && person.role === "admin";
-    const snapshot = doc.snapshots.find((row) => row.sessionId === session.id) ?? null;
-    return stockJson({
-      ok: true,
-      revision: doc.revision,
-      session: presentSession(session, person.role, reveal || session.status === "finished"),
-      locations: locationsForSession(session),
-      settings: doc.settings,
-      snapshotId: snapshot?.id ?? null,
-    });
+    // The review before Finish always reads the latest stock.
+    return await stockRead(request, (doc) => {
+      const session = doc.countSessions.find((row) => row.id === normalizeStockId(id));
+      if (!session) return stockJson({ ok: false, error: "Count not found" }, 404);
+      const snapshot = doc.snapshots.find((row) => row.sessionId === session.id) ?? null;
+      return stockJson({
+        ok: true,
+        revision: doc.revision,
+        session: presentSession(session, person.role, reveal || session.status === "finished"),
+        locations: locationsForSession(session),
+        settings: doc.settings,
+        snapshotId: snapshot?.id ?? null,
+        review: reveal ? reviewCount(doc, session) : undefined,
+      });
+    }, { fresh: reveal });
   } catch (error) {
     console.error("Monthly count session read failed", error instanceof Error ? error.message : "unknown");
     return stockJson({ ok: false, error: "Could not load the monthly count" }, 502);
@@ -92,6 +97,15 @@ export async function POST(request: Request, ctx: Ctx) {
             line: presentSession(result.value.session, person.role, false).lines.find((row) => row.itemId === result.value.line.itemId),
             session: presentSession(result.value.session, person.role, false),
           },
+        };
+      }
+      if (action === "recount") {
+        const result = markCountRecount(doc, sessionId, String(parsed.body.itemId ?? ""));
+        if (!result.ok) return result;
+        return {
+          ok: true,
+          doc: result.doc,
+          body: { ok: true, session: presentSession(result.value, person.role, false) },
         };
       }
       if (action === "skip-supplies") {

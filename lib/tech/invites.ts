@@ -1,3 +1,5 @@
+import { getBlobText, putBlob, usesBlob } from "@/lib/blob-store";
+import { assertWritableStorage, isReadOnlyStorage } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -28,10 +30,6 @@ function filePath() {
   return path.join(root, BLOB_PATH);
 }
 
-function hasBlobToken() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
-}
-
 function normalizeDoc(parsed: Partial<InviteDocument> | null | undefined): InviteDocument {
   return {
     invites: Array.isArray(parsed?.invites) ? parsed.invites : [],
@@ -42,12 +40,10 @@ function normalizeDoc(parsed: Partial<InviteDocument> | null | undefined): Invit
 }
 
 async function readInvites(): Promise<InviteDocument> {
-  if (hasBlobToken()) {
-    const { get } = await import("@vercel/blob");
-    const result = await get(BLOB_PATH, { access: "private", useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return normalizeDoc(null);
-    const text = await new Response(result.stream).text();
-    if (!text.trim()) return normalizeDoc(null);
+  if (isReadOnlyStorage()) return normalizeDoc(null);
+  if (usesBlob()) {
+    const text = await getBlobText(BLOB_PATH);
+    if (text == null) return normalizeDoc(null);
     return normalizeDoc(JSON.parse(text) as Partial<InviteDocument>);
   }
   try {
@@ -60,15 +56,10 @@ async function readInvites(): Promise<InviteDocument> {
 }
 
 async function writeInvites(doc: InviteDocument): Promise<void> {
+  assertWritableStorage();
   const body = JSON.stringify(doc);
-  if (hasBlobToken()) {
-    const { put } = await import("@vercel/blob");
-    await put(BLOB_PATH, body, {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType: "application/json",
-    });
+  if (usesBlob()) {
+    await putBlob(BLOB_PATH, body);
     return;
   }
   await mkdir(path.dirname(filePath()), { recursive: true });
@@ -97,6 +88,7 @@ function newInvite(personId: string, now: number, ttlMs: number, bootstrap = fal
 }
 
 export async function issueInvite(personId: string, now = Date.now()): Promise<TechInvite> {
+  assertWritableStorage();
   const doc = await readInvites();
   const invite = newInvite(personId, now, INVITE_TTL_MS);
   doc.invites = doc.invites.filter((row) => row.personId !== personId || row.usedAt != null);
@@ -114,6 +106,7 @@ export async function issueFirstAdminInvite(
   now = Date.now(),
 ): Promise<{ ok: true; invite: TechInvite } | { ok: false; reason: "admin-exists" | "not-admin" }> {
   if (!ADMIN_IDS.has(personId)) return { ok: false, reason: "not-admin" };
+  assertWritableStorage();
   const doc = await readInvites();
   if (adminHasSignedIn(doc)) return { ok: false, reason: "admin-exists" };
   const invite = newInvite(personId, now, BOOTSTRAP_INVITE_TTL_MS, true);

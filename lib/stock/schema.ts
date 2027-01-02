@@ -3,7 +3,7 @@
  *
  * This is the one parts list for Neighborhood Golf Carts. It is stored in its
  * own Blob object (`ngc-stock-catalog.json` on Production,
- * `ngc-stock-catalog.preview.json` on Preview). It never writes
+ * `ngc-stock-catalog.preview.json` in a separate preview store). It never writes
  * `ngc-parts-board.json`.
  *
  * QuickBooks stays the dollar record. Phase 1 never writes to QBO. The model
@@ -151,6 +151,11 @@ export type SnapshotLine = {
   valueCents: number;
   countedByName: string | null;
   countedAt: number | null;
+  /** Counted qty plus movements recorded after this item was counted. */
+  finalQty?: number;
+  netAfterCount?: number;
+  /** Movements recorded while this count was open, in Review wording. */
+  changeNote?: string | null;
 };
 
 export type MonthSnapshot = {

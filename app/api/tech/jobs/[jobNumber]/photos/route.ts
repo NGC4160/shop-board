@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readOnlyGuard } from "@/lib/storage-mode";
 import { requireAssignedJob } from "@/lib/tech/job-access";
 import { readTechJobRecord, saveTechPhoto, updateTechJobRecord } from "@/lib/tech/job-store";
 import { postTechJobAttachment, postTechJobNote } from "@/lib/tech/hcp-adapter";
@@ -26,6 +27,8 @@ export async function POST(
   const { jobNumber } = await context.params;
   const access = await requireAssignedJob(request, jobNumber);
   if (access instanceof Response) return access;
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   const kind = String(form?.get("kind") ?? "");

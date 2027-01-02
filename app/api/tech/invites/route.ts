@@ -1,4 +1,5 @@
 import { findPersonById, techRoster } from "@/lib/tech/roster";
+import { readOnlyGuard } from "@/lib/storage-mode";
 import { issueInvite } from "@/lib/tech/invites";
 import { requireAdmin } from "@/lib/tech/request-auth";
 
@@ -21,6 +22,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const admin = requireAdmin(request);
   if (admin instanceof Response) return admin;
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
   const body = (await request.json().catch(() => null)) as { personId?: string } | null;
   const person = body?.personId ? findPersonById(body.personId) : null;
   if (!person) return Response.json({ ok: false, error: "Unknown person" }, { status: 400 });

@@ -3,7 +3,7 @@ import {
   actorFrom,
   presentItem,
   presentMovement,
-  readStockDocument,
+  stockRead,
   readJson,
   requireStockAdmin,
   requireStockPerson,
@@ -27,21 +27,22 @@ export async function GET(request: Request, ctx: Ctx) {
   if (idError) return stockJson({ ok: false, error: idError }, 400);
   const id = normalizeStockId(rawId);
   try {
-    const doc = await readStockDocument();
-    const item = doc.items.find((row) => row.id === id && row.deletedAt == null);
-    if (!item) return stockJson({ ok: false, error: "Item not found" }, 404);
-    return stockJson({
-      ok: true,
-      revision: doc.revision,
-      item: presentItem(item, person.role),
-      history: itemHistory(doc, id).map((row) => ({
-        ...presentMovement(row, person.role),
-        undone: movementUndone(doc, row.id),
-        canUndo: movementCanUndo(doc, row),
-      })),
-      canSeeCosts: person.role === "admin" || person.role === "office" || person.role === "service_manager",
-      canEditCatalog: person.role === "admin",
-      person: { id: person.id, name: person.name, role: person.role },
+    return await stockRead(request, (doc) => {
+      const item = doc.items.find((row) => row.id === id && row.deletedAt == null);
+      if (!item) return stockJson({ ok: false, error: "Item not found" }, 404);
+      return stockJson({
+        ok: true,
+        revision: doc.revision,
+        item: presentItem(item, person.role),
+        history: itemHistory(doc, id).map((row) => ({
+          ...presentMovement(row, person.role),
+          undone: movementUndone(doc, row.id),
+          canUndo: movementCanUndo(doc, row),
+        })),
+        canSeeCosts: person.role === "admin" || person.role === "office" || person.role === "service_manager",
+        canEditCatalog: person.role === "admin",
+        person: { id: person.id, name: person.name, role: person.role },
+      });
     });
   } catch (error) {
     console.error("Stock item read failed", error instanceof Error ? error.message : "unknown");

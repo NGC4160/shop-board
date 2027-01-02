@@ -25,14 +25,8 @@ export function StockHome() {
 
   const load = useCallback(async () => {
     try {
-      const [listRes, lowRes, countRes] = await Promise.all([
-        fetch(`/api/stock?kind=all&q=${encodeURIComponent(q)}`, { cache: "no-store" }),
-        fetch("/api/stock/low?kind=all", { cache: "no-store" }),
-        fetch("/api/stock/count", { cache: "no-store" }),
-      ]);
+      const listRes = await fetch(`/api/stock?kind=all&summary=1&q=${encodeURIComponent(q)}`, { cache: "no-store" });
       const list = await listRes.json();
-      const low = await lowRes.json();
-      const count = await countRes.json();
       if (!listRes.ok) {
         setError(list.error || "Could not load stock. Check your signal and try again.");
         return;
@@ -41,9 +35,9 @@ export function StockHome() {
       setItems((list.items ?? []).slice(0, 8));
       setSuggestions(list.suggestions ?? []);
       setRevision(list.revision ?? null);
-      setLowCount(Array.isArray(low.rows) ? low.rows.length : 0);
-      if (count.session) {
-        const progress = count.session.progress;
+      setLowCount(list.summary?.lowCount ?? 0);
+      const progress = list.summary?.countProgress;
+      if (progress) {
         setCountLabel(`${progress.counted} of ${progress.total} counted`);
       } else {
         setCountLabel("Start or resume this month");

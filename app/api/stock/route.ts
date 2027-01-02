@@ -1,10 +1,12 @@
-import { createItem } from "@/lib/stock/catalog";
+import { createItem, lowStockRows } from "@/lib/stock/catalog";
+import { openSession, sessionProgress } from "@/lib/stock/monthly";
 import {
   actorFrom,
   listPayload,
   parseListQuery,
   presentItem,
-  readStockDocument,
+  stockPollResponse,
+  stockRead,
   requireStockAdmin,
   requireStockPerson,
   stockJson,
@@ -20,13 +22,24 @@ export async function GET(request: Request) {
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
+  const url = new URL(request.url);
+  if (url.searchParams.get("poll") === "1") return stockPollResponse(request);
+  // Pages loaded before this change still ask every 2 seconds. Answer without
+  // a revision so they keep their screen and never cause a storage read.
+  if (url.searchParams.get("revisionOnly") === "1") return stockJson({ ok: true, legacy: true });
   try {
-    const doc = await readStockDocument();
-    const url = new URL(request.url);
-    if (url.searchParams.get("revisionOnly") === "1") {
-      return stockJson({ ok: true, revision: doc.revision, updatedAt: doc.updatedAt });
-    }
-    return stockJson(listPayload(doc, person, parseListQuery(url)));
+    return await stockRead(request, (doc) => {
+      const payload = listPayload(doc, person, parseListQuery(url));
+      if (url.searchParams.get("summary") !== "1") return stockJson(payload);
+      const session = openSession(doc);
+      return stockJson({
+        ...payload,
+        summary: {
+          lowCount: lowStockRows(doc, "all").length,
+          countProgress: session ? sessionProgress(session) : null,
+        },
+      });
+    });
   } catch (error) {
     console.error("Stock read failed", error instanceof Error ? error.message : "unknown");
     return stockJson({ ok: false, error: "Stock store could not be read" }, 502);

@@ -1,5 +1,5 @@
 import { parseInventoryCsv, previewImport } from "@/lib/stock/import";
-import { readJson, readStockDocument, requireStockAdmin, stockJson, storeUnavailable } from "@/lib/stock/http";
+import { readJson, readStockForRequest, requireStockAdmin, stockJson, storeUnavailable } from "@/lib/stock/http";
 import { isStockKind, type StockKind } from "@/lib/stock/schema";
 import { googleAccessToken } from "@/lib/tech/google-auth";
 
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     if (!csv.trim()) return stockJson({ ok: false, error: "CSV text is required" }, 400);
     const parsedCsv = parseInventoryCsv(csv, kind);
     if (!parsedCsv.ok) return stockJson({ ok: false, error: parsedCsv.error }, 400);
-    const doc = await readStockDocument();
+    const doc = await readStockForRequest(request);
     return stockJson({
       ok: true,
       source,

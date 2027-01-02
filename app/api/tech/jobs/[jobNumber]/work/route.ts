@@ -1,5 +1,6 @@
 import { requireAssignedJob } from "@/lib/tech/job-access";
-import { findOpenClock, readTechJobRecord, updateTechJobRecord } from "@/lib/tech/job-store";
+import { readOnlyGuard } from "@/lib/storage-mode";
+import { findOpenClock, readTechJobRecord, readTechJobWithClock, updateTechJobRecord } from "@/lib/tech/job-store";
 import { postTechJobNote } from "@/lib/tech/hcp-adapter";
 import {
   curtisPickupBlock,
@@ -51,11 +52,10 @@ export async function GET(
   const { jobNumber } = await context.params;
   const access = await requireAssignedJob(request, jobNumber);
   if (access instanceof Response) return access;
-  const record = await readTechJobRecord(jobNumber);
+  const { record, openClock: otherClock } = await readTechJobWithClock(jobNumber, access.person.id);
   if (!record.oemLithium && looksLikeOemLithium(`${access.job.cart} ${access.job.complaint}`)) {
     record.oemLithium = true;
   }
-  const otherClock = await findOpenClock(access.person.id);
   return Response.json({
     ok: true,
     record,
@@ -72,6 +72,8 @@ export async function POST(
   const { jobNumber } = await context.params;
   const access = await requireAssignedJob(request, jobNumber);
   if (access instanceof Response) return access;
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
 
