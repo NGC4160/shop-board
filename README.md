@@ -249,6 +249,8 @@ Never write stock test data to `ngc-parts-board.json`. Schema changes use forwar
 
 Local run: `npm install`, `npm run dev`, open [http://localhost:3000/stock](http://localhost:3000/stock). Tests: `npm test`.
 
+House style tokens live in `styles/ngc-theme.css` and the fonts in `styles/ngc-fonts.ts`. Only `/stock` uses them so far. Another tool adopts them by adding the `ngc-theme` class and `ngcFontVariables` to its root element. `lib/stock/screens.test.ts` compares rendered markup with `lib/stock/snapshots/`. After an intended change, run `UPDATE_SNAPSHOTS=1 npm test`.
+
 ### Polling and storage limits
 
 Every repeating check in the browser goes through `lib/poller.ts`. It never runs faster than every 30 seconds, stops while the tab is hidden or offline, and doubles the wait after each error up to 15 minutes.

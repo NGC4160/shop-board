@@ -1,5 +1,7 @@
 "use client";
 
+import { ScanBarcode, Search, SearchX } from "lucide-react";
+import { Empty, ErrorNotice, ItemRow, Loading } from "@/components/stock/stock-ui";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
@@ -44,29 +46,37 @@ export function PickItem({
 
   return (
     <StockShell title={title}>
-      <p className="text-sm text-[#31427a]">{hint}</p>
+      <p className="stock-intro">{hint}</p>
       <Link href={`/stock/scan?next=${action}`} className="stock-action stock-action-scan">
-        <strong>Scan instead</strong>
-        <span>Use the camera if the part has a barcode</span>
+        <ScanBarcode className="stock-action-icon" size={28} aria-hidden />
+        <span className="stock-action-text">
+          <strong>Scan instead</strong>
+          <span>Use the camera if the part has a barcode</span>
+        </span>
       </Link>
-      <label htmlFor="pick-search" className="text-base font-semibold">
-        Search name or part number
-      </label>
-      <input id="pick-search" value={q} onChange={(event) => setQ(event.target.value)} className="h-12 w-full rounded-md px-3" placeholder="Name or part number" />
-      {error ? <p className="text-sm text-[#9b1c1c]">{error}</p> : null}
-      {loading ? <p className="text-sm text-[#31427a]">Loading…</p> : null}
-      {!loading && items.length === 0 ? <p className="text-sm text-[#31427a]">No match. Try another name, or scan.</p> : null}
-      <div className="grid gap-2">
-        {items.map((item) => (
-          <Link key={item.id} href={`/stock/items/${item.id}?do=${action}`} className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4">
-            <div className="flex justify-between gap-2">
-              <p className="font-semibold">{item.name}</p>
-              <span className="text-xl font-semibold">{item.qtyOnHand}</span>
-            </div>
-            <p className="text-sm text-[#31427a]">{item.location || "No shelf listed"}</p>
-          </Link>
-        ))}
+      <div className="stock-field">
+        <label htmlFor="pick-search" className="stock-label">
+          Search name or part number
+        </label>
+        <span className="stock-search">
+          <Search className="stock-search-icon" size={20} aria-hidden />
+          <input id="pick-search" type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Name or part number" />
+        </span>
       </div>
+      {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
+      {loading ? <Loading label="Loading parts…" /> : null}
+      {!loading && !error && items.length === 0 ? (
+        <Empty title={q ? "No match." : "No parts yet."} icon={SearchX}>
+          {q ? "Try another name, or scan." : "An admin can add parts or import a starting list."}
+        </Empty>
+      ) : null}
+      {items.length > 0 ? (
+        <div className="stock-rows stock-rows-2">
+          {items.map((item) => (
+            <ItemRow key={item.id} href={`/stock/items/${item.id}?do=${action}`} name={item.name} partNumber={item.partNumber} detail={item.location || "No shelf listed"} qty={item.qtyOnHand} />
+          ))}
+        </div>
+      ) : null}
     </StockShell>
   );
 }

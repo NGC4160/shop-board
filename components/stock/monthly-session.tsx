@@ -1,5 +1,8 @@
 "use client";
 
+import { CheckCircle2, MapPin } from "lucide-react";
+import { CountReview, type ReviewLine } from "@/components/stock/count-review";
+import { Empty, ErrorNotice, Loading, Notice, PartNumber, Progress } from "@/components/stock/stock-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -35,17 +38,6 @@ type Session = {
 };
 
 type Conflict = { itemId: string; name: string; qty: number; mine: string };
-
-type ReviewLine = {
-  itemId: string;
-  name: string;
-  countedQty: number;
-  currentQty: number;
-  adjustedQty: number;
-  difference: number;
-  stockChanged: boolean;
-  changeNote: string | null;
-};
 
 function draftKey(sessionId: string, itemId: string) {
   return `ngc-stock-count:${sessionId}:${itemId}`;
@@ -228,6 +220,8 @@ export function MonthlyCountSession({ id }: { id: string }) {
       setReviewLines(Array.isArray(body.review) ? body.review : []);
       setMessage("");
       setReview(true);
+    } catch {
+      setError("Could not load the review. Check your signal and try again.");
     } finally {
       setBusy(false);
     }
@@ -248,110 +242,91 @@ export function MonthlyCountSession({ id }: { id: string }) {
         return;
       }
       router.push(`/stock/count/summary/${body.snapshot.id}`);
+    } catch {
+      setError("Could not confirm the finish. Check your signal and try again.");
     } finally {
       setBusy(false);
     }
   }
 
-  const pct = session && session.progress.total > 0 ? Math.round((session.progress.counted / session.progress.total) * 100) : 0;
   const remaining = session ? shelfOrder(session.lines.filter((line) => !line.skipped && line.countedQty == null)) : [];
   const recounts = session?.lines.filter((line) => line.recountNeeded) ?? [];
   const differences = reviewLines.filter((line) => line.difference !== 0 || line.stockChanged);
 
   return (
     <StockShell title={session?.title || "Monthly count"}>
-      {error ? <p className="stock-error rounded-md p-3 text-base">{error}</p> : null}
-      {message && session?.status !== "paused" ? <p className="stock-success rounded-md p-3 text-base">{message}</p> : null}
+      {!session && !error ? <Loading label="Loading this count…" rows={2} /> : null}
+      {error ? <ErrorNotice onRetry={session ? undefined : () => void load()}>{error}</ErrorNotice> : null}
+      {message && session?.status !== "paused" ? (
+        <Notice tone="ok">
+          <p>{message}</p>
+        </Notice>
+      ) : null}
       {conflict ? (
-        <div className="rounded-md border-2 border-[#9a3412] bg-[#ffedd5] p-3 text-base text-[#9a3412]">
-          <p className="font-semibold">
-            Already counted by {conflict.name}: {conflict.qty}
-          </p>
-          <p className="mt-1">Your number {conflict.mine} is still here.</p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" className="h-12 rounded-md bg-[#8cf675] text-[#14245c]" onClick={() => void saveCount(true)}>
-              Keep mine
-            </button>
-            <button type="button" className="h-12 rounded-md border-2 border-[#14245c] bg-white text-[#14245c]" onClick={useTheirs}>
-              Use theirs
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {session?.status === "paused" ? (
-        <p className="rounded-md border-2 border-[#14245c] bg-white p-3 text-base">This count is paused. Tap Resume to keep going.</p>
-      ) : null}
-      {session?.status === "finished" ? (
-        <p className="mt-2 text-base">This count is finished. {snapshotId ? "Opening the summary…" : "Open Past counts for the summary."}</p>
-      ) : null}
-      {session && session.status !== "finished" ? (
-        <>
-          <p className="text-lg font-semibold">
-            {session.progress.counted} of {session.progress.total} counted
-          </p>
-          <div
-            className="h-4 overflow-hidden rounded-full bg-[#eef2f8]"
-            role="progressbar"
-            aria-valuenow={session.progress.counted}
-            aria-valuemin={0}
-            aria-valuemax={session.progress.total}
-          >
-            <div className="h-full bg-[#8cf675]" style={{ width: `${pct}%` }} />
-          </div>
-          <p className="text-base text-[#24366e]">
-            {session.blindCount ? "Expected numbers are hidden." : "Expected numbers are filled in."} {session.progress.remaining} left.{" "}
-            {session.progress.recounts === 1 ? "1 needs a recount." : `${session.progress.recounts} need a recount.`}
-          </p>
-          {review ? (
-            <div className="rounded-xl border-2 border-[#14245c] bg-white p-4">
-              <h2 className="text-2xl">Review differences</h2>
-              <p className="mt-2 text-base">Check these against current stock before the shelf numbers change.</p>
-              {differences.length === 0 ? <p className="mt-2 text-base">No differences. Counted numbers match current stock.</p> : null}
-              <ul className="mt-2 grid gap-3 text-base">
-                {differences.map((line) => (
-                  <li key={line.itemId} className="rounded-md border-2 border-[#9aabc8] p-3">
-                    <p className="font-semibold">{line.name}</p>
-                    <p>
-                      Current stock {line.currentQty}, counted {line.countedQty}
-                      {line.adjustedQty !== line.countedQty ? `, on hand after finish ${line.adjustedQty}` : ""}
-                    </p>
-                    {line.changeNote ? <p className="mt-1 font-semibold text-[#9a3412]">{line.changeNote}</p> : null}
-                    {line.difference !== 0 ? (
-                      <p className="mt-1">
-                        Difference {line.difference > 0 ? "+" : ""}
-                        {line.difference}
-                      </p>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white"
-                      onClick={() => {
-                        void post({ action: "recount", itemId: line.itemId }).then((payload) => {
-                          if (!payload) return;
-                          setReview(false);
-                          setActiveId(line.itemId);
-                          setQty("");
-                        });
-                      }}
-                    >
-                      Recount
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button type="button" disabled={busy} onClick={() => void finish()} className="mt-4 h-14 w-full rounded-md bg-[#14245c] text-white">
-                {busy ? "Saving…" : "Confirm and apply"}
+        <Notice
+          tone="warn"
+          role="alert"
+          action={
+            <div className="stock-pair">
+              <button type="button" className="stock-btn stock-btn-apply" onClick={() => void saveCount(true)}>
+                Keep mine
               </button>
-              <button type="button" onClick={() => setReview(false)} className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
-                Go back
+              <button type="button" className="stock-btn stock-btn-secondary" onClick={useTheirs}>
+                Use theirs
               </button>
             </div>
+          }
+        >
+          <p className="stock-strong">
+            Already counted by {conflict.name}: {conflict.qty}
+          </p>
+          <p>Your number {conflict.mine} is still here.</p>
+        </Notice>
+      ) : null}
+      {session?.status === "paused" ? (
+        <Notice tone="info">
+          <p>This count is paused. Tap Resume to keep going.</p>
+        </Notice>
+      ) : null}
+      {session?.status === "finished" ? (
+        <Notice tone="info">
+          <p>This count is finished. {snapshotId ? "Opening the summary…" : "Open Past counts for the summary."}</p>
+        </Notice>
+      ) : null}
+      {session && session.status !== "finished" ? (
+        <div className="stock-form stock-stack">
+          <div className="stock-stack-tight">
+            <p className="stock-strong stock-num">
+              {session.progress.counted} of {session.progress.total} counted
+            </p>
+            <Progress counted={session.progress.counted} total={session.progress.total} />
+            <p className="stock-muted">
+              {session.blindCount ? "Expected numbers are hidden." : "Expected numbers are filled in."} {session.progress.remaining} left.{" "}
+              {session.progress.recounts === 1 ? "1 needs a recount." : `${session.progress.recounts} need a recount.`}
+            </p>
+          </div>
+          {review ? (
+            <CountReview
+              differences={differences}
+              partNumbers={Object.fromEntries(session.lines.map((line) => [line.itemId, line.partNumber]))}
+              busy={busy}
+              onRecount={(itemId) => {
+                void post({ action: "recount", itemId }).then((payload) => {
+                  if (!payload) return;
+                  setReview(false);
+                  setActiveId(itemId);
+                  setQty("");
+                });
+              }}
+              onApply={() => void finish()}
+              onBack={() => setReview(false)}
+            />
           ) : session.status === "paused" ? (
-            <div className="rounded-xl border-2 border-[#14245c] bg-white p-4">
-              <p className="font-semibold">Paused.</p>
+            <div className="stock-card stock-stack">
+              <p className="stock-strong">Paused.</p>
               <button
                 type="button"
-                className="mt-3 h-12 w-full rounded-md bg-[#8cf675] text-[#14245c]"
+                className="stock-btn stock-btn-primary stock-btn-lg"
                 onClick={() => {
                   setMessage("");
                   void post({ action: "resume" });
@@ -362,91 +337,92 @@ export function MonthlyCountSession({ id }: { id: string }) {
             </div>
           ) : current ? (
             <form
-              className="stock-form rounded-xl border-2 border-[#14245c] bg-white p-4"
+              className="stock-card stock-card-focus stock-stack"
               onSubmit={(event) => {
                 event.preventDefault();
                 void saveCount(Boolean(conflict));
               }}
             >
-              <p className="text-base text-[#24366e]">
-                {current.kind === "supply" ? "Shop supplies" : "Parts"} · {current.location}
-              </p>
-              <h2 className="text-2xl">{current.name}</h2>
-              <p className="text-base">{current.partNumber || "No part number"}</p>
-              {current.expectedQty != null ? <p className="text-base">Expected {current.expectedQty}</p> : null}
-              {current.recountNeeded && !conflict ? (
-                <p className="mt-2 text-base text-[#9a3412]">Please recount this one. The first number was far from the books.</p>
-              ) : null}
-              <div className="mt-3">
-                <QtyPad
-                  inputId="monthly-qty"
-                  focusKey={`${current.itemId}-${focusTick}`}
-                  value={qty}
-                  onChange={(next) => {
-                    setQty(next);
-                    window.localStorage.setItem(draftKey(id, current.itemId), next);
-                  }}
-                  onEnter={() => void saveCount(Boolean(conflict))}
-                  label="Number on the shelf"
-                />
+              <div className="stock-stack-tight">
+                <p className="stock-shelf">
+                  <MapPin size={18} aria-hidden />
+                  <span>
+                    {current.kind === "supply" ? "Shop supplies" : "Parts"} · {current.location}
+                  </span>
+                </p>
+                <h2 className="stock-h2">{current.name}</h2>
+                <p className="stock-muted">
+                  <PartNumber value={current.partNumber} />
+                </p>
+                {current.expectedQty != null ? <p className="stock-text stock-num">Expected {current.expectedQty}</p> : null}
               </div>
+              {current.recountNeeded && !conflict ? (
+                <Notice tone="warn">
+                  <p>Please recount this one. The first number was far from the books.</p>
+                </Notice>
+              ) : null}
+              <QtyPad
+                inputId="monthly-qty"
+                focusKey={`${current.itemId}-${focusTick}`}
+                value={qty}
+                onChange={(next) => {
+                  setQty(next);
+                  window.localStorage.setItem(draftKey(id, current.itemId), next);
+                }}
+                onEnter={() => void saveCount(Boolean(conflict))}
+                label="Number on the shelf"
+              />
               {conflict ? null : (
-                <button type="submit" disabled={busy || qty === ""} className="mt-4 h-14 w-full rounded-md bg-[#8cf675] text-[#14245c] disabled:opacity-50">
+                <button type="submit" disabled={busy || qty === ""} className="stock-btn stock-btn-primary stock-btn-lg">
                   {busy ? "Saving…" : "Save and next"}
                 </button>
               )}
             </form>
+          ) : session.progress.total === 0 ? (
+            <Empty title="Nothing to count.">This count has no items in it.</Empty>
           ) : (
-            <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
-              <p className="font-semibold">Every item is counted.</p>
-              <p className="mt-1 text-base">Review the differences, then finish.</p>
-            </div>
+            <Empty title="Every item is counted." icon={CheckCircle2}>
+              Review the differences, then finish.
+            </Empty>
           )}
           {remaining.length > 0 ? (
-            <section className="mt-4">
-              <h2 className="text-xl">Not counted yet</h2>
-              <p className="mt-2 text-base font-semibold">Parts</p>
-              <ul className="mt-1 grid gap-1 text-base">
-                {remaining
-                  .filter((line) => line.kind === "part")
-                  .map((line) => (
-                    <li key={line.itemId}>
-                      {line.name} · {line.location}
-                    </li>
-                  ))}
-              </ul>
-              {remaining.some((line) => line.kind === "supply") ? (
-                <>
-                  <p className="mt-3 text-base font-semibold">Shop supplies</p>
-                  <ul className="mt-1 grid gap-1 text-base">
-                    {remaining
-                      .filter((line) => line.kind === "supply")
-                      .map((line) => (
+            <section className="stock-section">
+              <h2 className="stock-h2 stock-h2-rule">Not counted yet</h2>
+              {(["part", "supply"] as const).map((kind) => {
+                const rows = remaining.filter((line) => line.kind === kind);
+                if (rows.length === 0) return null;
+                return (
+                  <div key={kind} className="stock-stack-tight">
+                    <h3 className="stock-h3">{kind === "supply" ? "Shop supplies" : "Parts"}</h3>
+                    <ul className="stock-list">
+                      {rows.map((line) => (
                         <li key={line.itemId}>
-                          {line.name} · {line.location}
+                          <span className="stock-text">{line.name}</span>
+                          <span className="stock-muted">{line.location}</span>
                         </li>
                       ))}
-                  </ul>
-                </>
-              ) : null}
+                    </ul>
+                  </div>
+                );
+              })}
             </section>
           ) : null}
           {recounts.length > 0 ? (
-            <section className="mt-4">
-              <h2 className="text-xl">Needs a recount</h2>
-              <ul className="mt-2 grid gap-1 text-base text-[#9a3412]">
+            <section className="stock-section">
+              <h2 className="stock-h2 stock-h2-rule">Needs a recount</h2>
+              <ul className="stock-list">
                 {recounts.map((line) => (
-                  <li key={line.itemId}>
+                  <li key={line.itemId} className="stock-text stock-text-warn">
                     {line.name} · counted by {line.countedByName}
                   </li>
                 ))}
               </ul>
             </section>
           ) : null}
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className={admin ? "stock-pair" : "stock-buttons"}>
             <button
               type="button"
-              className="h-12 rounded-md border-2 border-[#14245c] bg-white"
+              className="stock-btn stock-btn-secondary"
               onClick={() => {
                 setMessage("");
                 void post({ action: session.status === "paused" ? "resume" : "pause" });
@@ -459,7 +435,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
                 type="button"
                 disabled={busy || session.progress.remaining > 0 || session.progress.recounts > 0}
                 onClick={() => void openReview()}
-                className="h-12 rounded-md bg-[#14245c] text-white disabled:opacity-50"
+                className="stock-btn stock-btn-primary"
               >
                 Finish count
               </button>
@@ -470,7 +446,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
               Skip shop supplies
             </button>
           ) : null}
-        </>
+        </div>
       ) : null}
       <Link href="/stock/count" className="stock-link">
         Back to monthly count

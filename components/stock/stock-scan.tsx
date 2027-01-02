@@ -1,11 +1,13 @@
 "use client";
 
+import { Camera, SearchX } from "lucide-react";
+import { Empty, ErrorNotice, ItemRow, Loading } from "@/components/stock/stock-ui";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
 
-type Item = { id: string; name: string; qtyOnHand: number; location: string };
+type Item = { id: string; name: string; partNumber: string; qtyOnHand: number; location: string };
 
 export function StockScan() {
   const router = useRouter();
@@ -18,11 +20,19 @@ export function StockScan() {
   const [hint, setHint] = useState("Type the barcode, or use the camera if this phone has one.");
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraKey, setCameraKey] = useState(0);
+  const [looking, setLooking] = useState(false);
+  const [missing, setMissing] = useState(false);
 
   const lookup = useCallback(
     async (value: string) => {
       const trimmed = value.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        setError("Type a barcode or part number first.");
+        return;
+      }
+      setLooking(true);
+      setMissing(false);
+      setError("");
       try {
         const response = await fetch(`/api/stock/scan?code=${encodeURIComponent(trimmed)}`, { cache: "no-store" });
         const body = await response.json();
@@ -36,10 +46,12 @@ export function StockScan() {
           const id = body.items[0].id as string;
           router.push(next ? `/stock/items/${id}?do=${next}` : `/stock/items/${id}`);
         } else if ((body.items ?? []).length === 0) {
-          setHint("No part has that barcode. Search by name, or add the barcode on the item.");
+          setMissing(true);
         }
       } catch {
         setError("Could not look up that barcode. Check your signal and try again.");
+      } finally {
+        setLooking(false);
       }
     },
     [next, router],
@@ -114,44 +126,70 @@ export function StockScan() {
 
   return (
     <StockShell title="Scan">
-      <p className="stock-intro text-base text-[#24366e]">{hint}</p>
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void lookup(code);
-        }}
-      >
-        <label htmlFor="scan-code" className="sr-only">
-          Barcode or part number
-        </label>
-        <input
-          id="scan-code"
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          className="h-12 min-w-0 flex-1 rounded-md px-3"
-          placeholder="Barcode or part number"
-        />
-        <button type="submit" className="h-12 rounded-md bg-[#8cf675] px-4 text-[#14245c]">
-          Find
+      <div className="stock-form stock-stack">
+        <p className="stock-intro">{hint}</p>
+        <form
+          className="stock-field"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void lookup(code);
+          }}
+        >
+          <label htmlFor="scan-code" className="stock-label">
+            Barcode or part number
+          </label>
+          <div className="stock-inline">
+            <input
+              id="scan-code"
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              className="stock-input stock-code-input"
+              placeholder="Type the code"
+              autoComplete="off"
+            />
+            <button type="submit" disabled={looking} className="stock-btn stock-btn-primary">
+              {looking ? "Finding…" : "Find"}
+            </button>
+          </div>
+        </form>
+        {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+        {looking ? <Loading label="Looking up that code…" rows={1} /> : null}
+        {missing && !looking && !error ? (
+          <Empty
+            title="No part has that barcode."
+            icon={SearchX}
+            action={
+              <Link href="/stock/parts" className="stock-btn stock-btn-secondary stock-btn-fit">
+                Search the parts list
+              </Link>
+            }
+          >
+            Search by name, or add the barcode on the item.
+          </Empty>
+        ) : null}
+        {items.length > 0 && !looking ? (
+          <div className="stock-rows">
+            {items.map((item) => (
+              <ItemRow
+                key={item.id}
+                href={next ? `/stock/items/${item.id}?do=${next}` : `/stock/items/${item.id}`}
+                name={item.name}
+                partNumber={item.partNumber}
+                detail={item.location || "No shelf listed"}
+                qty={item.qtyOnHand}
+              />
+            ))}
+          </div>
+        ) : null}
+        {cameraOn ? (
+          <video ref={videoRef} className="stock-video" playsInline muted />
+        ) : (
+          <video ref={videoRef} className="hidden" playsInline muted />
+        )}
+        <button type="button" className="stock-btn stock-btn-secondary" onClick={() => setCameraKey((value) => value + 1)}>
+          <Camera size={20} aria-hidden />
+          Try camera again
         </button>
-      </form>
-      {cameraOn ? (
-        <video ref={videoRef} className="max-h-64 w-full rounded-xl bg-black object-cover" playsInline muted />
-      ) : (
-        <video ref={videoRef} className="hidden" playsInline muted />
-      )}
-      <button type="button" className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white" onClick={() => setCameraKey((value) => value + 1)}>
-        Try camera again
-      </button>
-      {error ? <p className="stock-error rounded-md p-3 text-base">{error}</p> : null}
-      <div className="grid gap-2">
-        {items.map((item) => (
-          <Link key={item.id} href={next ? `/stock/items/${item.id}?do=${next}` : `/stock/items/${item.id}`} className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
-            <p className="font-semibold">{item.name}</p>
-            <p className="text-base text-[#24366e]">{item.location}</p>
-          </Link>
-        ))}
       </div>
     </StockShell>
   );

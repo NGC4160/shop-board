@@ -1,13 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { CheckCircle2 } from "lucide-react";
+import { Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
 import { useCallback, useEffect, useState } from "react";
-import { StockShell, stockStatus } from "@/components/stock/stock-shell";
+import { StockShell } from "@/components/stock/stock-shell";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 type Row = {
   suggestedOrderQty: number;
-  item: { id: string; name: string; qtyOnHand: number; location: string; lowStock: boolean; kind: string };
+  item: { id: string; name: string; partNumber: string; qtyOnHand: number; location: string; lowStock: boolean; kind: string };
 };
 
 export function StockLow() {
@@ -42,28 +43,32 @@ export function StockLow() {
 
   return (
     <StockShell title="Low stock">
-      <p className="text-sm text-[#31427a]">These are at or below the shelf minimum. The order number is the suggested buy.</p>
-      {error ? <p className="text-sm text-[#9b1c1c]">{error}</p> : null}
-      {loading ? <p className="text-sm text-[#31427a]">Checking the shelves…</p> : null}
-      {!loading && rows.length === 0 ? <p className="text-sm text-[#31427a]">Nothing is low right now. Nice work.</p> : null}
-      <div className="stock-card-grid grid gap-3">
-        {rows.map((row) => {
-          const status = stockStatus(row.item.qtyOnHand, row.item.lowStock);
-          return (
-            <Link key={row.item.id} href={`/stock/items/${row.item.id}`} className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4">
-              <div className="flex justify-between gap-2">
-                <p className="font-semibold">{row.item.name}</p>
-                <span className="text-xl font-semibold">{row.item.qtyOnHand}</span>
-              </div>
-              <p className="text-sm text-[#31427a]">
-                {row.item.kind === "supply" ? "Shop supply" : "Part"} · {row.item.location || "No shelf listed"}
-              </p>
-              <span className={`stock-chip mt-2 ${status.className}`}>{status.label}</span>
-              <p className="mt-2 text-sm font-semibold">Order {row.suggestedOrderQty}</p>
-            </Link>
-          );
-        })}
-      </div>
+      <p className="stock-intro">These are at or below the shelf minimum. The order number is the suggested buy.</p>
+      {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
+      {loading ? <Loading label="Checking the shelves…" /> : null}
+      {!loading && !error && rows.length === 0 ? (
+        <Empty title="Nothing is low right now." icon={CheckCircle2}>
+          Nice work.
+        </Empty>
+      ) : null}
+      {rows.length > 0 ? (
+        <div className="stock-rows stock-rows-2">
+          {rows.map((row) => (
+            <ItemRow
+              key={row.item.id}
+              href={`/stock/items/${row.item.id}`}
+              name={row.item.name}
+              partNumber={row.item.partNumber}
+              detail={`${row.item.kind === "supply" ? "Shop supply" : "Part"} · ${row.item.location || "No shelf listed"}`}
+              qty={row.item.qtyOnHand}
+              qtyLabel="on hand"
+            >
+              <StatusChip qty={row.item.qtyOnHand} low={row.item.lowStock} />
+              <span className="stock-strong stock-num">Order {row.suggestedOrderQty}</span>
+            </ItemRow>
+          ))}
+        </div>
+      ) : null}
     </StockShell>
   );
 }

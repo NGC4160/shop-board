@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useState } from "react";
+import { ErrorNotice, Loading } from "@/components/stock/stock-ui";
 import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
 
 function NewForm() {
@@ -19,6 +20,7 @@ function NewForm() {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
+    setError("");
     try {
       const response = await fetch("/api/stock", {
         method: "POST",
@@ -31,6 +33,8 @@ function NewForm() {
         return;
       }
       router.push(`/stock/items/${body.item.id}`);
+    } catch {
+      setError("Could not add that item. Check your signal and try again.");
     } finally {
       setBusy(false);
     }
@@ -38,26 +42,29 @@ function NewForm() {
 
   return (
     <StockShell title={kind === "supply" ? "Add supply" : "Add part"}>
-      <form onSubmit={(event) => void submit(event)} className="grid gap-3">
-        <label className="text-sm">
-          Name
-          <input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3" />
+      <form onSubmit={(event) => void submit(event)} className="stock-card stock-form stock-stack">
+        <label className="stock-field">
+          <span className="stock-label">Name</span>
+          <input value={name} onChange={(event) => setName(event.target.value)} className="stock-input" autoComplete="off" />
         </label>
-        <label className="text-sm">
-          Part number
-          <input value={partNumber} onChange={(event) => setPartNumber(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3" />
+        <label className="stock-field">
+          <span className="stock-label">Part number</span>
+          <input value={partNumber} onChange={(event) => setPartNumber(event.target.value)} className="stock-input stock-code-input" autoComplete="off" />
         </label>
-        <label className="text-sm">
-          Shelf
-          <input value={location} onChange={(event) => setLocation(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3" />
+        <label className="stock-field">
+          <span className="stock-label">Shelf</span>
+          <input value={location} onChange={(event) => setLocation(event.target.value)} className="stock-input" autoComplete="off" />
         </label>
-        {error ? <p className="text-sm text-[#9b1c1c]">{error}</p> : null}
-        <button type="submit" disabled={busy} className="h-14 rounded-md bg-[#8cf675] text-[#182b6d]">
-          Save
-        </button>
-        <Link href={kind === "supply" ? "/stock/supplies" : "/stock/parts"} className="flex h-12 items-center justify-center rounded-md border-2 border-[#14245c] bg-white">
-          Cancel
-        </Link>
+        <p className="stock-muted">New items start at 0 on hand. Receive or count it after saving.</p>
+        {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+        <div className="stock-buttons">
+          <button type="submit" disabled={busy} className="stock-btn stock-btn-primary stock-btn-lg">
+            {busy ? "Saving…" : "Save"}
+          </button>
+          <Link href={kind === "supply" ? "/stock/supplies" : "/stock/parts"} className="stock-btn stock-btn-secondary">
+            Cancel
+          </Link>
+        </div>
       </form>
     </StockShell>
   );
@@ -65,7 +72,13 @@ function NewForm() {
 
 export function StockNew() {
   return (
-    <Suspense fallback={<p>Loading…</p>}>
+    <Suspense
+      fallback={
+        <div className="stock-frame stock-body">
+          <Loading label="Loading…" rows={1} />
+        </div>
+      }
+    >
       <NewForm />
     </Suspense>
   );

@@ -1,0 +1,75 @@
+<main id="stock-main" class="stock-main">
+<p class="stock-intro">Scan a part, or tap Receive, Use, or Count. Receive and Use start at 1. Count starts at the number on the shelf.</p>
+<div class="stock-actions">
+<a class="stock-action stock-action-scan" href="/stock/scan">
+<svg class="lucide lucide-scan-barcode stock-action-icon"/>
+<span class="stock-action-text">
+<strong>Scan</strong>
+<span>Find a part with the phone camera</span>
+</span>
+</a>
+<a class="stock-action" href="/stock/receive">
+<svg class="lucide lucide-package-plus stock-action-icon"/>
+<span class="stock-action-text">
+<strong>Receive</strong>
+<span>Stock just came in</span>
+</span>
+</a>
+<a class="stock-action" href="/stock/use">
+<svg class="lucide lucide-package-minus stock-action-icon"/>
+<span class="stock-action-text">
+<strong>Use</strong>
+<span>Pulled for a job</span>
+</span>
+</a>
+<a class="stock-action" href="/stock/shelf-count">
+<svg class="lucide lucide-hash stock-action-icon"/>
+<span class="stock-action-text">
+<strong>Count</strong>
+<span>Count one item</span>
+</span>
+</a>
+<a class="stock-action" href="/stock/count">
+<svg class="lucide lucide-clipboard-check stock-action-icon"/>
+<span class="stock-action-text">
+<strong>Monthly count</strong>
+<span>Checking…</span>
+</span>
+</a>
+<a class="stock-action" href="/stock/low">
+<svg class="lucide lucide-triangle-alert stock-action-icon"/>
+<span class="stock-action-text">
+<strong>Low stock</strong>
+<span>Checking…</span>
+</span>
+</a>
+</div>
+<label class="stock-field">
+<span class="stock-label">Find by name or part number</span>
+<span class="stock-search">
+<svg class="lucide lucide-search stock-search-icon"/>
+<input type="search" class="stock-input" placeholder="Fuse, cable, José…" value=""/>
+</span>
+</label>
+<div class="stock-loading" role="status" aria-live="polite">
+<p class="stock-muted">Loading the list…</p>
+<div class="stock-skeleton" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+</div>
+<div class="stock-skeleton" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+</div>
+<div class="stock-skeleton" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+</div>
+</div>
+</main>
