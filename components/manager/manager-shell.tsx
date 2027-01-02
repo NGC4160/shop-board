@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { GuardrailNote } from "@/components/manager/guardrail-note";
+import { InventoryLink } from "@/components/shop/inventory-link";
 
 type SessionPerson = { id: string; name: string; role: string };
 
@@ -77,6 +78,7 @@ export function ManagerShell({
         </button>
       </header>
       <nav className="grid grid-cols-2 gap-2">
+        {pathname === home ? <InventoryLink /> : null}
         {[
           { href: home, label: area === "office" ? "Threads" : "Board" },
           { href: `${home}/threads`, label: "Inbox" },

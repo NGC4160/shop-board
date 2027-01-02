@@ -233,6 +233,8 @@ Do not seed inventory from this app. Adding the live Inventory lines is a data s
 Phone and computer parts list for the shop. This is separate from `/inventory` and from `GET /api/parts`. It lives at `/stock` and uses the same invite login as `/tech`.
 
 - Sign in at `/tech/login?next=/stock`. Local `next dev` can use the roster buttons.
+- An NGC Inventory button on the `/manager`, `/office`, and `/tech` home screens and on `/parts` opens it.
+- **Add to Home Screen** installs it as "NGC Inventory" with the NGC logo (`public/ngc-inventory.webmanifest`, icons in `public/brand/inventory-icon-*.png`). On iPhone the installed app keeps its own sign-in. Sessions last 7 days, so inside the installed app the sign-in screen takes a pasted invite link.
 - Home has Scan, Receive, Use, Monthly count, and Low stock. Low stock lists parts first, then shop supplies.
 - Parts and shop supplies are separate lists. Anyone signed in can receive, use, count, and scan.
 - Costs show for admin, office, and service manager. Techs do not see costs.

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast, Toaster } from "sonner";
-import { Plus, X } from "lucide-react";
+import { Boxes, Plus, X } from "lucide-react";
 import {
   PART_STATUSES,
   destinationLabel,
@@ -158,6 +158,14 @@ export function PartsApp() {
         style={{ height: "auto", minHeight: Math.max(40, refreshing ? 44 : pull) }}
       >
         <BoardNav current="parts" />
+        {/* A full page load, so the router never reuses a redirect to sign-in. */}
+        <a
+          href="/stock"
+          className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-sm border border-accent bg-accent px-3 text-sm font-semibold text-accent-ink hover:opacity-90 sm:h-8 sm:w-auto"
+        >
+          <Boxes className="size-4" aria-hidden />
+          Open NGC Inventory
+        </a>
         <label className="parts-filter">
           <span className="sr-only">Filter by status</span>
           <select
@@ -187,7 +195,7 @@ export function PartsApp() {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Destination or job #"
-          className="h-8 min-w-0 w-full basis-full rounded-sm border border-border bg-background px-2 text-sm text-foreground sm:flex-1 sm:basis-auto"
+          className="h-8 min-w-0 w-full basis-full rounded-sm border border-border bg-background px-2 text-sm text-foreground sm:flex-1 sm:basis-48"
         />
         <p className="hidden min-w-0 truncate md:block" role="status" aria-live="polite">
           {refreshLabel}

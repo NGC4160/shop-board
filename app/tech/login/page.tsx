@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
+import { PasteInvite, useInstalledApp } from "@/components/stock/paste-invite";
 import { PlainPage } from "@/components/stock/plain-page";
 import { Loading, Notice } from "@/components/stock/stock-ui";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -18,6 +19,7 @@ function LoginForm() {
   const [roster, setRoster] = useState<RosterRow[]>([]);
   const [mock, setMock] = useState(false);
   const [busy, setBusy] = useState(false);
+  const installed = useInstalledApp();
 
   useEffect(() => {
     void fetch("/api/tech/session")
@@ -79,27 +81,30 @@ function LoginForm() {
       title={isStockPath(params.get("next")) ? `${STOCK_APP_NAME} sign-in` : "Tech sign-in"}
       intro="Private app. Each person signs in with their own invite from management. No shared passwords."
     >
-      <form onSubmit={(event) => void requestLink(event)} className="stock-card stock-stack">
-        <div className="stock-field">
-          <label className="stock-label" htmlFor="email">
-            Work email
-          </label>
-          <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="stock-input" autoComplete="email" />
-        </div>
-        <button type="submit" disabled={busy} className="stock-btn stock-btn-primary stock-btn-lg">
-          Continue
-        </button>
-        {message ? (
-          <Notice tone="info">
-            <p>{message}</p>
-          </Notice>
-        ) : null}
-        {link ? (
-          <a href={link} className="stock-link stock-link-wrap">
-            {link}
-          </a>
-        ) : null}
-      </form>
+      {installed ? <PasteInvite next={params.get("next")} /> : null}
+      {installed && !mock ? null : (
+        <form onSubmit={(event) => void requestLink(event)} className="stock-card stock-stack">
+          <div className="stock-field">
+            <label className="stock-label" htmlFor="email">
+              Work email
+            </label>
+            <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="stock-input" autoComplete="email" />
+          </div>
+          <button type="submit" disabled={busy} className="stock-btn stock-btn-primary stock-btn-lg">
+            Continue
+          </button>
+          {message ? (
+            <Notice tone="info">
+              <p>{message}</p>
+            </Notice>
+          ) : null}
+          {link ? (
+            <a href={link} className="stock-link stock-link-wrap">
+              {link}
+            </a>
+          ) : null}
+        </form>
+      )}
       {mock ? (
         <div className="stock-card stock-stack-tight">
           <p className="stock-muted">{TEST_SIGN_IN_NOTE}</p>
