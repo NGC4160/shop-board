@@ -25,7 +25,7 @@ import { ImportPreviewRows, StockImport } from "../../components/stock/stock-imp
 import { StockItemPage } from "../../components/stock/stock-item";
 import { StockList } from "../../components/stock/stock-list";
 import { LowStockSections, StockLow, type LowRow } from "../../components/stock/stock-low";
-import { StockNew } from "../../components/stock/stock-new";
+import { NextNgcNumber, StockNew } from "../../components/stock/stock-new";
 import { StockScan } from "../../components/stock/stock-scan";
 import { Difference, Empty, ErrorNotice, Figures, ItemRow, Notice, Progress, Reason, ReasonChips, StatusChip } from "../../components/stock/stock-ui";
 import { lowStockRows } from "./catalog.ts";
@@ -88,7 +88,7 @@ const SCREENS: [string, ReactElement, RegExp][] = [
   ["session", h(MonthlyCountSession, { id: "c1" }), /Loading this count/],
   ["summary", h(MonthlySummary, { id: "s1" }), /Loading the summary/],
   ["scan", h(StockScan), /Type the barcode/],
-  ["new", h(StockNew), /New items start at 0/],
+  ["new", h(StockNew), /Leave Starting count blank to start at 0\./],
   ["import", h(StockImport), /Nothing to review yet/],
 ];
 
@@ -200,6 +200,22 @@ describe("NGC and vendor numbers on screen", () => {
     const html = render(h(ItemRow, { href: "/x", name: fuse.name, numbers: fuse, query: "4410", detail: "A", qty: 4 }));
     assert.match(html, /<span class="stock-ngc">NGC-P-00001<\/span>/);
     assert.match(html, /EX-4410<\/span> \+1 more/);
+  });
+
+  it("offers a starting count and reorder point on both add forms", () => {
+    for (const [kind, title, prefix] of [["part", "Add part", "NGC-P-"], ["supply", "Add supply", "NGC-S-"]] as const) {
+      const html = render(h(StockNew), "/stock/new", `kind=${kind}`);
+      assert.match(html, new RegExp(`<h1[^>]*>${title}</h1>`));
+      assert.match(html, /Vendor part number \(optional\)/);
+      assert.match(html, /Starting count \(optional\)/);
+      assert.match(html, /aria-label="Increase quantity"/);
+      assert.match(html, /<input id="new-count" inputMode="numeric"[^>]*value=""/);
+      assert.match(html, /Reorder at \(optional\)/);
+      assert.match(html, /<input id="new-reorder"[^>]*inputMode="numeric"/);
+      assert.ok(html.includes(prefix));
+      assert.doesNotMatch(html, /New items start at 0/);
+      assert.match(render(h(NextNgcNumber, { kind, value: `${prefix}00006` })), new RegExp(`${prefix}00006</span><span[^>]*>Assigned when you save`));
+    }
   });
 
   it("previews assigned numbers on import", () => {

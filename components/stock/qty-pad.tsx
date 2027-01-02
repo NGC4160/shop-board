@@ -17,6 +17,8 @@ export function QtyPad({
   onEnter,
   focusKey,
   steady = false,
+  manual = false,
+  describedBy,
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -26,6 +28,9 @@ export function QtyPad({
   focusKey?: string | number;
   /** Never move the page on focus unless the field is offscreen. */
   steady?: boolean;
+  /** One field among several: no automatic focus, and Enter submits the form as usual. */
+  manual?: boolean;
+  describedBy?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const current = Number(value);
@@ -33,10 +38,10 @@ export function QtyPad({
 
   useEffect(() => {
     const input = inputRef.current;
-    if (!input || steady) return;
+    if (!input || steady || manual) return;
     input.focus();
     input.select();
-  }, [focusKey, inputId, steady]);
+  }, [focusKey, inputId, steady, manual]);
 
   useLayoutEffect(() => {
     const input = inputRef.current;
@@ -60,10 +65,11 @@ export function QtyPad({
           inputMode="numeric"
           autoComplete="off"
           enterKeyHint={steady ? "next" : undefined}
+          aria-describedby={describedBy}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") {
+            if (event.key === "Enter" && !manual) {
               event.preventDefault();
               onEnter?.();
             }

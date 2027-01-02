@@ -26,6 +26,7 @@ import {
   type StockMovement,
 } from "@/lib/stock/schema";
 import { parseCostCents } from "@/lib/stock/money";
+import { parseWholeQty, STARTING_COUNT_REASON } from "@/lib/stock/new-item";
 import { activeCrossRefs, crossRefLabel, nextNgcNumber, ngcCounters, parseNgcNumber, samePartNumber, withCrossRefs } from "@/lib/stock/numbers";
 import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
 
@@ -212,6 +213,35 @@ export function createItem(
     now,
   );
   return { ok: true, doc: nextDoc, value: item };
+}
+
+/**
+ * Creates an item from the Add form. A starting count is its own movement in
+ * the same document, so both land in one write.
+ */
+export function createItemWithCount(
+  doc: StockDocument,
+  draft: ItemDraft & { startingCount?: unknown; reorderAt?: unknown },
+  actor: StockActor,
+  idempotencyKey: string,
+  now = Date.now(),
+): CatalogResult<StockItem> {
+  const { startingCount, reorderAt, ...rest } = draft;
+  const start = parseWholeQty(startingCount, "Starting count");
+  if (!start.ok) return { ok: false, error: start.error, status: 400 };
+  const reorder = parseWholeQty(reorderAt, "Reorder at");
+  if (!reorder.ok) return { ok: false, error: reorder.error, status: 400 };
+  const created = createItem(
+    doc,
+    { ...rest, ...(reorderAt !== undefined ? { minOnHand: reorder.value } : {}), ...(start.value != null ? { qtyOnHand: 0 } : {}) },
+    actor,
+    idempotencyKey,
+    now,
+  );
+  if (!created.ok || start.value == null) return created;
+  const counted = countStock(created.doc, created.value.id, start.value, STARTING_COUNT_REASON, actor, idempotencyKey, now);
+  if (!counted.ok) return counted;
+  return { ok: true, doc: { ...counted.doc, revision: created.doc.revision }, value: counted.value.item };
 }
 
 export function editItem(
@@ -593,7 +623,8 @@ export function findByBarcode(doc: StockDocument, barcode: string): StockItem[] 
 }
 
 export function itemHistory(doc: StockDocument, itemId: string): StockMovement[] {
-  return doc.movements.filter((row) => row.itemId === itemId).sort((a, b) => b.createdAt - a.createdAt);
+  // Reversed first so that, within the same millisecond, the later entry leads.
+  return doc.movements.filter((row) => row.itemId === itemId).reverse().sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export function lowStockRows(doc: StockDocument, kind?: StockKind | "all") {

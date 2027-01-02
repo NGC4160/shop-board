@@ -11,6 +11,7 @@ export async function GET(request: Request) {
     return await stockRead(request, (doc) => {
       const names = new Map(doc.items.map((item) => [item.id, item.name]));
       const history = [...doc.movements]
+        .reverse()
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 80)
         .map((row) => ({

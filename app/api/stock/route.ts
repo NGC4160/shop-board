@@ -1,4 +1,5 @@
-import { createItem, lowStockRows } from "@/lib/stock/catalog";
+import { createItemWithCount, lowStockRows } from "@/lib/stock/catalog";
+import { nextNgcNumber, ngcCounters } from "@/lib/stock/numbers";
 import { openSession, sessionProgress } from "@/lib/stock/monthly";
 import {
   actorFrom,
@@ -30,6 +31,10 @@ export async function GET(request: Request) {
   try {
     return await stockRead(request, (doc) => {
       const payload = listPayload(doc, person, parseListQuery(url));
+      if (url.searchParams.get("next") === "1") {
+        const counters = ngcCounters(doc);
+        return stockJson({ ok: true, revision: doc.revision, nextNgcNumbers: { part: nextNgcNumber(counters, "part").ngcNumber, supply: nextNgcNumber(counters, "supply").ngcNumber } });
+      }
       if (url.searchParams.get("summary") !== "1") return stockJson(payload);
       const session = openSession(doc);
       const low = lowStockRows(doc, "all");
@@ -59,7 +64,7 @@ export async function POST(request: Request) {
     request,
     person,
     (doc, key) => {
-      const created = createItem(doc, parsed.body, actorFrom(person), key);
+      const created = createItemWithCount(doc, parsed.body, actorFrom(person), key);
       if (!created.ok) return created;
       return {
         ok: true,

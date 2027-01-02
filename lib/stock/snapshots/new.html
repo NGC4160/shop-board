@@ -1,10 +1,10 @@
 <main id="stock-main" class="stock-main">
-<form class="stock-card stock-form stock-stack">
+<form class="stock-card stock-form stock-stack" noValidate="">
+<p class="stock-muted">The next NGC number (NGC-P-…) is assigned when you save.</p>
 <label class="stock-field">
 <span class="stock-label">Name</span>
 <input class="stock-input" autoComplete="off" value=""/>
 </label>
-<p class="stock-muted">The next NGC number (NGC-P-…) is assigned when you save.</p>
 <label class="stock-field">
 <span class="stock-label">Vendor part number (optional)</span>
 <input class="stock-input stock-code-input" autoComplete="off" value=""/>
@@ -17,7 +17,26 @@
 <span class="stock-label">Shelf</span>
 <input class="stock-input" autoComplete="off" value=""/>
 </label>
-<p class="stock-muted">New items start at 0 on hand. Receive or count it after saving.</p>
+<div class="stock-field">
+<div class="stock-field">
+<label for="new-count" class="stock-label">Starting count (optional)</label>
+<div class="stock-qty">
+<button type="button" aria-label="Decrease quantity" class="stock-step">
+<svg class="lucide lucide-minus"/>
+</button>
+<input id="new-count" inputMode="numeric" autoComplete="off" aria-describedby="new-count-help" class="stock-input stock-qty-input" value=""/>
+<button type="button" aria-label="Increase quantity" class="stock-step">
+<svg class="lucide lucide-plus"/>
+</button>
+</div>
+</div>
+<p id="new-count-help" class="stock-muted">Leave Starting count blank to start at 0.</p>
+</div>
+<div class="stock-field">
+<label for="new-reorder" class="stock-label">Reorder at (optional)</label>
+<input id="new-reorder" class="stock-input" inputMode="numeric" autoComplete="off" aria-describedby="new-reorder-help" value=""/>
+<p id="new-reorder-help" class="stock-muted">Shows as low stock at or below this number.</p>
+</div>
 <div class="stock-buttons">
 <button type="submit" class="stock-btn stock-btn-primary stock-btn-lg">Save</button>
 <a class="stock-btn stock-btn-secondary" href="/stock/parts">Cancel</a>

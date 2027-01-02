@@ -239,6 +239,7 @@ Phone and computer parts list for the shop. This is separate from `/inventory` a
 - Monthly count walks shelf by shelf, hides the expected number by default, and writes a dated snapshot. Parts value on that snapshot is the Phase 2 QuickBooks Inventory Asset comparison total. The app does not write to QuickBooks.
 - Every item gets a permanent NGC number when it is created or imported: `NGC-P-00001` for parts and `NGC-S-00001` for shop supplies. The counters live in the catalog document, so the compare-and-set write keeps them unique. Numbers are never changed or reused.
 - An item can carry any number of vendor part numbers. Anyone signed in can add, edit, or remove them, and each change is logged in history. Search and scan match the NGC number and every vendor number. Import reads the Part Number column as a vendor number and can match on an optional NGC Number column.
+- Adding an item by hand takes an optional starting count, saved as its own history entry, and an optional reorder point.
 - Admin import is preview-then-commit. Use SAMPLE CSV on preview. Do not import the live year-end sheet until Ryan says to.
 
 Storage is a **separate** Blob object from the parts board:
