@@ -1,9 +1,12 @@
 "use client";
 
+import { Check, Undo2 } from "lucide-react";
+import { Chip, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber, Reason } from "@/components/stock/stock-ui";
+import { movementLabel, stockStatus } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { QtyPad } from "@/components/stock/qty-pad";
-import { StockShell, newIdempotencyKey, stockStatus } from "@/components/stock/stock-shell";
+import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
 import {
   EMPTY_QUEUE,
   readQueueState,
@@ -48,10 +51,6 @@ type HistoryRow = {
   canUndo?: boolean;
 };
 
-function plainReason(reason: string): string {
-  return reason.replace(/^Undid (\w+)(?:\s+\S+)?$/, "Undid $1");
-}
-
 const REASONS = {
   receive: ["Delivery", "Customer return"],
   use: ["Customer job", "Damaged"],
@@ -70,7 +69,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState<{ text: string; movementId: string; waiting?: boolean } | null>(null);
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const queuedRef = useRef(false);
   const opener = useRef<"receive" | "use" | "count" | null>(startAction ?? null);
@@ -236,6 +235,8 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
       await load();
       setSuccess({ text: `Undone. ${body.item.name} is back to ${body.item.qtyOnHand}.`, movementId: "" });
       queueMicrotask(() => successRef.current?.focus());
+    } catch {
+      setError("Could not undo. Check your signal and try again.");
     } finally {
       setBusy(false);
     }
@@ -265,57 +266,79 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
   const status = item ? stockStatus(shownQty, lowStock || shownQty <= 0) : null;
   const banner = success?.waiting && queue.waiting.length === 0 ? null : success;
 
+  const actions = (
+    <div className="stock-dock" role="group" aria-label="Change stock">
+      <button ref={receiveBtn} type="button" className="stock-btn stock-btn-primary stock-btn-lg" onClick={() => start("receive")}>
+        Receive
+      </button>
+      <button ref={useBtn} type="button" className="stock-btn stock-btn-secondary stock-btn-lg" onClick={() => start("use")}>
+        Use
+      </button>
+      <button ref={countBtn} type="button" className="stock-btn stock-btn-secondary stock-btn-lg" onClick={() => start("count")}>
+        Count
+      </button>
+    </div>
+  );
+
   return (
     <StockShell title={item?.name || "Item"}>
-      {loading ? <p className="text-base text-[#24366e]">Loading this item…</p> : null}
+      {loading ? <Loading label="Loading this item…" rows={2} /> : null}
       {banner ? (
-        <div
+        <Notice
           ref={successRef}
-          tabIndex={-1}
-          className={`${banner.waiting ? "stock-warn" : "stock-success"} rounded-xl p-4`}
+          tone={banner.waiting ? "warn" : "ok"}
+          action={
+            banner.movementId ? (
+              <button type="button" onClick={() => void undo(banner.movementId)} className="stock-btn stock-btn-secondary">
+                <Undo2 size={20} aria-hidden />
+                Undo
+              </button>
+            ) : null
+          }
         >
-          <p className="font-semibold">{banner.text}</p>
-          {banner.movementId ? (
-            <button type="button" onClick={() => void undo(banner.movementId)} className="mt-3 h-12 w-full rounded-md border-2 border-[#166534] bg-white">
-              Undo
-            </button>
-          ) : null}
-        </div>
+          <p className="stock-strong">{banner.text}</p>
+        </Notice>
       ) : null}
       {item ? (
         <>
-        <div className="stock-desktop-split">
-          <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
-            <p className="text-5xl font-semibold leading-none">{shownQty}</p>
-            <p className="mt-1 text-base text-[#24366e]">on hand</p>
-            {projected.waiting && shownQty !== projected.booked ? (
-              <p className="mt-2 text-base font-semibold text-[#9a3412]">
-                {projected.booked} on the books, {shownQty} after waiting saves send
-              </p>
-            ) : null}
-            {status ? <span className={`stock-chip mt-2 ${status.className}`}>{status.label}</span> : null}
-            <p className="mt-3 text-base">{item.location || "No shelf listed"}</p>
-            <p className="text-base text-[#24366e]">
-              {item.partNumber || "No part number"} · {item.category || "No category"}
-            </p>
-            {item.unitCostLabel ? <p className="text-base">Cost {item.unitCostLabel}</p> : null}
-            {item.note ? <p className="mt-2 text-base">{item.note}</p> : null}
-            {lowStock && orderQty > 0 ? (
-              <p className="mt-2 text-base text-[#9a3412]">Order {orderQty}</p>
-            ) : lowStock ? (
-              <p className="mt-2 text-base text-[#9a3412]">Set a reorder amount</p>
-            ) : null}
-          </div>
-          {action ? (
-            <form
-              className="stock-form rounded-xl border-2 border-[#14245c] bg-white p-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit();
-              }}
-            >
-              <h2 className="text-2xl">{action === "receive" ? "Receive" : action === "use" ? "Use" : "Count"}</h2>
-              <div className="mt-3">
+          <div className={action ? "stock-split stock-split-open" : "stock-split"}>
+            <div className="stock-card stock-kpi">
+              <div className="stock-kpi-head">
+                <div>
+                  <p className="stock-big">{shownQty}</p>
+                  <p className="stock-kpi-label">on hand</p>
+                </div>
+                {status ? <Chip tone={status.tone}>{status.label}</Chip> : null}
+              </div>
+              {projected.waiting && shownQty !== projected.booked ? (
+                <p className="stock-text stock-text-warn">
+                  {projected.booked} on the books, {shownQty} after waiting saves send
+                </p>
+              ) : null}
+              {lowStock && orderQty > 0 ? (
+                <p className="stock-text stock-text-warn">Order {orderQty}</p>
+              ) : lowStock ? (
+                <p className="stock-text stock-text-warn">Set a reorder amount</p>
+              ) : null}
+              <Figures
+                rows={[
+                  { label: "Shelf", value: item.location || "No shelf listed" },
+                  { label: "Part number", value: <PartNumber value={item.partNumber} /> },
+                  { label: "Category", value: item.category || "No category" },
+                  ...(item.unitCostLabel ? [{ label: "Cost", value: item.unitCostLabel }] : []),
+                ]}
+              />
+              {item.note ? <p className="stock-text stock-note">{item.note}</p> : null}
+            </div>
+            {action ? (
+              <form
+                className="stock-card stock-card-focus stock-form stock-stack"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submit();
+                }}
+              >
+                <h2 className="stock-h2">{action === "receive" ? "Receive" : action === "use" ? "Use" : "Count"}</h2>
                 <QtyPad
                   inputId="item-qty"
                   focusKey={`${action}-${item.id}`}
@@ -324,60 +347,66 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                   onEnter={() => void submit()}
                   label={action === "count" ? "Number on the shelf" : "Quantity"}
                 />
-              </div>
-              {action === "use" ? (
-                <label className="mt-3 block text-base" htmlFor="item-job">
-                  Job number (optional)
-                  <input id="item-job" value={jobNumber} onChange={(event) => setJobNumber(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3" placeholder="173128" />
-                </label>
-              ) : null}
-              <div className="stock-chips mt-3">
-                {REASONS[action].map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    aria-pressed={reason === chip}
-                    className={reason === chip ? "bg-[#8cf675]" : ""}
-                    onClick={() => setReason(chip)}
-                  >
-                    {chip}
+                {action === "use" ? (
+                  <div className="stock-field">
+                    <label className="stock-label" htmlFor="item-job">
+                      Job number (optional)
+                    </label>
+                    <input id="item-job" value={jobNumber} onChange={(event) => setJobNumber(event.target.value)} className="stock-input stock-code-input" placeholder="173128" autoComplete="off" />
+                  </div>
+                ) : null}
+                <div className="stock-chips" role="group" aria-label="Quick reasons">
+                  {REASONS[action].map((chip) => (
+                    <button key={chip} type="button" aria-pressed={reason === chip} onClick={() => setReason(chip)}>
+                      {reason === chip ? <Check size={18} strokeWidth={3} aria-hidden /> : null}
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                <div className="stock-field">
+                  <label className="stock-label" htmlFor="item-reason">
+                    Note (optional)
+                  </label>
+                  <input id="item-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="stock-input" placeholder="Why this changed" />
+                </div>
+                {error ? <ErrorNotice ref={errorRef}>{error}</ErrorNotice> : null}
+                <div className="stock-buttons">
+                  <button type="submit" disabled={busy} className="stock-btn stock-btn-primary stock-btn-lg">
+                    {busy ? "Saving…" : "Done"}
                   </button>
-                ))}
-              </div>
-              <label className="mt-3 block text-base" htmlFor="item-reason">
-                Note (optional)
-                <input id="item-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3" placeholder="Why this changed" />
-              </label>
-              {error ? (
-                <p ref={errorRef} tabIndex={-1} className="stock-error mt-3 rounded-md p-3 text-base">
-                  {error}
-                </p>
-              ) : null}
-              <button type="submit" disabled={busy} className="mt-4 h-14 w-full rounded-md bg-[#8cf675] text-lg text-[#14245c] disabled:opacity-50">
-                {busy ? "Saving…" : "Done"}
-              </button>
-              <button type="button" onClick={() => closeForm()} className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
-                Cancel
-              </button>
-            </form>
-          ) : error ? (
-            <p className="stock-error rounded-md p-3 text-base">{error}</p>
-          ) : null}
-        </div>
-          <section>
-            <h2 className="text-2xl">History</h2>
-            {history.length === 0 ? <p className="mt-2 text-base text-[#24366e]">No changes yet. Receive, use, or count this item to start the history.</p> : null}
-            <div className="mt-2 grid gap-2">
+                  <button type="button" onClick={() => closeForm()} className="stock-btn stock-btn-secondary">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : error ? (
+              <ErrorNotice>{error}</ErrorNotice>
+            ) : null}
+            {actions}
+          </div>
+          <section className="stock-section">
+            <h2 className="stock-h2 stock-h2-rule">History</h2>
+            {history.length === 0 ? <Empty title="No changes yet.">Receive, use, or count this item to start the history.</Empty> : null}
+            <div className="stock-rows">
               {history.map((row) => (
-                <div key={row.id} className="rounded-lg border-2 border-[#9aabc8] bg-white p-3 text-base">
-                  <p className="font-semibold">
-                    {row.actorName} · {row.type} · {row.qtyBefore} → {row.qtyAfter}
-                  </p>
-                  <p>{plainReason(row.reason)}</p>
-                  <p className="text-[#24366e]">{row.createdAtLabel}</p>
-                  {row.undone ? <p className="mt-2 font-semibold">Undone</p> : null}
+                <div key={row.id} className="stock-card stock-entry">
+                  <div className="stock-entry-head">
+                    <p className="stock-strong">
+                      {movementLabel(row.type)} · {row.actorName}
+                    </p>
+                    <p className="stock-change">
+                      {row.qtyBefore} → {row.qtyAfter}
+                    </p>
+                  </div>
+                  <Reason reason={row.reason} jobNumber={row.jobNumber} />
+                  <p className="stock-muted">{row.createdAtLabel}</p>
+                  {row.undone ? (
+                    <p>
+                      <Chip tone="info">Undone</Chip>
+                    </p>
+                  ) : null}
                   {row.canUndo ? (
-                    <button type="button" onClick={() => void undo(row.id)} className="mt-2 h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
+                    <button type="button" onClick={() => void undo(row.id)} className="stock-btn stock-btn-secondary stock-entry-action">
                       Undo this change
                     </button>
                   ) : null}
@@ -385,20 +414,17 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
               ))}
             </div>
           </section>
-          <div className="stock-dock grid grid-cols-3 gap-2">
-            <button ref={receiveBtn} type="button" className="h-14 rounded-md bg-[#8cf675] text-[#14245c]" onClick={() => start("receive")}>
-              Receive
-            </button>
-            <button ref={useBtn} type="button" className="h-14 rounded-md border-2 border-[#14245c] bg-white" onClick={() => start("use")}>
-              Use
-            </button>
-            <button ref={countBtn} type="button" className="h-14 rounded-md border-2 border-[#14245c] bg-white" onClick={() => start("count")}>
-              Count
-            </button>
-          </div>
         </>
       ) : error ? (
-        <p className="stock-error rounded-md p-3 text-base">{error}</p>
+        <ErrorNotice
+          onRetry={() => {
+            setError("");
+            setLoading(true);
+            void load();
+          }}
+        >
+          {error}
+        </ErrorNotice>
       ) : null}
       <Link href="/stock" className="stock-link">
         Back to home

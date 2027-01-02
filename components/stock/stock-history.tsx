@@ -1,5 +1,8 @@
 "use client";
 
+import { History } from "lucide-react";
+import { Empty, ErrorNotice, Loading, Reason } from "@/components/stock/stock-ui";
+import { movementLabel } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
@@ -14,6 +17,7 @@ type Row = {
   qtyAfter: number;
   actorName: string;
   reason: string;
+  jobNumber?: string | null;
   createdAtLabel: string;
 };
 
@@ -49,23 +53,33 @@ export function StockHistory() {
 
   return (
     <StockShell title="History">
-      <p className="text-base text-[#24366e]">Every change, newest first. Open an item to undo a recent receive, use, or count.</p>
-      {error ? <p className="stock-error rounded-md p-3">{error}</p> : null}
-      {loading ? <p>Loading history…</p> : null}
-      {!loading && rows.length === 0 ? <p>No changes yet. Receive, use, or count a part to start the history.</p> : null}
-      <div className="stock-card-grid grid gap-3">
-        {rows.map((row) => (
-          <Link key={row.id} href={`/stock/items/${row.itemId}`} className="rounded-lg border-2 border-[#9aabc8] bg-white p-3">
-            <p className="font-semibold">
-              {row.itemName} · {row.actorName} · {row.type}
-            </p>
-            <p>
-              {row.qtyBefore} → {row.qtyAfter} · {row.reason.replace(/^Undid (\w+)(?:\s+\S+)?$/, "Undid $1")}
-            </p>
-            <p className="text-[#24366e]">{row.createdAtLabel}</p>
-          </Link>
-        ))}
-      </div>
+      <p className="stock-intro">Every change, newest first. Open an item to undo a recent receive, use, or count.</p>
+      {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
+      {loading ? <Loading label="Loading history…" /> : null}
+      {!loading && !error && rows.length === 0 ? (
+        <Empty title="No changes yet." icon={History}>
+          Receive, use, or count a part to start the history.
+        </Empty>
+      ) : null}
+      {rows.length > 0 ? (
+        <div className="stock-rows stock-rows-2">
+          {rows.map((row) => (
+            <Link key={row.id} href={`/stock/items/${row.itemId}`} className="stock-card stock-card-link stock-entry">
+              <span className="stock-entry-head">
+                <span className="stock-strong">{row.itemName}</span>
+                <span className="stock-change">
+                  {row.qtyBefore} → {row.qtyAfter}
+                </span>
+              </span>
+              <span className="stock-text">
+                {movementLabel(row.type)} · {row.actorName}
+              </span>
+              <Reason reason={row.reason} jobNumber={row.jobNumber} />
+              <span className="stock-muted">{row.createdAtLabel}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
     </StockShell>
   );
 }

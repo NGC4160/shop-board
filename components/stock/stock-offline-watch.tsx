@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { stockPoller } from "@/components/stock/stock-poller";
+import { Notice } from "@/components/stock/stock-ui";
 
 export function StockOfflineWatch() {
   const offline = useSyncExternalStore(stockPoller.onStatus, stockPoller.isOffline, () => false);
@@ -17,8 +18,8 @@ export function StockOfflineWatch() {
 
   if (!offline) return null;
   return (
-    <p className="stock-offline-banner stock-error rounded-md p-3 text-base">
-      No signal. You can keep working. Waiting saves stay on this device and send when the signal returns.
-    </p>
+    <Notice tone="err" role="status">
+      <p>No signal. You can keep working. Waiting saves stay on this device and send when the signal returns.</p>
+    </Notice>
   );
 }

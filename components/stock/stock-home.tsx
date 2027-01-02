@@ -1,13 +1,16 @@
 "use client";
 
+import { ClipboardCheck, Hash, PackageMinus, PackagePlus, ScanBarcode, Search, SearchX, TriangleAlert } from "lucide-react";
+import { Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { StockShell, stockStatus } from "@/components/stock/stock-shell";
+import { StockShell } from "@/components/stock/stock-shell";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 type Item = {
   id: string;
   name: string;
+  partNumber: string;
   qtyOnHand: number;
   lowStock: boolean;
   location: string;
@@ -55,80 +58,72 @@ export function StockHome() {
   }, [load]);
   useStockPoll(load, revision);
 
+  const actions = [
+    { href: "/stock/receive", title: "Receive", hint: "Stock just came in", icon: PackagePlus },
+    { href: "/stock/use", title: "Use", hint: "Pulled for a job", icon: PackageMinus },
+    { href: "/stock/shelf-count", title: "Count", hint: "Count one item", icon: Hash },
+    { href: "/stock/count", title: "Monthly count", hint: countLabel, icon: ClipboardCheck },
+    { href: "/stock/low", title: "Low stock", hint: lowCount == null ? "Checking…" : lowCount === 0 ? "Nothing to order" : `${lowCount} to reorder`, icon: TriangleAlert },
+  ];
+
   return (
     <StockShell title="Shop stock">
-      <p className="stock-intro text-base text-[#24366e]">Scan a part, or tap Receive, Use, or Count. Receive and Use start at 1. Count starts at the number on the shelf.</p>
-      <div className="stock-home-actions grid grid-cols-2 gap-3">
-        <Link href="/stock/scan" className="stock-action stock-action-scan col-span-2 md:col-span-1">
-          <strong>Scan</strong>
-          <span>Find a part with the phone camera</span>
+      <p className="stock-intro">Scan a part, or tap Receive, Use, or Count. Receive and Use start at 1. Count starts at the number on the shelf.</p>
+      <div className="stock-actions">
+        <Link href="/stock/scan" className="stock-action stock-action-scan">
+          <ScanBarcode className="stock-action-icon" size={28} aria-hidden />
+          <span className="stock-action-text">
+            <strong>Scan</strong>
+            <span>Find a part with the phone camera</span>
+          </span>
         </Link>
-        <Link href="/stock/receive" className="stock-action">
-          <strong>Receive</strong>
-          <span>Stock just came in</span>
-        </Link>
-        <Link href="/stock/use" className="stock-action">
-          <strong>Use</strong>
-          <span>Pulled for a job</span>
-        </Link>
-        <Link href="/stock/shelf-count" className="stock-action">
-          <strong>Count</strong>
-          <span>Count one item</span>
-        </Link>
-        <Link href="/stock/count" className="stock-action">
-          <strong>Monthly count</strong>
-          <span>{countLabel}</span>
-        </Link>
-        <Link href="/stock/low" className="stock-action col-span-2 md:col-span-1">
-          <strong>Low stock</strong>
-          <span>{lowCount == null ? "Checking…" : lowCount === 0 ? "Nothing to order" : `${lowCount} to reorder`}</span>
-        </Link>
+        {actions.map(({ href, title, hint, icon: Icon }) => (
+          <Link key={href} href={href} className="stock-action">
+            <Icon className="stock-action-icon" size={22} aria-hidden />
+            <span className="stock-action-text">
+              <strong>{title}</strong>
+              <span>{hint}</span>
+            </span>
+          </Link>
+        ))}
       </div>
-      <label className="stock-search text-sm">
-        Find by name or part number
-        <input
-          value={q}
-          onChange={(event) => setQ(event.target.value)}
-          className="mt-1 h-12 w-full rounded-md px-3"
-          placeholder="Fuse, cable, José…"
-        />
+      <label className="stock-field">
+        <span className="stock-label">Find by name or part number</span>
+        <span className="stock-search">
+          <Search className="stock-search-icon" size={20} aria-hidden />
+          <input type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Fuse, cable, José…" />
+        </span>
       </label>
-      {error ? <p className="rounded-md bg-[#fee2e2] p-3 text-sm text-[#9b1c1c]">{error}</p> : null}
-      {loading ? <p className="text-sm text-[#31427a]">Loading the list…</p> : null}
+      {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
+      {loading ? <Loading label="Loading the list…" /> : null}
       {!loading && !error && items.length === 0 ? (
-        <p className="text-base text-[#24366e]">No parts match. Try Scan, or add the item if you are an admin.</p>
+        q ? (
+          <Empty title="No parts match." icon={SearchX}>
+            Try Scan, or add the item if you are an admin.
+          </Empty>
+        ) : (
+          <Empty title="No parts yet.">An admin can add parts or import a starting list.</Empty>
+        )
       ) : null}
       {suggestions.length > 0 ? (
-        <div className="rounded-xl border-2 border-[#14245c] bg-white p-3">
-          <p className="font-semibold">Did you mean…?</p>
+        <div className="stock-card">
+          <p className="stock-strong">Did you mean…?</p>
           {suggestions.map((item) => (
-            <Link key={item.id} href={`/stock/items/${item.id}`} className="stock-link block">
+            <Link key={item.id} href={`/stock/items/${item.id}`} className="stock-link">
               {item.name}
             </Link>
           ))}
         </div>
       ) : null}
-      <div className="grid gap-2">
-        {items.map((item) => {
-          const status = stockStatus(item.qtyOnHand, item.lowStock);
-          return (
-            <Link key={item.id} href={`/stock/items/${item.id}`} className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold">{item.name}</p>
-                  <p className="text-sm text-[#31427a]">{item.location || "No shelf listed"}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-semibold leading-none">{item.qtyOnHand}</p>
-                  <span className={`stock-chip mt-1 ${status.className}`}>
-                    {status.label}
-                  </span>
-                </div>
-              </div>
-            </Link>
-          );
-        })}
-      </div>
+      {items.length > 0 ? (
+        <div className="stock-rows stock-rows-2">
+          {items.map((item) => (
+            <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} partNumber={item.partNumber} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
+              <StatusChip qty={item.qtyOnHand} low={item.lowStock} />
+            </ItemRow>
+          ))}
+        </div>
+      ) : null}
     </StockShell>
   );
 }

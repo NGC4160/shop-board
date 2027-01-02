@@ -1,5 +1,7 @@
 "use client";
 
+import { ChevronRight, ClipboardCheck } from "lucide-react";
+import { Chip, Empty, ErrorNotice, Loading, Progress } from "@/components/stock/stock-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -70,6 +72,8 @@ export function MonthlyCountHome() {
         return;
       }
       router.push(`/stock/count/${body.session.id}`);
+    } catch {
+      setError("Could not start the count. Check your signal and try again.");
     } finally {
       setBusy(false);
     }
@@ -77,68 +81,90 @@ export function MonthlyCountHome() {
 
   async function saveBlind(next: boolean) {
     setBlindCount(next);
-    await fetch("/api/stock/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
-      body: JSON.stringify({ blindCount: next }),
-    });
+    setError("");
+    try {
+      const response = await fetch("/api/stock/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
+        body: JSON.stringify({ blindCount: next }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        setBlindCount(!next);
+        setError(body.error || "Could not save that setting");
+      }
+    } catch {
+      setBlindCount(!next);
+      setError("Could not save that setting. Check your signal and try again.");
+    }
   }
 
-  const pct = session && session.progress.total > 0 ? Math.round((session.progress.counted / session.progress.total) * 100) : 0;
+  const ready = !loading && !(error && revision == null);
 
   return (
     <StockShell title="Monthly count">
-      <p className="stock-intro text-base text-[#24366e]">
-        Walk shelf by shelf. The expected number stays hidden so the count stays honest. Pause any time and pick it up later.
-      </p>
-      {error ? <p className="rounded-md bg-[#fee2e2] p-3 text-sm text-[#9b1c1c]">{error}</p> : null}
-      {loading ? <p className="text-sm text-[#31427a]">Loading…</p> : null}
-      {session ? (
-        <div className="rounded-xl border-2 border-[#182b6d] bg-white p-4">
-          <p className="font-display text-2xl">{session.title}</p>
-          <p className="mt-2 text-lg font-semibold">
-            {session.progress.counted} of {session.progress.total} counted
-          </p>
-          <div className="mt-2 h-4 overflow-hidden rounded-full bg-[#eef2f8]">
-            <div className="h-full bg-[#8cf675]" style={{ width: `${pct}%` }} />
+      <div className="stock-form stock-stack">
+        <p className="stock-intro">Walk shelf by shelf. The expected number stays hidden so the count stays honest. Pause any time and pick it up later.</p>
+        {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
+        {loading ? <Loading label="Loading the monthly count…" rows={2} /> : null}
+        {!ready ? null : session ? (
+          <div className="stock-card stock-card-focus stock-stack">
+            <div className="stock-entry-head">
+              <h2 className="stock-h2">{session.title}</h2>
+              <Chip tone={session.status === "paused" ? "warn" : "info"}>{session.status === "paused" ? "Paused" : "In progress"}</Chip>
+            </div>
+            <div className="stock-stack-tight">
+              <p className="stock-strong stock-num">
+                {session.progress.counted} of {session.progress.total} counted
+              </p>
+              <Progress counted={session.progress.counted} total={session.progress.total} />
+            </div>
+            <Link href={`/stock/count/${session.id}`} className="stock-btn stock-btn-primary stock-btn-lg">
+              {session.status === "paused" ? "Resume count" : "Keep counting"}
+            </Link>
           </div>
-          <Link href={`/stock/count/${session.id}`} className="mt-4 flex h-14 items-center justify-center rounded-md bg-[#8cf675] text-[#182b6d]">
-            {session.status === "paused" ? "Resume count" : "Keep counting"}
-          </Link>
-        </div>
-      ) : canStart ? (
-        <div className="rounded-xl border-2 border-[#9aabc8] bg-white p-4">
-          <label className="flex min-h-12 items-center gap-3 text-base">
-            <input className="stock-check" type="checkbox" checked={blindCount} onChange={(event) => void saveBlind(event.target.checked)} />
-            Hide the expected number while counting
-          </label>
-          <label className="mt-2 flex min-h-12 items-center gap-3 text-base">
-            <input className="stock-check" type="checkbox" checked={includeSupplies} onChange={(event) => setIncludeSupplies(event.target.checked)} />
-            Include shop supplies
-          </label>
-          <button type="button" disabled={busy} onClick={() => void start()} className="mt-3 h-14 w-full rounded-md bg-[#8cf675] text-[#182b6d]">
-            Start this month’s count
-          </button>
-        </div>
-      ) : (
-        <p className="text-sm text-[#31427a]">No count is open. Ask Ryan or Christine to start this month’s count.</p>
-      )}
-      <Link href="/stock/shelf-count" className="stock-link">
-        Count one item instead
-      </Link>
-      {snapshots.length > 0 ? (
-        <section>
-          <h2 className="text-2xl">Past counts</h2>
-          <div className="mt-2 grid gap-2">
-            {snapshots.map((snap) => (
-              <Link key={snap.id} href={`/stock/count/summary/${snap.id}`} className="rounded-lg border border-[#c5d0e6] bg-white p-3">
-                {snap.title}
-                {snap.takenAt ? ` · ${formatChicago(snap.takenAt)}` : ""}
-              </Link>
-            ))}
+        ) : canStart ? (
+          <div className="stock-card stock-card-focus stock-stack">
+            <div className="stock-checks">
+              <label className="stock-check">
+                <input type="checkbox" checked={blindCount} onChange={(event) => void saveBlind(event.target.checked)} />
+                Hide the expected number while counting
+              </label>
+              <label className="stock-check">
+                <input type="checkbox" checked={includeSupplies} onChange={(event) => setIncludeSupplies(event.target.checked)} />
+                Include shop supplies
+              </label>
+            </div>
+            <button type="button" disabled={busy} onClick={() => void start()} className="stock-btn stock-btn-primary stock-btn-lg">
+              {busy ? "Starting…" : "Start this month’s count"}
+            </button>
           </div>
-        </section>
-      ) : null}
+        ) : (
+          <Empty title="No count is open." icon={ClipboardCheck}>
+            Ask Ryan or Christine to start this month’s count.
+          </Empty>
+        )}
+        <Link href="/stock/shelf-count" className="stock-link">
+          Count one item instead
+        </Link>
+        {ready ? (
+          <section className="stock-section">
+            <h2 className="stock-h2 stock-h2-rule">Past counts</h2>
+            {snapshots.length === 0 ? <Empty title="No finished counts yet.">Each finished month shows up here.</Empty> : null}
+            <div className="stock-rows">
+              {snapshots.map((snap) => (
+                <Link key={snap.id} href={`/stock/count/summary/${snap.id}`} className="stock-row">
+                  <span className="stock-row-main">
+                    <span className="stock-strong">{snap.title}</span>
+                    {snap.takenAt ? <span className="stock-muted">{formatChicago(snap.takenAt)}</span> : null}
+                  </span>
+                  <ChevronRight className="stock-row-chevron" size={20} aria-hidden />
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </div>
     </StockShell>
   );
 }

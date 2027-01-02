@@ -1,8 +1,10 @@
 "use client";
 
+import { Plus, Search, SearchX } from "lucide-react";
+import { Code, Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { StockShell, stockStatus } from "@/components/stock/stock-shell";
+import { StockShell } from "@/components/stock/stock-shell";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 type Item = {
@@ -60,22 +62,28 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
   useStockPoll(load, revision);
 
   const empty = !loading && !error && items.length === 0;
+  const filtered = Boolean(q || location || category);
+  const noun = kind === "supply" ? "supply" : "part";
 
   return (
     <StockShell title={title}>
-      <div className="stock-list-filters grid gap-3 md:grid-cols-4">
-        <label className="text-sm md:col-span-2">
-          Search name or part number
-          <input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            className="mt-1 h-12 w-full rounded-md px-3"
-            placeholder={kind === "supply" ? "Towels, degreaser…" : "Fuse, OB-48, José…"}
-          />
+      <div className="stock-filters">
+        <label className="stock-field stock-filter-search">
+          <span className="stock-label">Search name or part number</span>
+          <span className="stock-search">
+            <Search className="stock-search-icon" size={20} aria-hidden />
+            <input
+              type="search"
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              className="stock-input"
+              placeholder={kind === "supply" ? "Towels, degreaser…" : "Fuse, OB-48, José…"}
+            />
+          </span>
         </label>
-        <label className="text-sm">
-          Location
-          <select value={location} onChange={(event) => setLocation(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3">
+        <label className="stock-field">
+          <span className="stock-label">Location</span>
+          <select value={location} onChange={(event) => setLocation(event.target.value)} className="stock-input">
             <option value="">All locations</option>
             {locations.map((value) => (
               <option key={value} value={value}>
@@ -84,9 +92,9 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
             ))}
           </select>
         </label>
-        <label className="text-sm">
-          Category
-          <select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 h-12 w-full rounded-md px-3">
+        <label className="stock-field">
+          <span className="stock-label">Category</span>
+          <select value={category} onChange={(event) => setCategory(event.target.value)} className="stock-input">
             <option value="">All categories</option>
             {categories.map((value) => (
               <option key={value} value={value}>
@@ -97,71 +105,86 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
         </label>
       </div>
       {canEdit ? (
-        <Link href={`/stock/new?kind=${kind}`} className="stock-tap flex h-12 items-center justify-center rounded-md bg-[#8cf675] text-[#182b6d]">
-          Add {kind === "supply" ? "supply" : "part"}
+        <Link href={`/stock/new?kind=${kind}`} className="stock-btn stock-btn-primary stock-btn-add">
+          <Plus size={20} aria-hidden />
+          Add {noun}
         </Link>
       ) : null}
-      {error ? <p className="rounded-md bg-[#fee2e2] p-3 text-sm text-[#9b1c1c]">{error}</p> : null}
-      {loading ? <p className="text-sm text-[#31427a]">Loading the list…</p> : null}
-      {empty ? (
-        <p className="text-sm text-[#31427a]">
-          Nothing matches. Clear the search, or scan a barcode. Shop supplies stay on the Supplies tab.
-        </p>
+      {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
+      {loading ? <Loading label="Loading the list…" /> : null}
+      {empty && filtered ? (
+        <Empty
+          title="Nothing matches."
+          icon={SearchX}
+          action={
+            <button
+              type="button"
+              className="stock-btn stock-btn-secondary stock-btn-fit"
+              onClick={() => {
+                setQ("");
+                setLocation("");
+                setCategory("");
+              }}
+            >
+              Clear search
+            </button>
+          }
+        >
+          Clear the search, or scan a barcode. Shop supplies stay on the Supplies tab.
+        </Empty>
       ) : null}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b-2 border-[#182b6d]">
-              <th className="py-2 pr-3">Name</th>
-              <th className="py-2 pr-3">Part #</th>
-              <th className="py-2 pr-3">Location</th>
-              <th className="py-2 pr-3">On hand</th>
-              <th className="py-2 pr-3">Status</th>
-              <th className="py-2 pr-3">Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => {
-              const status = stockStatus(item.qtyOnHand, item.lowStock);
-              return (
-                <tr key={item.id} className="border-b border-[#c5d0e6]">
-                  <td className="py-3 pr-3">
-                    <Link href={`/stock/items/${item.id}`} className="font-semibold underline">
-                      {item.name}
-                    </Link>
-                  </td>
-                  <td className="py-3 pr-3">{item.partNumber || "—"}</td>
-                  <td className="py-3 pr-3">{item.location || "—"}</td>
-                  <td className="py-3 pr-3 text-lg font-semibold">{item.qtyOnHand}</td>
-                  <td className="py-3 pr-3">
-                    <span className={`stock-chip ${status.className}`}>{status.label}</span>
-                  </td>
-                  <td className="py-3 pr-3">{item.unitCostLabel || "—"}</td>
+      {empty && !filtered ? (
+        <Empty title={kind === "supply" ? "No shop supplies yet." : "No parts yet."}>
+          {canEdit ? `Tap Add ${noun}, or import a starting list.` : "An admin can add them or import a starting list."}
+        </Empty>
+      ) : null}
+      {items.length > 0 ? (
+        <>
+          <div className="stock-table-wrap">
+            <table className="stock-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Part #</th>
+                  <th scope="col">Location</th>
+                  <th scope="col" className="num">
+                    On hand
+                  </th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="num">
+                    Cost
+                  </th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="grid gap-3 md:hidden">
-        {items.map((item) => {
-          const status = stockStatus(item.qtyOnHand, item.lowStock);
-          return (
-            <Link key={item.id} href={`/stock/items/${item.id}`} className="rounded-xl border-2 border-[#c5d0e6] bg-white p-4">
-              <div className="flex items-start justify-between gap-2">
-                <p className="font-semibold">{item.name}</p>
-                <span className="text-2xl font-semibold leading-none">{item.qtyOnHand}</span>
-              </div>
-              <p className="text-sm text-[#31427a]">{item.partNumber || "No part number"}</p>
-              <p className="text-sm">{item.location || "No shelf listed"}</p>
-              <span className={`stock-chip mt-2 ${status.className}`}>
-                {status.label}
-                {item.lowStock ? ` · order ${item.suggestedOrderQty}` : ""}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <Link href={`/stock/items/${item.id}`} className="stock-link">
+                        {item.name}
+                      </Link>
+                    </td>
+                    <td>{item.partNumber ? <Code>{item.partNumber}</Code> : "—"}</td>
+                    <td>{item.location || "—"}</td>
+                    <td className="num stock-strong">{item.qtyOnHand}</td>
+                    <td>
+                      <StatusChip qty={item.qtyOnHand} low={item.lowStock} />
+                    </td>
+                    <td className="num">{item.unitCostLabel || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="stock-rows stock-rows-phone">
+            {items.map((item) => (
+              <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} partNumber={item.partNumber} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
+                <StatusChip qty={item.qtyOnHand} low={item.lowStock} extra={item.lowStock ? `order ${item.suggestedOrderQty}` : undefined} />
+              </ItemRow>
+            ))}
+          </div>
+        </>
+      ) : null}
     </StockShell>
   );
 }

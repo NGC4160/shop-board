@@ -1,5 +1,8 @@
 "use client";
 
+import { Chip, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber } from "@/components/stock/stock-ui";
+import { importStatus } from "@/lib/stock/display";
+import { formatCents } from "@/lib/stock/money";
 import { useState } from "react";
 import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
 import { SAMPLE_IMPORT_CSV, SAMPLE_SUPPLY_CSV } from "@/lib/stock/sample";
@@ -7,7 +10,7 @@ import { SAMPLE_IMPORT_CSV, SAMPLE_SUPPLY_CSV } from "@/lib/stock/sample";
 type Diff = {
   action: string;
   reason: string;
-  incoming: { name: string; qtyOnHand: number; location: string };
+  incoming: { name: string; qtyOnHand: number; location: string; partNumber?: string; unitCostCents?: number | null };
   changes: string[];
   errors?: string[];
 };
@@ -42,6 +45,8 @@ export function StockImport() {
       setPreview(body.preview ?? []);
       setValid(Boolean(body.valid));
       setUnknownHeaders(body.unknownHeaders ?? []);
+    } catch {
+      setError("Could not preview. Check your signal and try again.");
     } finally {
       setBusy(false);
     }
@@ -50,6 +55,7 @@ export function StockImport() {
   async function commit() {
     if (!preview || !valid || busy) return;
     setBusy(true);
+    setError("");
     try {
       const response = await fetch("/api/stock/import/commit", {
         method: "POST",
@@ -62,72 +68,100 @@ export function StockImport() {
         return;
       }
       setMessage(`Imported. Added ${body.added}, updated ${body.updated}, unchanged ${body.unchanged}.`);
+    } catch {
+      setError("Could not confirm the import. Check your signal, then preview again.");
     } finally {
       setBusy(false);
     }
   }
 
+  function choose(next: "part" | "supply") {
+    if (next === kind) return;
+    setKind(next);
+    setCsv(next === "supply" ? SAMPLE_SUPPLY_CSV : SAMPLE_IMPORT_CSV);
+    setPreview(null);
+    setValid(false);
+    setUnknownHeaders([]);
+    setError("");
+    setMessage("");
+  }
+
   return (
     <StockShell title="Import">
-      <p className="text-base text-[#24366e]">
-        Preview first. Use SAMPLE rows on this preview. Do not paste the live year-end sheet until Ryan says to.
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={`h-12 rounded-md border-2 border-[#14245c] ${kind === "part" ? "bg-[#8cf675]" : "bg-white"}`} onClick={() => { setKind("part"); setCsv(SAMPLE_IMPORT_CSV); setPreview(null); setValid(false); }}>
-          Parts
-        </button>
-        <button type="button" className={`h-12 rounded-md border-2 border-[#14245c] ${kind === "supply" ? "bg-[#8cf675]" : "bg-white"}`} onClick={() => { setKind("supply"); setCsv(SAMPLE_SUPPLY_CSV); setPreview(null); setValid(false); }}>
-          Supplies
-        </button>
-      </div>
-      <label htmlFor="import-csv" className="text-base font-semibold">
-        Paste the list
-      </label>
-      <textarea
-        id="import-csv"
-        value={csv}
-        onChange={(event) => {
-          setCsv(event.target.value);
-          setPreview(null);
-          setValid(false);
-        }}
-        className="min-h-40 w-full rounded-md p-3 text-base"
-      />
-      {error ? <p className="stock-error rounded-md p-3 text-base">{error}</p> : null}
-      {message ? <p className="stock-success rounded-md p-3 text-base">{message}</p> : null}
-      <button type="button" disabled={busy} onClick={() => void runPreview()} className="h-12 w-full rounded-md border-2 border-[#14245c] bg-white">
-        Preview changes
-      </button>
-      {unknownHeaders.length > 0 ? (
-        <p className="stock-error rounded-md p-3 text-base">Unknown columns: {unknownHeaders.join(", ")}. Fix the header row before commit.</p>
-      ) : null}
-      {preview ? (
-        <div className="grid gap-2">
-          {preview.map((row, index) => (
-            <div
-              key={`${row.incoming.name}-${index}`}
-              className={`rounded-md border-2 p-3 text-base ${row.action === "invalid" ? "stock-error" : "border-[#9aabc8] bg-white"}`}
-            >
-              <p className="font-semibold">
-                {row.action}: {row.incoming.name}
-              </p>
-              <p>
-                Qty {row.incoming.qtyOnHand} · {row.incoming.location || "No location"}
-              </p>
-              {row.errors?.length ? <p>{row.errors.join(". ")}</p> : null}
-              {row.changes.length ? <p>{row.changes.join(", ")}</p> : null}
-            </div>
-          ))}
-          <button
-            type="button"
-            disabled={busy || !valid}
-            onClick={() => void commit()}
-            className="h-14 rounded-md bg-[#8cf675] text-[#14245c] disabled:opacity-50"
-          >
-            {valid ? "Commit this preview" : "Fix the red rows before commit"}
+      <div className="stock-form stock-stack">
+        <p className="stock-intro">Preview first. Use SAMPLE rows on this preview. Do not paste the live year-end sheet until Ryan says to.</p>
+        <div className="stock-segment" role="group" aria-label="Kind of list">
+          <button type="button" aria-pressed={kind === "part"} className="stock-nav-link" onClick={() => choose("part")}>
+            Parts
+          </button>
+          <button type="button" aria-pressed={kind === "supply"} className="stock-nav-link" onClick={() => choose("supply")}>
+            Supplies
           </button>
         </div>
-      ) : null}
+        <div className="stock-field">
+          <label htmlFor="import-csv" className="stock-label">
+            Paste the list
+          </label>
+          <textarea
+            id="import-csv"
+            value={csv}
+            onChange={(event) => {
+              setCsv(event.target.value);
+              setPreview(null);
+              setValid(false);
+            }}
+            className="stock-input stock-textarea"
+            spellCheck={false}
+          />
+        </div>
+        <button type="button" disabled={busy} onClick={() => void runPreview()} className="stock-btn stock-btn-secondary">
+          Preview changes
+        </button>
+        {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+        {message ? (
+          <Notice tone="ok">
+            <p>{message}</p>
+          </Notice>
+        ) : null}
+        {unknownHeaders.length > 0 ? <ErrorNotice>Unknown columns: {unknownHeaders.join(", ")}. Fix the header row before commit.</ErrorNotice> : null}
+        {busy && !preview ? <Loading label="Checking the list…" rows={2} /> : null}
+        {!busy && !preview && !error && !message ? <Empty title="Nothing to review yet.">Tap Preview changes to see what this list will add or update.</Empty> : null}
+        {preview && preview.length === 0 ? <Empty title="No rows in that list.">Add at least one row under the header row.</Empty> : null}
+        {preview && preview.length > 0 ? (
+          <section className="stock-stack">
+            <h2 className="stock-h2">Preview</h2>
+            <div className="stock-rows">
+              {preview.map((row, index) => {
+                const status = importStatus(row.action);
+                const changes = row.changes.filter((change) => change !== "create");
+                return (
+                  <div key={`${row.incoming.name}-${index}`} className={`stock-card stock-entry${row.action === "invalid" ? " stock-card-err" : ""}`}>
+                    <div className="stock-entry-head">
+                      <p className="stock-strong">{row.incoming.name || `Row ${index + 1}`}</p>
+                      <Chip tone={status.tone}>{status.label}</Chip>
+                    </div>
+                    <p className="stock-muted">
+                      <PartNumber value={row.incoming.partNumber} /> · {row.incoming.location || "No location"}
+                    </p>
+                    <Figures
+                      across
+                      rows={[
+                        { label: "Quantity", value: row.incoming.qtyOnHand },
+                        ...(row.incoming.unitCostCents != null ? [{ label: "Unit cost", value: formatCents(row.incoming.unitCostCents) }] : []),
+                      ]}
+                    />
+                    {row.errors?.length ? <p className="stock-text stock-text-err">{row.errors.join(". ")}</p> : null}
+                    {changes.length ? <p className="stock-text">Changes: {changes.join(", ")}</p> : null}
+                  </div>
+                );
+              })}
+            </div>
+            <button type="button" disabled={busy || !valid} onClick={() => void commit()} className="stock-btn stock-btn-apply stock-btn-lg">
+              {busy ? "Saving…" : valid ? "Commit this preview" : "Fix the red rows before commit"}
+            </button>
+          </section>
+        ) : null}
+      </div>
     </StockShell>
   );
 }

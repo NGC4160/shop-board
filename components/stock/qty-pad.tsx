@@ -1,5 +1,6 @@
 "use client";
 
+import { Minus, Plus } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 export function QtyPad({
@@ -29,18 +30,13 @@ export function QtyPad({
   }, [focusKey, inputId]);
 
   return (
-    <div>
-      <label htmlFor={inputId} className="text-base font-semibold text-[#182b6d]">
+    <div className="stock-field">
+      <label htmlFor={inputId} className="stock-label">
         {label}
       </label>
-      <div className="stock-qty mt-2">
-        <button
-          type="button"
-          aria-label="Decrease quantity"
-          className="stock-step"
-          onClick={() => onChange(String(Math.max(0, safe - 1)))}
-        >
-          −
+      <div className="stock-qty">
+        <button type="button" aria-label="Decrease quantity" className="stock-step" onClick={() => onChange(String(Math.max(0, safe - 1)))}>
+          <Minus size={24} strokeWidth={2.5} aria-hidden />
         </button>
         <input
           ref={inputRef}
@@ -55,15 +51,10 @@ export function QtyPad({
               onEnter?.();
             }
           }}
-          className="stock-qty-input"
+          className="stock-input stock-qty-input"
         />
-        <button
-          type="button"
-          aria-label="Increase quantity"
-          className="stock-step"
-          onClick={() => onChange(String(safe + 1))}
-        >
-          +
+        <button type="button" aria-label="Increase quantity" className="stock-step" onClick={() => onChange(String(safe + 1))}>
+          <Plus size={24} strokeWidth={2.5} aria-hidden />
         </button>
       </div>
     </div>
