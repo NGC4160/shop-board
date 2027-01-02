@@ -10,6 +10,8 @@ import {
   clearDraft,
   draftHasEdits,
   loadDraft,
+  newCategories,
+  withoutCategory,
   rowsToSend,
   saveDraft,
   shortHash,
@@ -140,7 +142,9 @@ export function StockImport() {
   const rows = draft?.rows;
   const catalog = draft?.catalog;
   const result = useMemo(() => {
-    return rows && catalog ? checkDraft(rows, catalog) : null;
+    if (!rows || !catalog) return null;
+    const next = checkDraft(rows, catalog);
+    return { ...next, found: newCategories(next.rows, catalog) };
   }, [rows, catalog]);
   const rowsNow = useRef<EditRow[]>([]);
   useEffect(() => {
@@ -396,6 +400,9 @@ export function StockImport() {
           onChange={onChange}
           onSkip={onSkip}
           onRemove={onRemove}
+          categories={draft.catalog.categories}
+          found={result.found}
+          onDropCategory={(entry) => update((current) => ({ ...current, rows: withoutCategory(current.rows, entry.kind, entry.name) }))}
         />
       ) : null}
     </StockShell>

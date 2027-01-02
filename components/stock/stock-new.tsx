@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
+import { CategoryPicker } from "@/components/stock/category-picker";
 import { QtyPad } from "@/components/stock/qty-pad";
 import { ErrorNotice, Loading, NgcNumber } from "@/components/stock/stock-ui";
 import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
+import { categoryProblem, cleanCategory } from "@/lib/stock/category-list";
 import { parseWholeQty } from "@/lib/stock/new-item";
 
 function NewForm() {
@@ -16,6 +18,8 @@ function NewForm() {
   const [partNumber, setPartNumber] = useState("");
   const [vendor, setVendor] = useState("");
   const [location, setLocation] = useState("");
+  const [category, setCategory] = useState("");
+  const [categories, setCategories] = useState<string[]>([]);
   const [startingCount, setStartingCount] = useState("");
   const [reorderAt, setReorderAt] = useState("");
   const [nextNumber, setNextNumber] = useState("");
@@ -29,7 +33,9 @@ function NewForm() {
     fetch("/api/stock?next=1", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => {
-        if (!stale) setNextNumber(body?.nextNgcNumbers?.[kind] ?? "");
+        if (stale) return;
+        setNextNumber(body?.nextNgcNumbers?.[kind] ?? "");
+        setCategories(body?.categories?.[kind] ?? []);
       })
       .catch(() => undefined);
     return () => {
@@ -42,11 +48,11 @@ function NewForm() {
     if (busy) return;
     const start = parseWholeQty(startingCount, "Starting count");
     const reorder = parseWholeQty(reorderAt, "Reorder at");
-    const problem = !name.trim() ? "Name is required" : !start.ok ? start.error : !reorder.ok ? reorder.error : "";
+    const problem = !name.trim() ? "Name is required" : category.trim() && categoryProblem(category) ? categoryProblem(category) : !start.ok ? start.error : !reorder.ok ? reorder.error : "";
     setError(problem);
     if (problem || !start.ok || !reorder.ok) return;
     setBusy(true);
-    const payload = JSON.stringify({ kind, name, partNumber, vendor, location, startingCount: start.value, reorderAt: reorder.value });
+    const payload = JSON.stringify({ kind, name, partNumber, vendor, location, category: cleanCategory(category), startingCount: start.value, reorderAt: reorder.value });
     if (attempt.current.body !== payload) attempt.current = { body: payload, key: newIdempotencyKey() };
     try {
       const response = await fetch("/api/stock", {
@@ -87,6 +93,7 @@ function NewForm() {
           <span className="stock-label">Shelf</span>
           <input value={location} onChange={(event) => setLocation(event.target.value)} className="stock-input" autoComplete="off" />
         </label>
+        <CategoryPicker id="new-category" label="Category (optional)" options={categories} value={category} onChange={setCategory} />
         <div className="stock-field">
           <QtyPad manual inputId="new-count" label="Starting count (optional)" value={startingCount} onChange={setStartingCount} describedBy="new-count-help" />
           <p id="new-count-help" className="stock-muted">

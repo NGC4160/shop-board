@@ -11,14 +11,15 @@ export async function GET(request: Request) {
   try {
     return await stockRead(request, (doc) => {
       const names = new Map(doc.items.map((item) => [item.id, item.name]));
-      const history = [...doc.movements]
+      const history = doc.movements
+        .filter((row) => !row.grouped)
         .reverse()
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 80)
         .map((row) => ({
           ...presentMovement(row, person.role),
           ...(countsPerVendor(doc) ? {} : { lineChanges: undefined }),
-          itemName: names.get(row.itemId) ?? "Item",
+          itemName: names.get(row.itemId) ?? (row.type === "category" ? "Categories" : "Item"),
         }));
       return stockJson({ ok: true, revision: doc.revision, history });
     });

@@ -18,6 +18,7 @@ import {
   parseQty,
   stockIdError,
   type CrossRef,
+  type StockCategory,
   type LineChange,
   type MovementType,
   type StockActor,
@@ -26,6 +27,7 @@ import {
   type StockKind,
   type StockMovement,
 } from "@/lib/stock/schema";
+import { categoryKey, categoryRows, cleanCategory, findCategory, NO_CATEGORY } from "@/lib/stock/category-list";
 import { parseCostCents } from "@/lib/stock/money";
 import { parseWholeQty, STARTING_COUNT_REASON } from "@/lib/stock/new-item";
 import {
@@ -73,6 +75,37 @@ function appendMovement(doc: StockDocument, movement: StockMovement): StockDocum
     ...doc,
     movements: movements.length > MOVEMENT_KEEP ? movements.slice(movements.length - MOVEMENT_KEEP) : movements,
   };
+}
+
+/** Saves the current list for a kind, so later changes have something to edit. */
+export function settleCategories(doc: StockDocument, kind: StockKind, now: number): StockDocument {
+  const stored = doc.categories ?? [];
+  const have = new Set(stored.filter((row) => row.kind === kind && row.deletedAt == null).map((row) => categoryKey(row.name)));
+  const added: StockCategory[] = categoryRows(doc, kind)
+    .rows.filter((row) => !have.has(categoryKey(row.name)))
+    .map((row) => ({ id: createStockId(), kind, name: row.name, createdAt: now, updatedAt: now, deletedAt: null }));
+  return added.length > 0 ? { ...doc, categories: [...stored, ...added] } : doc;
+}
+
+/** Records a category change. Without an item it is a change to the list itself. */
+export function logCategory(doc: StockDocument, item: StockItem | null, reason: string, actor: StockActor, idempotencyKey: string, now: number, grouped = false): StockDocument {
+  const subject = item ?? ({ id: "", qtyOnHand: 0, unitCostCents: null } as StockItem);
+  const row = movement({ item: subject, type: "category", qtyBefore: subject.qtyOnHand, qtyAfter: subject.qtyOnHand, actor, reason, idempotencyKey, now });
+  return appendMovement(doc, grouped ? { ...row, grouped: true } : row);
+}
+
+export const categoryListName = (kind: StockKind) => (kind === "supply" ? "shop supply" : "parts");
+
+/** Makes sure a category is on its list and returns the spelling in use. */
+export function ensureCategory(doc: StockDocument, kind: StockKind, name: string, actor: StockActor, idempotencyKey: string, now: number): { doc: StockDocument; name: string } {
+  const clean = cleanCategory(name);
+  if (!clean) return { doc, name: "" };
+  const settled = settleCategories(doc, kind, now);
+  const known = findCategory(categoryRows(settled, kind).rows.map((row) => row.name), clean);
+  if (known) return { doc: settled, name: known };
+  const entry: StockCategory = { id: createStockId(), kind, name: clean, createdAt: now, updatedAt: now, deletedAt: null };
+  const next = { ...settled, categories: [...(settled.categories ?? []), entry] };
+  return { doc: logCategory(next, null, `Added ${categoryListName(kind)} category ${clean}`, actor, idempotencyKey, now), name: clean };
 }
 
 function movement(input: {
@@ -255,9 +288,11 @@ export function createItemWithCount(
   if (!start.ok) return { ok: false, error: start.error, status: 400 };
   const reorder = parseWholeQty(reorderAt, "Reorder at");
   if (!reorder.ok) return { ok: false, error: reorder.error, status: 400 };
+  const kind = isStockKind(rest.kind) ? rest.kind : "part";
+  const category = rest.category !== undefined ? ensureCategory(doc, kind, clipText(rest.category, CATEGORY_MAX), actor, idempotencyKey, now) : null;
   const created = createItem(
-    doc,
-    { ...rest, ...(reorderAt !== undefined ? { minOnHand: reorder.value } : {}), ...(start.value != null ? { qtyOnHand: 0 } : {}) },
+    category?.doc ?? doc,
+    { ...rest, ...(category ? { category: category.name } : {}), ...(reorderAt !== undefined ? { minOnHand: reorder.value } : {}), ...(start.value != null ? { qtyOnHand: 0 } : {}) },
     actor,
     idempotencyKey,
     now,
@@ -297,20 +332,32 @@ export function editItem(
     base = { ...added.doc, revision: doc.revision };
     item = added.value.item;
   }
+  let moved = false;
+  if (draft.category !== undefined && (item.category !== current.category || item.kind !== current.kind)) {
+    // Keep the old category on the list even when its last item leaves.
+    const category = ensureCategory(current.category ? settleCategories(base, current.kind, now) : base, item.kind, item.category, actor, idempotencyKey, now);
+    base = category.doc;
+    item = { ...item, category: category.name };
+    moved = item.category !== current.category;
+    if (moved) base = logCategory(base, item, `Category changed from ${current.category || NO_CATEGORY} to ${item.category || NO_CATEGORY}`, actor, idempotencyKey, now);
+  }
+  const other = (Object.keys(item) as (keyof StockItem)[]).some((field) => field !== "category" && field !== "updatedAt" && JSON.stringify(item[field]) !== JSON.stringify(current[field]));
   const nextDoc = bump(
-    appendMovement(
-      replaceItem(base, item),
-      movement({
-        item,
-        type: "edit",
-        qtyBefore: current.qtyOnHand,
-        qtyAfter: current.qtyOnHand,
-        actor,
-        reason: "Edited item details",
-        idempotencyKey,
-        now,
-      }),
-    ),
+    moved && !other
+      ? replaceItem(base, item)
+      : appendMovement(
+          replaceItem(base, item),
+          movement({
+            item,
+            type: "edit",
+            qtyBefore: current.qtyOnHand,
+            qtyAfter: current.qtyOnHand,
+            actor,
+            reason: "Edited item details",
+            idempotencyKey,
+            now,
+          }),
+        ),
     now,
   );
   return { ok: true, doc: nextDoc, value: item };

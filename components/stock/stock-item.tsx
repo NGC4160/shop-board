@@ -1,9 +1,10 @@
 "use client";
 
-import { Undo2 } from "lucide-react";
+import { Pencil, Undo2 } from "lucide-react";
 import { CrossRefs } from "@/components/stock/cross-refs";
+import { EditItemForm } from "@/components/stock/edit-item";
 import { Chip, Empty, ErrorNotice, Figures, Loading, NgcNumber, Notice, Reason, ReasonChips } from "@/components/stock/stock-ui";
-import { movementLabel, stockStatus } from "@/lib/stock/display";
+import { keepsQty, movementLabel, stockStatus } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { QtyPad } from "@/components/stock/qty-pad";
@@ -41,6 +42,7 @@ type Item = {
   note: string;
   lowStock: boolean;
   unitCostLabel: string;
+  unitCostCents?: number | null;
   suggestedOrderQty: number;
   kind: "part" | "supply";
 };
@@ -69,6 +71,8 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   const [action, setAction] = useState<"receive" | "use" | "count" | null>(startAction ?? null);
   const [qty, setQty] = useState(startAction === "count" ? "" : "1");
   const [pickedLine, setPickedLine] = useState<string | null>(startLine ?? null);
+  const [editing, setEditing] = useState(false);
+  const [access, setAccess] = useState<{ edit: boolean; costs: boolean; categories: string[] }>({ edit: false, costs: false, categories: [] });
   const [vendors, setVendors] = useState<string[]>([]);
   const [addingVendor, setAddingVendor] = useState(false);
   const [newVendor, setNewVendor] = useState<NewVendorDraft>(EMPTY_NEW_VENDOR);
@@ -130,6 +134,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
         setItem(body.item);
         setHistory(body.history ?? []);
         setVendors(body.vendors ?? []);
+        setAccess({ edit: Boolean(body.canEditCatalog), costs: Boolean(body.canSeeCosts), categories: body.categories ?? [] });
         setRevision(incoming.revision);
         if (startAction === "count" && body.item) {
           const lines: ShownRef[] = body.item.lines ?? [];
@@ -182,6 +187,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   function start(next: "receive" | "use" | "count") {
     setSuccess(null);
     setError("");
+    setEditing(false);
     opener.current = next;
     setAction(next);
     setReason("");
@@ -385,7 +391,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
       ) : null}
       {item ? (
         <>
-          <div className={action ? "stock-split stock-split-open" : "stock-split"}>
+          <div className={action || editing ? "stock-split stock-split-open" : "stock-split"}>
             <div className="stock-card stock-kpi">
               <NgcNumber value={item.ngcNumber} large />
               <div className="stock-kpi-head">
@@ -413,8 +419,36 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
                 ]}
               />
               {item.note ? <p className="stock-text stock-note">{item.note}</p> : null}
+              {access.edit && !action && !editing ? (
+                <button
+                  type="button"
+                  className="stock-btn stock-btn-secondary stock-btn-fit"
+                  onClick={() => {
+                    setSuccess(null);
+                    setError("");
+                    setEditing(true);
+                  }}
+                >
+                  <Pencil size={18} aria-hidden />
+                  Edit details
+                </button>
+              ) : null}
             </div>
-            {action ? (
+            {editing ? (
+              <EditItemForm
+                item={item}
+                categories={access.categories}
+                showCost={access.costs}
+                onCancel={() => setEditing(false)}
+                onSaved={async (changed) => {
+                  if (changed) {
+                    await load();
+                    setSuccess({ text: "Changes saved.", movementId: "" });
+                  }
+                  setEditing(false);
+                }}
+              />
+            ) : action ? (
               <form
                 className="stock-card stock-card-focus stock-form stock-stack"
                 onSubmit={(event) => {
@@ -510,7 +544,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
                     <p className="stock-strong">
                       {movementLabel(row.type)} · {row.actorName}
                     </p>
-                    {row.type === "crossref" || row.type === "countedit" ? null : (
+                    {keepsQty(row.type) ? null : (
                       <p className="stock-change">
                         {row.qtyBefore} → {row.qtyAfter}
                       </p>

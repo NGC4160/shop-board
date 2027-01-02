@@ -1,3 +1,4 @@
+import { categoryLists } from "@/lib/stock/category-list";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { createItemWithCount, lowStockRows } from "@/lib/stock/catalog";
 import { nextNgcNumber, ngcCounters } from "@/lib/stock/numbers";
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
       const payload = listPayload(doc, person, parseListQuery(url));
       if (url.searchParams.get("next") === "1") {
         const counters = ngcCounters(doc);
-        return stockJson({ ok: true, revision: doc.revision, nextNgcNumbers: { part: nextNgcNumber(counters, "part").ngcNumber, supply: nextNgcNumber(counters, "supply").ngcNumber } });
+        return stockJson({ ok: true, revision: doc.revision, nextNgcNumbers: { part: nextNgcNumber(counters, "part").ngcNumber, supply: nextNgcNumber(counters, "supply").ngcNumber }, categories: categoryLists(doc) });
       }
       if (url.searchParams.get("summary") !== "1") return stockJson(payload);
       const session = openSession(doc);

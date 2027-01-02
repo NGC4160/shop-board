@@ -1,3 +1,4 @@
+import { categoryLists } from "@/lib/stock/category-list";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { editItem, itemHistory, knownVendors, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
 import {
@@ -43,6 +44,7 @@ export async function GET(request: Request, ctx: Ctx) {
         })),
         canSeeCosts: person.role === "admin" || person.role === "office" || person.role === "service_manager",
         canEditCatalog: person.role === "admin",
+        categories: person.role === "admin" ? categoryLists(doc)[item.kind] : [],
         person: { id: person.id, name: person.name, role: person.role },
       });
     });

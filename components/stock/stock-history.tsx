@@ -4,7 +4,7 @@ import { History } from "lucide-react";
 import { Empty, ErrorNotice, Loading, Reason } from "@/components/stock/stock-ui";
 import { MovementLines } from "@/components/stock/vendor-lines";
 import type { LineChange } from "@/lib/stock/schema";
-import { movementLabel } from "@/lib/stock/display";
+import { keepsQty, movementLabel } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
@@ -67,10 +67,10 @@ export function StockHistory() {
       {rows.length > 0 ? (
         <div className="stock-rows stock-rows-2">
           {rows.map((row) => (
-            <Link key={row.id} href={`/stock/items/${row.itemId}`} className="stock-card stock-card-link stock-entry">
+            <Link key={row.id} href={row.itemId ? `/stock/items/${row.itemId}` : "/stock/categories"} className="stock-card stock-card-link stock-entry">
               <span className="stock-entry-head">
                 <span className="stock-strong">{row.itemName}</span>
-                {row.type === "crossref" || row.type === "countedit" ? null : (
+                {keepsQty(row.type) ? null : (
                   <span className="stock-change">
                     {row.qtyBefore} → {row.qtyAfter}
                   </span>

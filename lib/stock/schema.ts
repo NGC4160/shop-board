@@ -30,6 +30,7 @@ export const MOVEMENT_TYPES = [
   "edit",
   "crossref",
   "countedit",
+  "category",
   "delete",
   "undo",
 ] as const;
@@ -95,6 +96,8 @@ export type StockMovement = {
   qtyAfter: number;
   /** Vendor lines touched. qtyBefore and qtyAfter stay item totals. Missing on older entries. */
   lineChanges?: LineChange[];
+  /** Part of a change to many items. All history shows the one summary entry. */
+  grouped?: boolean;
   unitCostCents: number | null;
   jobNumber: string | null;
   reason: string;
@@ -234,6 +237,9 @@ export type MonthSnapshot = {
   };
 };
 
+/** A category in the parts or shop supplies list. Removed entries keep a deletedAt. */
+export type StockCategory = { id: string; kind: StockKind; name: string; createdAt: number; updatedAt: number; deletedAt: number | null };
+
 export type StockDocument = {
   version: number;
   revision: number;
@@ -246,6 +252,8 @@ export type StockDocument = {
   settings: StockSettings;
   countSessions: CountSession[];
   snapshots: MonthSnapshot[];
+  /** Missing until the first category change. Categories on items count either way. */
+  categories?: StockCategory[];
 };
 
 export type StockActor = {

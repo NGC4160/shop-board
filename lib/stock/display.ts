@@ -32,10 +32,16 @@ const MOVEMENT_LABELS: Record<string, string> = {
   edit: "Edited",
   crossref: "Vendor number",
   countedit: "Count changed",
+  category: "Category",
   delete: "Removed",
   undo: "Undo",
   import: "Imported",
 };
+
+/** History entries that leave the quantity alone. */
+export function keepsQty(type: string): boolean {
+  return type === "crossref" || type === "countedit" || type === "category";
+}
 
 export function movementLabel(type: string): string {
   return MOVEMENT_LABELS[type] ?? type.charAt(0).toUpperCase() + type.slice(1);

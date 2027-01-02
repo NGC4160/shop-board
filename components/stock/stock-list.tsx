@@ -106,10 +106,15 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
         </label>
       </div>
       {canEdit ? (
-        <Link href={`/stock/new?kind=${kind}`} className="stock-btn stock-btn-primary stock-btn-add">
-          <Plus size={20} aria-hidden />
-          Add {noun}
-        </Link>
+        <div className="stock-list-actions">
+          <Link href={`/stock/new?kind=${kind}`} className="stock-btn stock-btn-primary stock-btn-add">
+            <Plus size={20} aria-hidden />
+            Add {noun}
+          </Link>
+          <Link href={`/stock/categories?kind=${kind}`} className="stock-link">
+            Manage categories
+          </Link>
+        </div>
       ) : null}
       {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
       {loading ? <Loading label="Loading the list…" /> : null}

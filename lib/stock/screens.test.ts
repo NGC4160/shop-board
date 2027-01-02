@@ -21,7 +21,10 @@ import { PickItem } from "../../components/stock/pick-item";
 import { QtyPad } from "../../components/stock/qty-pad";
 import { StockHistory } from "../../components/stock/stock-history";
 import { StockHome } from "../../components/stock/stock-home";
-import { FixBanner, ImportCard, ImportPreview } from "../../components/stock/import-preview";
+import { CategoryPicker } from "../../components/stock/category-picker";
+import { EditItemForm } from "../../components/stock/edit-item";
+import { CategoryList, StockCategories } from "../../components/stock/stock-categories";
+import { FixBanner, ImportCard, ImportPreview, NewCategories } from "../../components/stock/import-preview";
 import { ImportDone, StockImport } from "../../components/stock/stock-import";
 import { StockItemPage } from "../../components/stock/stock-item";
 import { StockList } from "../../components/stock/stock-list";
@@ -94,6 +97,7 @@ const SCREENS: [string, ReactElement, RegExp][] = [
   ["scan", h(StockScan), /Type the barcode/],
   ["new", h(StockNew), /Leave Starting count blank to start at 0\./],
   ["import", h(StockImport), /Nothing to review yet/],
+  ["categories", h(StockCategories), /Loading categories/],
 ];
 
 describe("stock screens", () => {
@@ -381,6 +385,43 @@ describe("vendor lines on screen", () => {
     const done = finishMonthlyCount(doc, started.value.id, actor, "f", 30);
     if (!done.ok) throw new Error(done.error);
     assert.match(render(h(VendorLineSummary, { lines: done.value.snapshot.lines[0].vendorLines! })), /3 counted/);
+  });
+});
+
+describe("categories on screen", () => {
+  const options = ["Brakes", "Electrical"];
+  const rows = [{ name: "Brakes", count: 0 }, { name: "Electrical", count: 2 }];
+  const list = (open: { name: string; mode: "rename" | "remove"; to: string } | null) => render(h(CategoryList, { rows, open, busy: false, error: "", onOpen: noop, onRename: noop, onRemove: noop }));
+
+  it("offers the list and a new category", () => {
+    const closed = render(h(CategoryPicker, { id: "c", options, value: "brakes", onChange: noop }));
+    assert.match(closed, /aria-expanded="false"[\s\S]*>Brakes</);
+    assert.doesNotMatch(closed, /New category/);
+    const html = render(h(CategoryPicker, { id: "c", options, value: "brakes", onChange: noop, startOpen: true }));
+    assert.match(html, />No category<[\s\S]*aria-pressed="true"><span>Brakes<[\s\S]*Electrical[\s\S]*New category<\/button>/);
+    matchesSnapshot("category-picker", html);
+    assert.match(render(h(CategoryPicker, { id: "c", options, value: "Winches", onChange: noop })), /Winches \(new\)/);
+    assert.match(render(h(StockNew), "/stock/new"), /Category \(optional\)/);
+  });
+
+  it("edits an item's details", () => {
+    const item = presentItem(sampleStockDocument(0).items[0], "admin");
+    const form = (showCost: boolean) => render(h(EditItemForm, { item, categories: options, showCost, onSaved: async () => undefined, onCancel: noop }));
+    assert.match(form(true), /Edit details[\s\S]*edit-category[\s\S]*Unit cost[\s\S]*value="0.85"/);
+    assert.doesNotMatch(form(false), /Unit cost/);
+  });
+
+  it("lists, renames, and confirms removal", () => {
+    assert.match(list(null), /Brakes<\/p><span[^>]*>0 items[\s\S]*aria-label="Rename Brakes"[\s\S]*2 items/);
+    assert.match(list({ name: "Electrical", mode: "rename", to: "Wiring" }), /This renames it on 2 items/);
+    const confirm = list({ name: "Electrical", mode: "remove", to: "" });
+    assert.match(confirm, /Remove Electrical\? 2 items will move to No category\./);
+    matchesSnapshot("category-list", confirm);
+    assert.match(render(h(CategoryList, { rows: [], open: null, busy: false, error: "", onOpen: noop, onRename: noop, onRemove: noop })), /No categories yet/);
+  });
+
+  it("offers new categories found on import", () => {
+    assert.match(render(h(NewCategories, { found: [{ kind: "part", name: "Winches", rows: 3 }], onDrop: noop })), /1 new category[\s\S]*Winches[\s\S]*Parts · 3 rows[\s\S]*Leave out/);
   });
 });
 
