@@ -1,4 +1,4 @@
-import { getBlob } from "@/lib/blob-store";
+import { getBlob, inWriteScope } from "@/lib/blob-store";
 
 export const ERROR_BACKOFF_MS = 15_000;
 export const ERROR_BACKOFF_MAX_MS = 5 * 60_000;
@@ -55,6 +55,8 @@ export function createDocCache<T>(options: {
       doc = text.trim() ? options.parse(JSON.parse(text)) : null;
       etag = result.etag;
     }
+    // Inside a compare-and-set write, use exactly what was read.
+    if (inWriteScope()) return doc ? store(doc, etag) : store(await options.missing(), "");
     // A write that finished while this read was in flight wins.
     if (entry && entry !== before && (!doc || options.version(entry.doc) >= options.version(doc))) return entry.doc;
     if (!doc) {
@@ -112,6 +114,11 @@ export function createDocCache<T>(options: {
     /** Record a document this instance just wrote. */
     written(doc: T) {
       store(doc, "");
+      unreachable = null;
+    },
+    /** Drop the copy so the next read goes to storage. */
+    invalidate() {
+      entry = null;
       unreachable = null;
     },
     retryAfterSeconds(): number {

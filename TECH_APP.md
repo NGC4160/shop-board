@@ -73,7 +73,7 @@ Without Drive credentials, Procedures uses mock SOP text. Live AP-10 tracker fil
 Do not change the Vercel or Supabase plan. Set these on the existing **ngc-shop-board** project, Production and Preview.
 
 1. `PARTS_WRITE_TOKEN` — already required for Parts bot POST/PATCH/DELETE. Keep the current value so existing writers keep working.
-2. `BLOB_READ_WRITE_TOKEN` — existing shared board, parts, invites, tech jobs, photos, and training sign-offs. Used on Production only. Previews use `PREVIEW_BLOB_READ_WRITE_TOKEN` or stay read-only (see README).
+2. `BLOB_READ_WRITE_TOKEN` — existing shared board, parts, invites, tech jobs, photos, and training sign-offs. Used on Production only. Previews use `PREVIEW_BLOB_READ_WRITE_TOKEN` or stay read-only (see README). With `STORAGE_BACKEND=supabase`, the `SUPABASE_*` variables in README replace it.
 3. `CRON_SECRET` — existing morning HCP sync.
 4. `HOUSECALL_PRO_API_KEY` or `HCP_API_KEY` — read jobs, employees, notes, checklists. The same key must be allowed to write job notes and attachments.
 5. Optional HCP: `HOUSECALL_PRO_AUTH_SCHEME`, `HOUSECALL_PRO_COMPANY_ID`, `HOUSECALL_PRO_API_URL`.

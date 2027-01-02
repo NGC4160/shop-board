@@ -1,4 +1,5 @@
-import { getBlobText, putBlob, usesBlob } from "@/lib/blob-store";
+import { getBlobText, inWriteScope, putBlob, usesBlob, usesSupabase, withWriteRetry } from "@/lib/blob-store";
+import { canonicalJson } from "@/lib/supabase/json";
 import { assertWritableStorage, isReadOnlyStorage, resolveStorageMode } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -62,7 +63,8 @@ function contentKey(doc: SharedPartsDocument | null): string {
   if (!doc) return "";
   const { updatedAt: _ignored, ...rest } = doc;
   void _ignored;
-  return JSON.stringify(rest);
+  // jsonb reorders keys, so compare Supabase copies in a fixed order.
+  return usesSupabase() ? canonicalJson(rest) : JSON.stringify(rest);
 }
 
 /** Test helper. */
@@ -96,6 +98,8 @@ export async function backupPriorDocument(current: SharedPartsDocument | null): 
     await writeFile(dest, body, "utf8");
     return;
   }
+  // Supabase keeps earlier versions in its history table.
+  if (usesSupabase()) return;
   await putBlob(SHARED_PARTS_PRIOR_BLOB_PATH, body);
 }
 
@@ -104,10 +108,12 @@ let mutationTail: Promise<void> = Promise.resolve();
 /**
  * Serialize parts and inventory mutations in this instance. Both write
  * `ngc-parts-board.json`, so a qty edit and a destination edit must not
- * read-modify-write over each other.
+ * read-modify-write over each other. On Supabase a write that lost a race with
+ * another instance runs again on fresh data.
  */
 export function enqueuePartsMutation<T>(task: () => Promise<T>): Promise<T> {
-  const run = mutationTail.then(task, task);
+  const attempt = () => withWriteRetry(task);
+  const run = mutationTail.then(attempt, attempt);
   mutationTail = run.then(
     () => undefined,
     () => undefined,
@@ -118,6 +124,12 @@ export function enqueuePartsMutation<T>(task: () => Promise<T>): Promise<T> {
 export async function readSharedParts(): Promise<SharedPartsDocument | null> {
   if (isReadOnlyStorage()) return null;
   if (shouldUseFileStore()) return readFileStore();
+  if (inWriteScope()) {
+    // A write must start from the stored revision, not a cached one.
+    const doc = await readBlobStore();
+    cached = { doc, at: Date.now() };
+    return doc;
+  }
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.doc;
   if (!inflightRead) {
     inflightRead = readBlobStore()
@@ -149,6 +161,11 @@ export async function writeSharedParts(doc: SharedPartsDocument): Promise<void> 
     return;
   }
   await backupPriorDocument(prior);
-  await writeBlobStore(doc);
+  try {
+    await writeBlobStore(doc);
+  } catch (error) {
+    if (usesSupabase()) cached = null;
+    throw error;
+  }
   cached = { doc, at: Date.now() };
 }

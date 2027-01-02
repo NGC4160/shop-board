@@ -115,6 +115,7 @@ export async function POST(
   const before = await readTechJobRecord(jobNumber);
   let clockClosed = false;
   const updated = await updateTechJobRecord(jobNumber, (record) => {
+    clockClosed = false;
     if (typeof body.curtisEquipped === "boolean") record.curtisEquipped = body.curtisEquipped;
     if (typeof body.oemLithium === "boolean") record.oemLithium = body.oemLithium;
     if (typeof body.status === "string") {

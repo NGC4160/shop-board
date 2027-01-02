@@ -43,3 +43,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Supabase CLI state, and real data for the Supabase scripts. This repo is public.
+/supabase/.temp/
+/supabase/.branches/
+/backups/
+/import-data/
+ngc-*.json
+*.shareable.json

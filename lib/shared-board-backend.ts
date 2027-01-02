@@ -1,4 +1,5 @@
-import { getBlobText, putBlob, usesBlob } from "@/lib/blob-store";
+import { createBlobIfAbsent, getBlobText, putBlob, usesBlob, usesSupabase } from "@/lib/blob-store";
+import { canonicalJson } from "@/lib/supabase/json";
 import { assertWritableStorage, isReadOnlyStorage, resolveStorageMode } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -54,7 +55,8 @@ function contentKey(doc: SharedBoardDocument | null): string {
   if (!doc) return "";
   const { updatedAt: _ignored, ...rest } = doc;
   void _ignored;
-  return JSON.stringify(rest);
+  // jsonb reorders keys, so compare Supabase copies in a fixed order.
+  return usesSupabase() ? canonicalJson(rest) : JSON.stringify(rest);
 }
 
 /** Test helper. */
@@ -99,7 +101,12 @@ export async function writeSharedBoard(doc: SharedBoardDocument): Promise<void> 
   // Skip the put when nothing but the timestamp changed (e.g. a screen echoing
   // back the copy it just loaded). Puts are Advanced Blob operations.
   if (cached && contentKey(cached.doc) === contentKey(doc)) return;
-  await writeBlobStore(doc);
+  try {
+    await writeBlobStore(doc);
+  } catch (error) {
+    if (usesSupabase()) cached = null;
+    throw error;
+  }
   cached = { doc, at: Date.now() };
 }
 
@@ -108,6 +115,15 @@ export async function writeSharedBoardIfEmpty(
 ): Promise<{ wrote: boolean; current: SharedBoardDocument }> {
   const existing = await readSharedBoard();
   if (existing) return { wrote: false, current: existing };
+  if (usesSupabase()) {
+    if (await createBlobIfAbsent(SHARED_BOARD_BLOB_PATH, JSON.stringify(doc))) {
+      cached = { doc, at: Date.now() };
+      return { wrote: true, current: doc };
+    }
+    const winner = await readBlobStore();
+    cached = { doc: winner, at: Date.now() };
+    if (winner) return { wrote: false, current: winner };
+  }
   await writeSharedBoard(doc);
   return { wrote: true, current: doc };
 }
