@@ -293,38 +293,6 @@
     width: var(--parts-note-w);
   }
 
-  .inventory-sheet {
-    --inventory-min-w: 92rem;
-    table-layout: fixed;
-    border-collapse: separate;
-    border-spacing: 0;
-    width: max(100%, var(--inventory-min-w));
-  }
-
-  .inventory-col-name {
-    width: 16rem;
-  }
-
-  .inventory-col-number {
-    width: 8rem;
-  }
-
-  .inventory-col-supplier {
-    width: 8rem;
-  }
-
-  .inventory-col-description {
-    width: 16rem;
-  }
-
-  .inventory-col-qty {
-    width: 7rem;
-  }
-
-  .inventory-col-money {
-    width: 8rem;
-  }
-
   .parts-description {
     min-height: 2.75rem;
     height: auto;
@@ -463,14 +431,7 @@
   .parts-col-status,
   .parts-col-tracking,
   .parts-col-date,
-  .parts-col-note,
-  .inventory-sheet,
-  .inventory-col-name,
-  .inventory-col-number,
-  .inventory-col-supplier,
-  .inventory-col-description,
-  .inventory-col-qty,
-  .inventory-col-money {
+  .parts-col-note {
     width: auto !important;
   }
 

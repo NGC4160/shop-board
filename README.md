@@ -24,7 +24,7 @@ One dense table on one page. Rows are jobs. Columns are these fields, in this or
 Every floor field edits **inline**. There is no fat top chrome (no Add cart button, toolbar, stats cards, search, or chip filters), no cart / bay / notes / phone columns, and no details drawer. The thin top bar has **Timeframe** (board-level date filter) and **Sync**. New carts normally arrive from Housecall Pro morning sync. Press `N` to add one locally — it asks for customer + job # first; the row appears on the sheet only after both are valid.
 
 - **Parts board** at `/parts` — incoming parts and where they are going (separate shared store from jobs)
-- **Inventory** at `/inventory` — on-hand stock stored in that same parts document
+- **NGC Inventory** at `/stock` — the parts and shop supplies app
 - **Tech app** at `/tech` — private phone app for techs. Phases 1 through 3. See `TECH_APP.md`.
 - **Service manager** at `/manager` — mobile threads for the service manager to discuss open jobs and estimates with Front Desk. Office staff use `/office`. See below.
 - **Wall display** at `/wall` for the shop TV (read-only grouping by stage — not an editing board)
@@ -156,7 +156,7 @@ Edits debounce ~350ms into `PUT /api/board` (last write wins). `localStorage` re
 3. Open the same URL in browser profile B (or another device). Refresh, or tap **Sync**.
 4. Profile B should show the same board-only edit. Housecall Pro jobs/status/schedule still update from Sync as before.
 
-The top of each sheet switches **Aging** (`/`), **Parts** (`/parts`), and **Inventory** (`/inventory`). `/` is still the aging-carts spreadsheet.
+The top of each sheet switches **Aging** (`/`) and **Parts** (`/parts`), and links to **NGC Inventory** (`/stock`). `/` is still the aging-carts spreadsheet.
 
 ## Parts board (`/parts`)
 
@@ -220,19 +220,23 @@ Local `next dev` uses `.data/ngc-parts-board.json` (gitignored), next to the job
 
 The document is version 2: `parts` plus `inventory`. A v1 file with only `parts` still loads. A parts PUT that omits `inventory` does not clear stock. Unknown keys on the document and on each line are kept.
 
-### Inventory (`/inventory`)
+### Inventory records (`/api/inventory`)
+
+The old `/inventory` page is retired and redirects to `/stock`. The records and `/api/inventory` below are unchanged.
 
 On-hand stock is an `inventory` array in the **same** `ngc-parts-board.json` file, so a destination change and its stock link are one write. `GET /api/inventory` is open. Shop-floor edits use `PUT /api/inventory` (open, same updatedAt merge as parts; send `If-Match` with the document `updatedAt` for a 409 when that revision is stale). `POST` and `DELETE /api/inventory` use `Authorization: Bearer $PARTS_WRITE_TOKEN`. DELETE sets `deletedAt`; it does not drop the row.
 
-On any parts write, each line with `destinationType` Inventory that is not soft-deleted gets one inventory row keyed by `sourcePartLineId`. A new row copies the part description, vendor, and note (or the description when the note is empty), and leaves qty at 0 and part number, min qty, min order qty, and unit value blank. Later parts writes refresh the name, supplier, and description only. Qty, mins, unit value, and part number stay as inventory left them. Changing the line off Inventory, removing it, or soft-deleting it soft-deletes that link. One line maps to one item — mixed orders are not split here. The balance on the inventory page is qty × unit value, treating a blank unit value as 0.
+On any parts write, each line with `destinationType` Inventory that is not soft-deleted gets one inventory row keyed by `sourcePartLineId`. A new row copies the part description, vendor, and note (or the description when the note is empty), and leaves qty at 0 and part number, min qty, min order qty, and unit value blank. Later parts writes refresh the name, supplier, and description only. Qty, mins, unit value, and part number stay as inventory left them. Changing the line off Inventory, removing it, or soft-deleting it soft-deletes that link. One line maps to one item — mixed orders are not split here.
 
 Do not seed inventory from this app. Adding the live Inventory lines is a data step after deploy.
 
 ### NGC Inventory (`/stock`)
 
-Phone and computer parts list for the shop. This is separate from `/inventory` and from `GET /api/parts`. It lives at `/stock` and uses the same invite login as `/tech`.
+Phone and computer parts list for the shop. This is separate from `/api/inventory` and `GET /api/parts`. It lives at `/stock` and uses the same invite login as `/tech`.
 
 - Sign in at `/tech/login?next=/stock`. Local `next dev` can use the roster buttons.
+- Links to it sit in the shop board navigation, on `/parts` (**Open NGC Inventory**), and on the `/tech` home.
+- **Add to Home Screen** installs it as "NGC Inventory" with the NGC logo (`public/ngc-inventory.webmanifest`, icons in `public/brand/inventory-icon-*.png`). On iPhone the installed app keeps its own sign-in. Sessions last 7 days, so inside the installed app the sign-in screen takes a pasted invite link.
 - Home has Scan, Receive, Use, Monthly count, and Low stock. Low stock lists parts first, then shop supplies.
 - Parts and shop supplies are separate lists. Anyone signed in can receive, use, count, and scan.
 - Costs show for admin, office, and service manager. Techs do not see costs.
@@ -270,7 +274,7 @@ Every repeating check in the browser goes through `lib/poller.ts`. It never runs
 | Stock waiting-save retries | 30 seconds, and once on reconnect |
 | No signal page (`/ping.txt`, a static file) | 30 seconds, and once on reconnect |
 | Manager and office thread view | 30 seconds |
-| Parts and inventory boards | 90 seconds |
+| Parts board | 90 seconds |
 | Housecall Pro morning sync check | 60 seconds |
 
 Stock reads reuse a per-instance copy for 60 seconds, and chat polls for 30 seconds. After that the copy is refreshed through the Blob CDN cache, so a change from another device can take a couple of minutes to appear. Writes always read the latest copy, and the browser that saved sees its own change right away. The old `/api/stock?revisionOnly=1` poll is answered without touching storage.
@@ -523,7 +527,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) (Aging Carts). Parts board: [http://localhost:3000/parts](http://localhost:3000/parts). Inventory: [http://localhost:3000/inventory](http://localhost:3000/inventory). Wall display: [http://localhost:3000/wall](http://localhost:3000/wall).
+Open [http://localhost:3000](http://localhost:3000) (Aging Carts). Parts board: [http://localhost:3000/parts](http://localhost:3000/parts). NGC Inventory: [http://localhost:3000/stock](http://localhost:3000/stock). Wall display: [http://localhost:3000/wall](http://localhost:3000/wall).
 
 ```bash
 npm run build

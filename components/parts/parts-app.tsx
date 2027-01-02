@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast, Toaster } from "sonner";
-import { Plus, X } from "lucide-react";
+import { Boxes, Plus, X } from "lucide-react";
+import Link from "next/link";
 import {
   PART_STATUSES,
   destinationLabel,
@@ -158,6 +159,13 @@ export function PartsApp() {
         style={{ height: "auto", minHeight: Math.max(40, refreshing ? 44 : pull) }}
       >
         <BoardNav current="parts" />
+        <Link
+          href="/stock"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-accent bg-accent px-3 text-sm font-semibold text-accent-ink hover:opacity-90"
+        >
+          <Boxes className="size-4" aria-hidden />
+          Open NGC Inventory
+        </Link>
         <label className="parts-filter">
           <span className="sr-only">Filter by status</span>
           <select

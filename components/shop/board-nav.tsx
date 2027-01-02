@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/", label: "Aging", current: "aging" },
   { href: "/parts", label: "Parts", current: "parts" },
-  { href: "/inventory", label: "Inventory", current: "inventory" },
+  { href: "/stock", label: "NGC Inventory", current: null },
 ] as const;
 
-export function BoardNav({ current }: { current: "aging" | "parts" | "inventory" }) {
+export function BoardNav({ current }: { current: "aging" | "parts" }) {
   return (
     <nav aria-label="Shop boards" className="flex shrink-0 items-center gap-1">
       {LINKS.map((link) => {
