@@ -1,5 +1,6 @@
 import { chicagoParts } from "@/lib/chicago";
-import { countStock } from "@/lib/stock/catalog";
+import { countLines, countStock } from "@/lib/stock/catalog";
+import { countsPerVendor, ensureLines, lineLabel, roundQty, vendorLines } from "@/lib/stock/numbers";
 import { lineValueCents } from "@/lib/stock/money";
 import {
   clipText,
@@ -10,6 +11,7 @@ import {
   type MonthSnapshot,
   type MovementType,
   type SnapshotLine,
+  type SnapshotVendorLine,
   type StockActor,
   type StockDocument,
   type StockItem,
@@ -68,8 +70,8 @@ function liveItems(doc: StockDocument, includeSupplies: boolean): StockItem[] {
     });
 }
 
-function lineFromItem(item: StockItem): CountLine {
-  return {
+function linesFromItem(item: StockItem, perVendor: boolean): CountLine[] {
+  const base: CountLine = {
     itemId: item.id,
     kind: item.kind,
     name: item.name,
@@ -85,6 +87,32 @@ function lineFromItem(item: StockItem): CountLine {
     recountNeeded: false,
     skipped: false,
   };
+  if (!perVendor) return [base];
+  return vendorLines(ensureLines(item)).map((line, index) => ({
+    ...base,
+    partNumber: line.partNumber,
+    expectedQty: line.qty,
+    lineId: line.id,
+    lineLabel: lineLabel(line),
+    lineOrder: index,
+  }));
+}
+
+/** Identifies one counted row: an item, or one vendor line of it. */
+export function countLineKey(line: { itemId: string; lineId?: string }): string {
+  return line.lineId ? `${line.itemId}~${line.lineId}` : line.itemId;
+}
+
+/** Finds a row. Without a line id, the item's first row. */
+function findLine(session: CountSession, itemId: string, lineId?: string | null): CountLine | undefined {
+  return session.lines.find((row) => row.itemId === itemId && (!lineId || row.lineId === lineId));
+}
+
+function liveQty(doc: StockDocument, line: CountLine, fallback?: number): number {
+  const item = doc.items.find((row) => row.id === line.itemId && (fallback === undefined || row.deletedAt == null));
+  if (!item) return fallback ?? 0;
+  if (!line.lineId) return item.qtyOnHand;
+  return vendorLines(ensureLines(item)).find((row) => row.id === line.lineId)?.qty ?? fallback ?? 0;
 }
 
 export function openSession(doc: StockDocument): CountSession | null {
@@ -114,7 +142,7 @@ export function startMonthlyCount(
     finishedAt: null,
     finishedById: null,
     finishedByName: null,
-    lines: liveItems(doc, includeSupplies).map(lineFromItem),
+    lines: liveItems(doc, includeSupplies).flatMap((item) => linesFromItem(item, countsPerVendor(doc))),
     claims: [],
   };
   return {
@@ -171,12 +199,13 @@ export function recordMonthlyCount(
   actor: StockActor,
   now = Date.now(),
   replace = false,
+  lineId?: string | null,
 ): MonthlyResult<{ session: CountSession; line: CountLine }> {
   const session = doc.countSessions.find((row) => row.id === sessionId);
   if (!session || session.status === "finished") return { ok: false, error: "Count not found", status: 404 };
   const amount = parseQty(counted);
   if (amount == null) return { ok: false, error: "Enter the number you counted", status: 400 };
-  const line = session.lines.find((row) => row.itemId === itemId);
+  const line = findLine(session, itemId, lineId);
   if (!line) return { ok: false, error: "That item is not in this count", status: 404 };
   if (line.countedQty != null && line.countedById && line.countedById !== actor.id && !line.recountNeeded && !replace) {
     return {
@@ -185,10 +214,9 @@ export function recordMonthlyCount(
       status: 409,
     };
   }
-  const liveQty = doc.items.find((item) => item.id === itemId && item.deletedAt == null)?.qtyOnHand ?? line.expectedQty;
   const recountNeeded = line.recountNeeded
     ? false
-    : needsRecount(liveQty, amount, doc.settings.recountAbsDiff, doc.settings.recountPctDiff);
+    : needsRecount(liveQty(doc, line, line.expectedQty), amount, doc.settings.recountAbsDiff, doc.settings.recountPctDiff);
   const nextLine: CountLine = {
     ...line,
     countedQty: amount,
@@ -201,7 +229,7 @@ export function recordMonthlyCount(
   const nextSession: CountSession = {
     ...session,
     status: "open",
-    lines: session.lines.map((row) => (row.itemId === itemId ? nextLine : row)),
+    lines: session.lines.map((row) => (row === line ? nextLine : row)),
   };
   return { ok: true, doc: bump(replaceSession(doc, nextSession), now), value: { session: nextSession, line: nextLine } };
 }
@@ -247,24 +275,27 @@ export function presentSession(session: CountSession, role: string | undefined, 
   };
 }
 
-function roundQty(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
-
-function qtyMovements(doc: StockDocument, itemId: string, afterMs: number): StockMovement[] {
-  return doc.movements.filter(
-    (row) => row.itemId === itemId && row.createdAt > afterMs && QTY_MOVEMENTS.includes(row.type) && row.qtyDelta !== 0,
+/** Movements for an item, or only the part of each that touched one vendor line. */
+function qtyMovements(doc: StockDocument, itemId: string, afterMs: number, lineId?: string): StockMovement[] {
+  const rows = doc.movements.filter(
+    (row) => row.itemId === itemId && row.createdAt > afterMs && QTY_MOVEMENTS.includes(row.type) && (row.qtyDelta !== 0 || Boolean(lineId)),
   );
+  if (!lineId) return rows;
+  return rows.flatMap((row) => {
+    const change = row.lineChanges?.find((entry) => entry.lineId === lineId);
+    const qtyDelta = change ? roundQty(change.after - change.before) : 0;
+    return qtyDelta === 0 ? [] : [{ ...row, qtyDelta }];
+  });
 }
 
-export function netMovementsAfter(doc: StockDocument, itemId: string, afterMs: number): number {
-  return roundQty(qtyMovements(doc, itemId, afterMs).reduce((sum, row) => sum + row.qtyDelta, 0));
+export function netMovementsAfter(doc: StockDocument, itemId: string, afterMs: number, lineId?: string): number {
+  return roundQty(qtyMovements(doc, itemId, afterMs, lineId).reduce((sum, row) => sum + row.qtyDelta, 0));
 }
 
 export function adjustedCountedQty(doc: StockDocument, line: CountLine): number {
   const counted = line.countedQty ?? 0;
   const countedAt = line.countedAt ?? 0;
-  return roundQty(counted + netMovementsAfter(doc, line.itemId, countedAt));
+  return roundQty(counted + netMovementsAfter(doc, line.itemId, countedAt, line.lineId));
 }
 
 /** Movements for one item while this count was open. `doc` should be the state before Finish. */
@@ -273,8 +304,9 @@ export function changeNoteForItem(
   session: CountSession,
   itemId: string,
   untilMs = Number.POSITIVE_INFINITY,
+  lineId?: string,
 ): string | null {
-  const during = qtyMovements(doc, itemId, session.startedAt).filter((row) => row.createdAt < untilMs);
+  const during = qtyMovements(doc, itemId, session.startedAt, lineId).filter((row) => row.createdAt < untilMs);
   return during.length > 0 ? `Stock changed during count (${during.map(movementPhrase).join("; ")})` : null;
 }
 
@@ -293,6 +325,8 @@ function movementPhrase(row: StockMovement): string {
 
 export type CountReviewLine = {
   itemId: string;
+  lineId?: string;
+  lineLabel?: string;
   name: string;
   countedQty: number;
   currentQty: number;
@@ -313,12 +347,12 @@ export function reviewCount(doc: StockDocument, session: CountSession): CountRev
   const rows: CountReviewLine[] = [];
   for (const line of session.lines) {
     if (line.skipped || line.countedQty == null) continue;
-    const item = doc.items.find((row) => row.id === line.itemId);
-    const currentQty = item?.qtyOnHand ?? 0;
+    const currentQty = liveQty(doc, line);
     const adjustedQty = adjustedCountedQty(doc, line);
-    const changeNote = changeNoteForItem(doc, session, line.itemId);
+    const changeNote = changeNoteForItem(doc, session, line.itemId, undefined, line.lineId);
     rows.push({
       itemId: line.itemId,
+      ...(line.lineId ? { lineId: line.lineId, lineLabel: line.lineLabel } : {}),
       name: line.name,
       countedQty: line.countedQty,
       currentQty,
@@ -336,16 +370,17 @@ export function markCountRecount(
   sessionId: string,
   itemId: string,
   now = Date.now(),
+  lineId?: string | null,
 ): MonthlyResult<CountSession> {
   const session = doc.countSessions.find((row) => row.id === sessionId);
   if (!session || session.status === "finished") return { ok: false, error: "Count not found", status: 404 };
-  const line = session.lines.find((row) => row.itemId === itemId);
+  const line = findLine(session, itemId, lineId);
   if (!line || line.skipped) return { ok: false, error: "That item is not in this count", status: 404 };
   const nextLine: CountLine = { ...line, recountNeeded: true };
   const nextSession: CountSession = {
     ...session,
     status: "open",
-    lines: session.lines.map((row) => (row.itemId === itemId ? nextLine : row)),
+    lines: session.lines.map((row) => (row === line ? nextLine : row)),
   };
   return { ok: true, doc: bump(replaceSession(doc, nextSession), now), value: nextSession };
 }
@@ -370,61 +405,82 @@ export function finishMonthlyCount(
     return { ok: false, error: `${progress.recounts} ${noun} a recount before finishing`, status: 400 };
   }
 
-  let next = doc;
-  const finals = new Map<string, { countedQty: number; finalQty: number; netAfterCount: number; currentQty: number }>();
-  for (const line of session.lines.filter((row) => !row.skipped && row.countedQty != null)) {
-    const countedQty = line.countedQty ?? 0;
-    const netAfterCount = netMovementsAfter(doc, line.itemId, line.countedAt ?? 0);
-    const finalQty = roundQty(countedQty + netAfterCount);
-    if (finalQty < 0) {
-      return { ok: false, error: `${line.name} would go below zero after movements during the count`, status: 400 };
-    }
-    const currentQty = doc.items.find((item) => item.id === line.itemId)?.qtyOnHand ?? 0;
-    finals.set(line.itemId, { countedQty, finalQty, netAfterCount, currentQty });
-    const note =
-      netAfterCount === 0
-        ? `${session.title}: counted by ${line.countedByName ?? actor.name}`
-        : `${session.title}: counted ${countedQty} by ${line.countedByName ?? actor.name}, kept ${netAfterCount > 0 ? "+" : ""}${netAfterCount} after the count`;
-    const counted = countStock(
-      next,
-      line.itemId,
-      finalQty,
-      note,
-      { id: line.countedById ?? actor.id, name: line.countedByName ?? actor.name, role: actor.role },
-      `${idempotencyKey}:${line.itemId}`,
-      now,
-    );
-    if (!counted.ok) return counted;
-    next = counted.doc;
+  const groups = new Map<string, CountLine[]>();
+  for (const line of session.lines) {
+    if (line.skipped || line.countedQty == null) continue;
+    groups.set(line.itemId, [...(groups.get(line.itemId) ?? []), line]);
   }
 
-  const snapshotLines: SnapshotLine[] = session.lines
-    .filter((line) => !line.skipped && line.countedQty != null)
-    .map((line) => {
-      const item = next.items.find((row) => row.id === line.itemId);
-      const applied = finals.get(line.itemId);
+  let next = doc;
+  const snapshotLines: SnapshotLine[] = [];
+  for (const [itemId, lines] of groups) {
+    const first = lines[0]!;
+    const item = doc.items.find((row) => row.id === itemId);
+    const parts = lines.map((line) => {
       const countedQty = line.countedQty ?? 0;
-      const finalQty = applied?.finalQty ?? countedQty;
-      const unitCostCents = item?.unitCostCents ?? null;
-      return {
-        itemId: line.itemId,
-        kind: line.kind,
-        name: line.name,
-        ngcNumber: line.ngcNumber || item?.ngcNumber || "",
-        partNumber: line.partNumber,
-        location: line.location,
-        expectedQty: line.expectedQty,
-        countedQty,
-        difference: roundQty(finalQty - (applied?.currentQty ?? line.expectedQty)),
-        unitCostCents,
-        valueCents: lineValueCents(finalQty, unitCostCents),
-        countedByName: line.countedByName,
-        countedAt: line.countedAt,
-        finalQty,
-        netAfterCount: applied?.netAfterCount ?? 0,
-        changeNote: changeNoteForItem(doc, session, line.itemId),
-      };
+      const netAfterCount = netMovementsAfter(doc, itemId, line.countedAt ?? 0, line.lineId);
+      const finalQty = roundQty(countedQty + netAfterCount);
+      const currentQty = liveQty(doc, line);
+      return { line, countedQty, netAfterCount, finalQty, currentQty };
     });
+    const short = parts.find((part) => part.finalQty < 0);
+    if (short) {
+      const name = lines.length > 1 ? `${first.name} (${short.line.lineLabel})` : first.name;
+      return { ok: false, error: `${name} would go below zero after movements during the count`, status: 400 };
+    }
+    const sum = (pick: (part: (typeof parts)[number]) => number) => roundQty(parts.reduce((total, part) => total + pick(part), 0));
+    const countedQty = sum((part) => part.countedQty);
+    const netAfterCount = sum((part) => part.netAfterCount);
+    const finalQty = sum((part) => part.finalQty);
+    const currentQty = item ? sum((part) => part.currentQty) : sum((part) => part.line.expectedQty);
+    const who = [...new Set(lines.map((line) => line.countedByName ?? actor.name))].join(", ");
+    const note =
+      netAfterCount === 0
+        ? `${session.title}: counted by ${who}`
+        : `${session.title}: counted ${countedQty} by ${who}, kept ${netAfterCount > 0 ? "+" : ""}${netAfterCount} after the count`;
+    const by = { id: first.countedById ?? actor.id, name: first.countedByName ?? actor.name, role: actor.role };
+    const key = `${idempotencyKey}:${itemId}`;
+    const counted = first.lineId
+      ? countLines(next, itemId, new Map(parts.map((part) => [part.line.lineId!, part.finalQty])), note, by, key, now)
+      : countStock(next, itemId, finalQty, note, by, key, now);
+    if (!counted.ok) return counted;
+    next = counted.doc;
+
+    const unitCostCents = item?.unitCostCents ?? null;
+    const perLine: SnapshotVendorLine[] | undefined = first.lineId
+      ? parts.map((part) => ({
+          lineId: part.line.lineId!,
+          label: part.line.lineLabel ?? "",
+          expectedQty: part.line.expectedQty,
+          countedQty: part.countedQty,
+          finalQty: part.finalQty,
+          difference: roundQty(part.finalQty - (item ? part.currentQty : part.line.expectedQty)),
+          netAfterCount: part.netAfterCount,
+          countedByName: part.line.countedByName,
+          countedAt: part.line.countedAt,
+          changeNote: changeNoteForItem(doc, session, itemId, undefined, part.line.lineId),
+        }))
+      : undefined;
+    snapshotLines.push({
+      itemId,
+      kind: first.kind,
+      name: first.name,
+      ngcNumber: first.ngcNumber || item?.ngcNumber || "",
+      partNumber: perLine ? (item?.partNumber ?? first.partNumber) : first.partNumber,
+      location: first.location,
+      expectedQty: sum((part) => part.line.expectedQty),
+      countedQty,
+      difference: roundQty(finalQty - currentQty),
+      unitCostCents,
+      valueCents: lineValueCents(finalQty, unitCostCents),
+      countedByName: perLine ? who : first.countedByName,
+      countedAt: perLine ? Math.max(...lines.map((line) => line.countedAt ?? 0)) : first.countedAt,
+      finalQty,
+      netAfterCount,
+      changeNote: changeNoteForItem(doc, session, itemId),
+      ...(perLine ? { vendorLines: perLine } : {}),
+    });
+  }
   const partsValueCents = snapshotLines.filter((line) => line.kind === "part").reduce((sum, line) => sum + line.valueCents, 0);
   const suppliesValueCents = snapshotLines
     .filter((line) => line.kind === "supply")
@@ -464,11 +520,13 @@ export function finishMonthlyCount(
 
 export function updateStockSettings(
   doc: StockDocument,
-  patch: { blindCount?: unknown; recountAbsDiff?: unknown; recountPctDiff?: unknown },
+  patch: { blindCount?: unknown; recountAbsDiff?: unknown; recountPctDiff?: unknown; perVendorCounts?: unknown },
   now = Date.now(),
 ): MonthlyResult<StockDocument["settings"]> {
   const settings = { ...doc.settings };
   if (typeof patch.blindCount === "boolean") settings.blindCount = patch.blindCount;
+  // An open count keeps the mode it started with.
+  if (typeof patch.perVendorCounts === "boolean") settings.perVendorCounts = patch.perVendorCounts;
   if (typeof patch.recountAbsDiff === "number" && patch.recountAbsDiff >= 0) settings.recountAbsDiff = patch.recountAbsDiff;
   if (typeof patch.recountPctDiff === "number" && patch.recountPctDiff >= 0) settings.recountPctDiff = patch.recountPctDiff;
   return { ok: true, doc: bump({ ...doc, settings }, now), value: settings };

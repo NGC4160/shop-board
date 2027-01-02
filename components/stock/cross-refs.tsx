@@ -4,7 +4,7 @@ import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { newIdempotencyKey } from "@/components/stock/stock-shell";
 import { Code, ErrorNotice, Notice } from "@/components/stock/stock-ui";
-import { UNKNOWN_VENDOR, type ShownRef } from "@/lib/stock/numbers";
+import { lineLabel, lineName, UNKNOWN_VENDOR, type ShownRef } from "@/lib/stock/numbers";
 
 const NOTES = ["OEM", "Aftermarket", "Superseded"];
 
@@ -28,44 +28,63 @@ export function CrossRefList({
   if (refs.length === 0) return <p className="stock-muted">No vendor numbers yet.</p>;
   return (
     <ul className="stock-rows">
-      {refs.map((ref) => (
-        <li key={ref.id} className="stock-card stock-stack-tight">
-          <div className="stock-row-main">
-            <p className="stock-strong">
-              <Code>{ref.partNumber}</Code>
-            </p>
-            <p className="stock-text">{ref.vendor || UNKNOWN_VENDOR}</p>
-            {ref.note ? <p className="stock-muted">{ref.note}</p> : null}
-          </div>
-          {confirming === ref.id ? (
-            <>
-              <p className="stock-text stock-text-warn">Remove this vendor number? History keeps a record.</p>
+      {refs.map((ref) => {
+        const heir = refs.find((other) => other.id !== ref.id);
+        return (
+          <li key={ref.id} className="stock-card stock-stack-tight">
+            <div className="stock-line-head">
+              <div className="stock-row-main">
+                {ref.isDefault ? (
+                  <p className="stock-strong">{lineName(ref)}</p>
+                ) : (
+                  <>
+                    <p className="stock-strong">
+                      <Code>{ref.partNumber}</Code>
+                    </p>
+                    <p className="stock-text">{ref.vendor || UNKNOWN_VENDOR}</p>
+                  </>
+                )}
+                {ref.note ? <p className="stock-muted">{ref.note}</p> : null}
+              </div>
+              {ref.qty != null ? (
+                <div className="stock-row-qty">
+                  <span className="stock-qty-figure">{ref.qty}</span>
+                  <span className="stock-muted">on hand</span>
+                </div>
+              ) : null}
+            </div>
+            {ref.isDefault ? null : confirming === ref.id ? (
+              <>
+                <p className="stock-text stock-text-warn">
+                  Remove this vendor number? {ref.qty ? `Its ${ref.qty} on hand will move to ${heir ? lineLabel(heir) : "No vendor listed"}. ` : ""}History keeps a record.
+                </p>
+                <div className="stock-pair">
+                  <button type="button" disabled={busy} className="stock-btn stock-btn-primary" onClick={() => onRemove(ref)}>
+                    {busy ? "Removing…" : "Yes, remove"}
+                  </button>
+                  <button type="button" className="stock-btn stock-btn-secondary" onClick={() => onAskRemove(null)}>
+                    Keep it
+                  </button>
+                </div>
+              </>
+            ) : (
               <div className="stock-pair">
-                <button type="button" disabled={busy} className="stock-btn stock-btn-primary" onClick={() => onRemove(ref)}>
-                  {busy ? "Removing…" : "Yes, remove"}
+                <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Edit ${ref.partNumber}`} onClick={() => onEdit(ref)}>
+                  Edit
                 </button>
-                <button type="button" className="stock-btn stock-btn-secondary" onClick={() => onAskRemove(null)}>
-                  Keep it
+                <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Remove ${ref.partNumber}`} onClick={() => onAskRemove(ref.id)}>
+                  Remove
                 </button>
               </div>
-            </>
-          ) : (
-            <div className="stock-pair">
-              <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Edit ${ref.partNumber}`} onClick={() => onEdit(ref)}>
-                Edit
-              </button>
-              <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Remove ${ref.partNumber}`} onClick={() => onAskRemove(ref.id)}>
-                Remove
-              </button>
-            </div>
-          )}
-        </li>
-      ))}
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-export function CrossRefs({ itemId, refs, onSaved }: { itemId: string; refs: ShownRef[]; onSaved: () => Promise<void> }) {
+export function CrossRefs({ itemId, refs, perVendor = false, onSaved }: { itemId: string; refs: ShownRef[]; perVendor?: boolean; onSaved: () => Promise<void> }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -111,7 +130,7 @@ export function CrossRefs({ itemId, refs, onSaved }: { itemId: string; refs: Sho
   return (
     <section className="stock-section" aria-labelledby="cross-refs-title">
       <h2 id="cross-refs-title" className="stock-h2 stock-h2-rule">
-        Vendor part numbers
+        {perVendor ? "Vendor lines" : "Vendor part numbers"}
       </h2>
       {saved ? (
         <Notice tone="ok">

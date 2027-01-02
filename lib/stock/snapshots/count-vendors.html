@@ -1,0 +1,82 @@
+<form class="stock-card stock-card-focus stock-stack stock-count-card">
+<div class="stock-count-heads">
+<div class="stock-count-head">
+<p class="stock-shelf">
+<svg class="lucide lucide-map-pin"/>
+<span>Parts · Aisle 1 / Bay A / Level 2</span>
+</p>
+<h2 class="stock-h2">SAMPLE 10A fuse</h2>
+<span class="stock-numbers">
+<span class="stock-ngc">NGC-P-00001</span>
+</span>
+<p class="stock-vendor-tag">Example Parts Co · EX-4410</p>
+</div>
+</div>
+<div class="stock-stack">
+<div class="stock-field">
+<label for="monthly-qty" class="stock-label">Number for vendor 2 of 2</label>
+<div class="stock-qty">
+<button type="button" aria-label="Decrease quantity" class="stock-step">
+<svg class="lucide lucide-minus"/>
+</button>
+<input id="monthly-qty" inputMode="numeric" autoComplete="off" enterKeyHint="next" class="stock-input stock-qty-input" value=""/>
+<button type="button" aria-label="Increase quantity" class="stock-step">
+<svg class="lucide lucide-plus"/>
+</button>
+</div>
+</div>
+<div class="stock-count-actions">
+<button type="submit" disabled="" class="stock-btn stock-btn-primary stock-btn-lg">Save and next</button>
+</div>
+<p class="stock-count-status stock-chip-info" role="status">
+<svg class="lucide lucide-info"/>
+<span>Enter what is on the shelf.</span>
+</p>
+</div>
+</form>
+<section class="stock-section">
+<h2 class="stock-h2 stock-h2-rule">All items</h2>
+<div class="stock-stack-tight">
+<h3 class="stock-h3">Parts</h3>
+<ul class="stock-count-list">
+<li>
+<div class="stock-count-group-head">
+<span class="stock-count-row-top">
+<span class="stock-ngc">NGC-P-00001</span>
+<span class="stock-strong stock-num">Total 4</span>
+</span>
+<span class="stock-strong">SAMPLE 10A fuse</span>
+<span class="stock-muted">Aisle 1 / Bay A / Level 2</span>
+</div>
+<ul>
+<li data-item="sample-fuse-10a~sample-fuse-10a-ref-1">
+<button type="button" class="stock-count-row stock-count-subrow" aria-current="true">
+<span class="stock-count-subrow-in">
+<span class="stock-row-main">
+<span class="stock-text">Sample Electric</span>
+<span class="stock-muted">
+<span class="stock-code">SMP-FUSE-10</span>
+</span>
+</span>
+<span class="stock-chip stock-chip-ok">Counted 3</span>
+</span>
+</button>
+</li>
+<li data-item="sample-fuse-10a~sample-fuse-10a-ref-2">
+<button type="button" class="stock-count-row stock-count-subrow">
+<span class="stock-count-subrow-in">
+<span class="stock-row-main">
+<span class="stock-text">Example Parts Co</span>
+<span class="stock-muted">
+<span class="stock-code">EX-4410</span>
+</span>
+</span>
+<span class="stock-chip stock-chip-ok">Counted 1</span>
+</span>
+</button>
+</li>
+</ul>
+</li>
+</ul>
+</div>
+</section>

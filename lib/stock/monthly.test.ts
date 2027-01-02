@@ -11,11 +11,17 @@ import {
   snapshotChangeNote,
   startMonthlyCount,
 } from "@/lib/stock/monthly";
-import { sampleStockDocument } from "@/lib/stock/sample";
+import { sampleStockDocument as perVendorSample } from "@/lib/stock/sample";
 import type { StockDocument } from "@/lib/stock/schema";
 
 const ryan = { id: "ryan-white", name: "Ryan White", role: "admin" };
 const marlon = { id: "marlon-gray", name: "Marlon Gray", role: "tech" };
+
+// One combined count per item. Per-vendor counting is covered in vendor-lines.test.ts.
+const sampleStockDocument = (now: number): StockDocument => {
+  const doc = perVendorSample(now);
+  return { ...doc, settings: { ...doc.settings, perVendorCounts: false } };
+};
 
 describe("monthly count", () => {
   it("starts a blind count, splits by location, and does not double-count", () => {

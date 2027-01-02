@@ -1,7 +1,7 @@
 import { createItem, type ItemDraft } from "@/lib/stock/catalog";
 import { migrateStockDocument } from "@/lib/stock/migrations";
 import { sampleStockDocument } from "@/lib/stock/sample";
-import { ngcCounters } from "@/lib/stock/numbers";
+import { lineLabel, ngcCounters, withCrossRefs } from "@/lib/stock/numbers";
 import { emptyStockDocument, type NgcCounters, type StockDocument, type StockKind } from "@/lib/stock/schema";
 import { DOC_KEYS, openTarget, storedDoc, writeOrFail, type Doc, type Log } from "@/lib/supabase/cli";
 import { countDoc, verifyStored } from "@/lib/supabase/import";
@@ -56,9 +56,23 @@ export function testStockDocument(now = Date.now(), startRevision = 0, counters:
     doc = {
       ...created.doc,
       items: created.doc.items.map((item) =>
-        item.id === created.value.id ? { ...item, id, crossRefs: item.crossRefs.map((ref, n) => ({ ...ref, id: `${id}-ref-${n + 1}` })) } : item,
+        item.id === created.value.id
+          ? withCrossRefs(
+              { ...item, id },
+              // Split the stock across both vendor lines when there are two.
+              item.crossRefs.map((ref, n, all) => ({ ...ref, id: `${id}-ref-${n + 1}`, qty: all.length > 1 ? (n === 0 ? qtyOnHand - 1 : 1) : ref.qty })),
+            )
+          : item,
       ),
-      movements: created.doc.movements.map((row) => (row.itemId === created.value.id ? { ...row, id: `test-move-${number(index)}`, itemId: id } : row)),
+      movements: created.doc.movements.map((row) => {
+        if (row.itemId !== created.value.id) return row;
+        const { lineChanges, ...rest } = row;
+        const split = created.value.crossRefs.length > 1;
+        const changes = split
+          ? created.value.crossRefs.map((ref, n) => ({ lineId: `${id}-ref-${n + 1}`, label: lineLabel(ref), before: 0, after: n === 0 ? qtyOnHand - 1 : 1 }))
+          : lineChanges?.map((change) => ({ ...change, lineId: `${id}-ref-1` }));
+        return { ...rest, id: `test-move-${number(index)}`, itemId: id, ...(changes ? { lineChanges: changes } : {}) };
+      }),
     };
   });
   return { ...doc, revision: startRevision + 1 };

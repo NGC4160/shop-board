@@ -1,4 +1,5 @@
-import { lowStockRows } from "@/lib/stock/catalog";
+import { countsPerVendor } from "@/lib/stock/numbers";
+import { lastReceivedLines, lowStockRows } from "@/lib/stock/catalog";
 import { presentItem, stockRead, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
 import { isStockKind, type StockKind } from "@/lib/stock/schema";
 
@@ -13,9 +14,12 @@ export async function GET(request: Request) {
   const kind: StockKind | "all" = kindRaw === "all" || isStockKind(kindRaw) ? kindRaw : "all";
   try {
     return await stockRead(request, (doc) => {
+      const perVendor = countsPerVendor(doc);
+      const recent = perVendor ? lastReceivedLines(doc) : null;
       const rows = lowStockRows(doc, kind).map((row) => ({
-        item: presentItem(row.item, person.role),
+        item: presentItem(row.item, person.role, perVendor),
         suggestedOrderQty: row.suggestedOrderQty,
+        orderFrom: recent?.get(row.item.id)?.vendor ?? null,
       }));
       return stockJson({ ok: true, revision: doc.revision, rows });
     });

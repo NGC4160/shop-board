@@ -18,6 +18,7 @@ import {
   parseQty,
   stockIdError,
   type CrossRef,
+  type LineChange,
   type MovementType,
   type StockActor,
   type StockDocument,
@@ -27,7 +28,22 @@ import {
 } from "@/lib/stock/schema";
 import { parseCostCents } from "@/lib/stock/money";
 import { parseWholeQty, STARTING_COUNT_REASON } from "@/lib/stock/new-item";
-import { activeCrossRefs, crossRefLabel, nextNgcNumber, ngcCounters, parseNgcNumber, samePartNumber, withCrossRefs } from "@/lib/stock/numbers";
+import {
+  activeCrossRefs,
+  crossRefLabel,
+  defaultLine,
+  ensureLines,
+  lineLabel,
+  nextNgcNumber,
+  ngcCounters,
+  parseNgcNumber,
+  roundQty,
+  samePartNumber,
+  setLineQtys,
+  spreadTotal,
+  vendorLines,
+  withCrossRefs,
+} from "@/lib/stock/numbers";
 import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
 
 export type CatalogResult<T> = { ok: true; doc: StockDocument; value: T } | { ok: false; error: string; status?: number };
@@ -39,7 +55,7 @@ function bump(doc: StockDocument, now: number): StockDocument {
 function liveItem(doc: StockDocument, id: string): StockItem | null {
   const item = doc.items.find((row) => row.id === id);
   if (!item || item.deletedAt != null) return null;
-  return item;
+  return ensureLines(item);
 }
 
 function replaceItem(doc: StockDocument, next: StockItem): StockDocument {
@@ -65,6 +81,7 @@ function movement(input: {
   actor: StockActor;
   reason: string;
   jobNumber?: string | null;
+  lineChanges?: LineChange[];
   idempotencyKey: string;
   now: number;
 }): StockMovement {
@@ -75,6 +92,7 @@ function movement(input: {
     qtyDelta: Math.round((input.qtyAfter - input.qtyBefore) * 1000) / 1000,
     qtyBefore: input.qtyBefore,
     qtyAfter: input.qtyAfter,
+    ...(input.lineChanges ? { lineChanges: input.lineChanges } : {}),
     unitCostCents: input.item.unitCostCents,
     jobNumber: input.jobNumber ?? null,
     reason: input.reason,
@@ -193,8 +211,11 @@ export function createItem(
   for (const seed of seeds) {
     const fields = readCrossRef(seed && typeof seed === "object" ? (seed as CrossRefDraft) : {}, null, refs);
     if (!fields.ok) return fields;
-    refs.push({ id: createStockId(), ...fields.value, createdAt: now, updatedAt: now, deletedAt: null });
+    refs.push({ id: createStockId(), ...fields.value, qty: 0, createdAt: now, updatedAt: now, deletedAt: null });
   }
+  const start = applied.item.qtyOnHand;
+  if (refs.length === 0) refs.push(defaultLine(applied.item, start, now, applied.item.vendor));
+  else refs[0] = { ...refs[0]!, qty: start };
   const item = withCrossRefs({ ...applied.item, ngcNumber }, refs);
   const nextDoc = bump(
     appendMovement(
@@ -206,6 +227,7 @@ export function createItem(
         qtyAfter: item.qtyOnHand,
         actor,
         reason: "Created item",
+        lineChanges: start > 0 ? [{ lineId: refs[0]!.id, label: lineLabel(refs[0]!), before: 0, after: start }] : undefined,
         idempotencyKey,
         now,
       }),
@@ -239,7 +261,7 @@ export function createItemWithCount(
     now,
   );
   if (!created.ok || start.value == null) return created;
-  const counted = countStock(created.doc, created.value.id, start.value, STARTING_COUNT_REASON, actor, idempotencyKey, now);
+  const counted = countStock(created.doc, created.value.id, start.value, STARTING_COUNT_REASON, actor, idempotencyKey, now, vendorLines(created.value)[0]!.id);
   if (!counted.ok) return counted;
   return { ok: true, doc: { ...counted.doc, revision: created.doc.revision }, value: counted.value.item };
 }
@@ -305,35 +327,66 @@ function readCrossRef(
   if (!value.partNumber) return { ok: false, error: "Enter the vendor part number", status: 400 };
   if (parseNgcNumber(value.partNumber)) return { ok: false, error: "That is an NGC number. Enter the vendor's part number.", status: 400 };
   const clash = others.some(
-    (ref) => ref.deletedAt == null && ref.id !== current?.id && samePartNumber(ref.partNumber, value.partNumber) && samePartNumber(ref.vendor, value.vendor),
+    (ref) => ref.deletedAt == null && !ref.isDefault && ref.id !== current?.id && samePartNumber(ref.partNumber, value.partNumber) && samePartNumber(ref.vendor, value.vendor),
   );
   if (clash) return { ok: false, error: "This item already has that vendor part number", status: 409 };
   return { ok: true, value };
 }
 
-function saveCrossRef(
+/** True while an open monthly count is counting this line on its own. */
+function lineInOpenCount(doc: StockDocument, itemId: string, lineId: string): boolean {
+  return (doc.countSessions ?? []).some(
+    (session) => session.status !== "finished" && session.lines.some((line) => line.itemId === itemId && line.lineId === lineId && !line.skipped),
+  );
+}
+
+function saveLines(
   doc: StockDocument,
   item: StockItem,
+  refs: CrossRef[],
   crossRef: CrossRef,
   reason: string,
   actor: StockActor,
   idempotencyKey: string,
   now: number,
+  lineChanges?: LineChange[],
 ): CrossRefResult {
-  const refs = item.crossRefs ?? [];
-  const next = refs.some((ref) => ref.id === crossRef.id) ? refs.map((ref) => (ref.id === crossRef.id ? crossRef : ref)) : [...refs, crossRef];
-  const updated = { ...withCrossRefs(item, next), updatedAt: now };
-  const row = movement({ item: updated, type: "crossref", qtyBefore: item.qtyOnHand, qtyAfter: item.qtyOnHand, actor, reason, idempotencyKey, now });
+  const updated = { ...withCrossRefs(item, refs), updatedAt: now };
+  const row = movement({ item: updated, type: "crossref", qtyBefore: item.qtyOnHand, qtyAfter: updated.qtyOnHand, actor, reason, lineChanges, idempotencyKey, now });
   return { ok: true, doc: bump(appendMovement(replaceItem(doc, updated), row), now), value: { item: updated, crossRef, movement: row } };
+}
+
+/** Retires `from` and hands its stock to `to`. */
+function handOver(refs: CrossRef[], from: CrossRef, to: CrossRef, now: number) {
+  const gone: CrossRef = { ...from, qty: 0, updatedAt: now, deletedAt: now };
+  const heir: CrossRef = { ...to, qty: roundQty(to.qty + from.qty) };
+  const next = refs.map((ref) => (ref.id === from.id ? gone : ref.id === to.id ? heir : ref));
+  if (!next.some((ref) => ref.id === to.id)) next.push(heir);
+  const changes: LineChange[] | undefined =
+    from.qty > 0
+      ? [
+          { lineId: from.id, label: lineLabel(from), before: from.qty, after: 0 },
+          { lineId: to.id, label: lineLabel(to), before: to.qty, after: heir.qty },
+        ]
+      : undefined;
+  return { refs: next, gone, heir, changes };
 }
 
 export function addCrossRef(doc: StockDocument, id: string, draft: CrossRefDraft, actor: StockActor, idempotencyKey: string, now = Date.now()): CrossRefResult {
   const item = liveItem(doc, id);
   if (!item) return { ok: false, error: "Item not found", status: 404 };
-  const fields = readCrossRef(draft, null, item.crossRefs ?? []);
+  const fields = readCrossRef(draft, null, item.crossRefs);
   if (!fields.ok) return fields;
-  const ref: CrossRef = { id: createStockId(), ...fields.value, createdAt: now, updatedAt: now, deletedAt: null };
-  return saveCrossRef(doc, item, ref, `Added vendor number ${crossRefLabel(ref)}`, actor, idempotencyKey, now);
+  const ref: CrossRef = { id: createStockId(), ...fields.value, qty: 0, createdAt: now, updatedAt: now, deletedAt: null };
+  const added = `Added vendor number ${crossRefLabel(ref)}`;
+  // The first real vendor line takes over from the placeholder, unless a count is using it.
+  const placeholder = vendorLines(item).find((line) => line.isDefault);
+  if (placeholder && !lineInOpenCount(doc, id, placeholder.id)) {
+    const moved = handOver(item.crossRefs, placeholder, ref, now);
+    const note = placeholder.qty > 0 ? `. Moved ${placeholder.qty} on hand to it` : "";
+    return saveLines(doc, item, moved.refs, moved.heir, added + note, actor, idempotencyKey, now, moved.changes);
+  }
+  return saveLines(doc, item, [...item.crossRefs, ref], ref, added, actor, idempotencyKey, now);
 }
 
 export function editCrossRef(
@@ -356,16 +409,23 @@ export function editCrossRef(
     return { ok: false, error: "Nothing changed", status: 400 };
   }
   const ref: CrossRef = { ...current, ...fields.value, updatedAt: now };
-  return saveCrossRef(doc, item, ref, `Changed vendor number ${crossRefLabel(current)} to ${crossRefLabel(ref)}`, actor, idempotencyKey, now);
+  const refs = item.crossRefs.map((row) => (row.id === refId ? ref : row));
+  return saveLines(doc, item, refs, ref, `Changed vendor number ${crossRefLabel(current)} to ${crossRefLabel(ref)}`, actor, idempotencyKey, now);
 }
 
-/** Soft delete. The entry stays in the document and in history. */
+/** Soft delete. The entry stays in the document, and its stock moves to another line. */
 export function removeCrossRef(doc: StockDocument, id: string, refId: string, actor: StockActor, idempotencyKey: string, now = Date.now()): CrossRefResult {
   const item = liveItem(doc, id);
   if (!item) return { ok: false, error: "Item not found", status: 404 };
   const current = activeCrossRefs(item).find((ref) => ref.id === refId);
   if (!current) return { ok: false, error: "That vendor number was already removed", status: 404 };
-  return saveCrossRef(doc, item, { ...current, updatedAt: now, deletedAt: now }, `Removed vendor number ${crossRefLabel(current)}`, actor, idempotencyKey, now);
+  if (lineInOpenCount(doc, id, refId)) {
+    return { ok: false, error: "This vendor line is in the open monthly count. Remove it after the count is finished.", status: 409 };
+  }
+  const heir = vendorLines(item).find((line) => line.id !== refId) ?? defaultLine(item, 0, now);
+  const moved = handOver(item.crossRefs, current, heir, now);
+  const note = current.qty > 0 ? `. Moved ${current.qty} on hand to ${lineLabel(heir)}` : "";
+  return saveLines(doc, item, moved.refs, moved.gone, `Removed vendor number ${crossRefLabel(current)}${note}`, actor, idempotencyKey, now, moved.changes);
 }
 
 export function softDeleteItem(
@@ -397,29 +457,31 @@ export function softDeleteItem(
   return { ok: true, doc: nextDoc, value: removed };
 }
 
+type QtyResult = CatalogResult<{ item: StockItem; movement: StockMovement }>;
+
 function applyQtyChange(
   doc: StockDocument,
-  id: string,
-  nextQty: number,
+  current: StockItem,
+  next: Map<string, number>,
   type: MovementType,
   actor: StockActor,
   reason: string,
   jobNumber: string | null,
   idempotencyKey: string,
   now: number,
-): CatalogResult<{ item: StockItem; movement: StockMovement }> {
-  const current = liveItem(doc, id);
-  if (!current) return { ok: false, error: "Item not found", status: 404 };
-  if (nextQty < 0) return { ok: false, error: "Quantity cannot go below zero", status: 400 };
-  const updated = { ...current, qtyOnHand: nextQty, updatedAt: now };
+): QtyResult {
+  for (const qty of next.values()) if (qty < 0) return { ok: false, error: "Quantity cannot go below zero", status: 400 };
+  const changed = setLineQtys(current, next);
+  const updated = { ...changed.item, updatedAt: now };
   const row = movement({
     item: updated,
     type,
     qtyBefore: current.qtyOnHand,
-    qtyAfter: nextQty,
+    qtyAfter: updated.qtyOnHand,
     actor,
     reason,
     jobNumber,
+    lineChanges: changed.changes,
     idempotencyKey,
     now,
   });
@@ -430,6 +492,22 @@ function applyQtyChange(
   };
 }
 
+type Target = { ok: true; item: StockItem; line: CrossRef | null } | { ok: false; error: string; status: number };
+
+/** Without a line id the change applies to the item total. */
+function target(doc: StockDocument, id: string, lineId: unknown): Target {
+  const item = liveItem(doc, id);
+  if (!item) return { ok: false, error: "Item not found", status: 404 };
+  if (lineId == null || lineId === "") return { ok: true, item, line: null };
+  const line = vendorLines(item).find((row) => row.id === lineId);
+  if (!line) return { ok: false, error: "That vendor line is gone. Pick another.", status: 409 };
+  return { ok: true, item, line };
+}
+
+function shift({ item, line }: { item: StockItem; line: CrossRef | null }, delta: number): Map<string, number> {
+  return line ? new Map([[line.id, roundQty(line.qty + delta)]]) : spreadTotal(item, roundQty(item.qtyOnHand + delta));
+}
+
 export function receiveStock(
   doc: StockDocument,
   id: string,
@@ -438,13 +516,14 @@ export function receiveStock(
   actor: StockActor,
   idempotencyKey: string,
   now = Date.now(),
-): CatalogResult<{ item: StockItem; movement: StockMovement }> {
+  lineId?: unknown,
+): QtyResult {
   const amount = parseQty(qty);
   if (amount == null || amount <= 0) return { ok: false, error: "Receive quantity must be greater than zero", status: 400 };
-  const current = liveItem(doc, id);
-  if (!current) return { ok: false, error: "Item not found", status: 404 };
+  const found = target(doc, id, lineId);
+  if (!found.ok) return found;
   const note = clipText(reason, REASON_MAX) || "Received stock";
-  return applyQtyChange(doc, id, current.qtyOnHand + amount, "receive", actor, note, null, idempotencyKey, now);
+  return applyQtyChange(doc, found.item, shift(found, amount), "receive", actor, note, null, idempotencyKey, now);
 }
 
 export function useStock(
@@ -456,20 +535,23 @@ export function useStock(
   actor: StockActor,
   idempotencyKey: string,
   now = Date.now(),
-): CatalogResult<{ item: StockItem; movement: StockMovement }> {
+  lineId?: unknown,
+): QtyResult {
   const amount = parseQty(qty);
   if (amount == null || amount <= 0) return { ok: false, error: "Used quantity must be greater than zero", status: 400 };
-  const current = liveItem(doc, id);
-  if (!current) return { ok: false, error: "Item not found", status: 404 };
-  if (amount > current.qtyOnHand) {
-    return { ok: false, error: `Not enough on hand. ${current.qtyOnHand} on the shelf.`, status: 400 };
+  const found = target(doc, id, lineId);
+  if (!found.ok) return found;
+  const onHand = found.line ? found.line.qty : found.item.qtyOnHand;
+  if (amount > onHand) {
+    const where = found.line && vendorLines(found.item).length > 1 ? "on the shelf for this vendor" : "on the shelf";
+    return { ok: false, error: `Not enough on hand. ${onHand} ${where}.`, status: 400 };
   }
   const job = clipText(jobNumber, JOB_MAX);
   if (job && !/^[0-9]+(?:-[0-9]+)?$/.test(job)) {
     return { ok: false, error: "Job number must be digits, like 173128", status: 400 };
   }
   const note = clipText(reason, REASON_MAX) || (job ? `Used on job ${job}` : "Used stock");
-  return applyQtyChange(doc, id, current.qtyOnHand - amount, "use", actor, note, job || null, idempotencyKey, now);
+  return applyQtyChange(doc, found.item, shift(found, -amount), "use", actor, note, job || null, idempotencyKey, now);
 }
 
 const UNDOABLE: MovementType[] = ["receive", "use", "count", "return"];
@@ -480,7 +562,7 @@ export function undoMovement(
   actor: StockActor,
   idempotencyKey: string,
   now = Date.now(),
-): CatalogResult<{ item: StockItem; movement: StockMovement }> {
+): QtyResult {
   const original = doc.movements.find((row) => row.id === movementId);
   if (!original) return { ok: false, error: "That change was not found", status: 404 };
   if (!UNDOABLE.includes(original.type)) {
@@ -492,17 +574,24 @@ export function undoMovement(
   if (later) return { ok: false, error: "A newer count change is already saved. Open the item to fix it.", status: 409 };
   const already = doc.movements.find((row) => row.type === "undo" && row.reason.includes(original.id));
   if (already) return { ok: false, error: "That change was already undone", status: 409 };
-  return applyQtyChange(
-    doc,
-    original.itemId,
-    original.qtyBefore,
-    "undo",
-    actor,
-    `Undid ${original.type} ${original.id}`,
-    original.jobNumber,
-    idempotencyKey,
-    now,
-  );
+  const current = liveItem(doc, original.itemId);
+  if (!current) return { ok: false, error: "Item not found", status: 404 };
+  if (original.qtyBefore < 0) return { ok: false, error: "Quantity cannot go below zero", status: 400 };
+  // Put the stock back on the same lines when they still allow it.
+  const lines = vendorLines(current);
+  let next = spreadTotal(current, original.qtyBefore);
+  if (original.lineChanges?.length && current.qtyOnHand === original.qtyAfter) {
+    const exact = new Map<string, number>();
+    const fits = original.lineChanges.every((change) => {
+      const line = lines.find((row) => row.id === change.lineId);
+      if (!line) return false;
+      const qty = roundQty(line.qty - (change.after - change.before));
+      exact.set(line.id, qty);
+      return qty >= 0;
+    });
+    if (fits) next = exact;
+  }
+  return applyQtyChange(doc, current, next, "undo", actor, `Undid ${original.type} ${original.id}`, original.jobNumber, idempotencyKey, now);
 }
 
 export function movementUndone(doc: StockDocument, movementId: string): boolean {
@@ -526,11 +615,45 @@ export function countStock(
   actor: StockActor,
   idempotencyKey: string,
   now = Date.now(),
-): CatalogResult<{ item: StockItem; movement: StockMovement }> {
+  lineId?: unknown,
+): QtyResult {
   const amount = parseQty(counted);
   if (amount == null) return { ok: false, error: "Counted quantity must be zero or more", status: 400 };
+  const found = target(doc, id, lineId);
+  if (!found.ok) return found;
   const note = clipText(reason, REASON_MAX) || "Shelf count";
-  return applyQtyChange(doc, id, amount, "count", actor, note, null, idempotencyKey, now);
+  const next = found.line ? new Map([[found.line.id, amount]]) : spreadTotal(found.item, amount);
+  return applyQtyChange(doc, found.item, next, "count", actor, note, null, idempotencyKey, now);
+}
+
+/** Sets several lines of one item in a single movement. */
+export function countLines(
+  doc: StockDocument,
+  id: string,
+  counts: Map<string, number>,
+  reason: string,
+  actor: StockActor,
+  idempotencyKey: string,
+  now = Date.now(),
+): QtyResult {
+  const current = liveItem(doc, id);
+  if (!current) return { ok: false, error: "Item not found", status: 404 };
+  return applyQtyChange(doc, current, counts, "count", actor, clipText(reason, REASON_MAX) || "Shelf count", null, idempotencyKey, now);
+}
+
+/** For each item, the vendor line most recently received. */
+export function lastReceivedLines(doc: StockDocument): Map<string, CrossRef> {
+  const items = new Map(activeItems(doc).map((item) => [item.id, item]));
+  const undone = new Set(doc.movements.filter((row) => row.type === "undo").map((row) => row.reason.split(" ").pop()));
+  const found = new Map<string, CrossRef>();
+  for (let i = doc.movements.length - 1; i >= 0; i -= 1) {
+    const row = doc.movements[i]!;
+    if (row.type !== "receive" || found.has(row.itemId) || undone.has(row.id)) continue;
+    const item = items.get(row.itemId);
+    const line = item && row.lineChanges?.length === 1 ? vendorLines(item).find((ref) => ref.id === row.lineChanges![0]!.lineId) : undefined;
+    if (line?.vendor) found.set(row.itemId, line);
+  }
+  return found;
 }
 
 export type ListQuery = {

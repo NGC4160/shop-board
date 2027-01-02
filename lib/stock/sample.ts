@@ -1,4 +1,4 @@
-import { assignNgcNumbers, withCrossRefs } from "@/lib/stock/numbers";
+import { assignNgcNumbers } from "@/lib/stock/numbers";
 import {
   createStockId,
   emptyStockDocument,
@@ -37,19 +37,19 @@ function item(
   };
 }
 
-/** Made-up vendor numbers: [vendor, part number, note]. */
-const SAMPLE_REFS: Record<string, [string, string, string][]> = {
+/** Made-up vendor lines: [vendor, part number, note, on hand]. */
+const SAMPLE_REFS: Record<string, [string, string, string, number][]> = {
   "sample-fuse-10a": [
-    ["Sample Electric", "SMP-FUSE-10", "OEM"],
-    ["Example Parts Co", "EX-4410", "Aftermarket"],
+    ["Sample Electric", "SMP-FUSE-10", "OEM", 3],
+    ["Example Parts Co", "EX-4410", "Aftermarket", 1],
   ],
-  "sample-obrien-cable": [["O'Brien Supply", "OB-48-CBL", ""]],
-  "sample-jose-filter": [["Sample Motors", "JS-AIR-1", ""]],
+  "sample-obrien-cable": [["O'Brien Supply", "OB-48-CBL", "", 3]],
+  "sample-jose-filter": [["Sample Motors", "JS-AIR-1", "", 8]],
   "sample-zero-solenoid": [
-    ["Sample Electric", "SMP-SOL-1", "OEM"],
-    ["Sample Electric", "SMP-SOL-0", "Superseded"],
+    ["Sample Electric", "SMP-SOL-1", "OEM", 0],
+    ["Sample Electric", "SMP-SOL-0", "Superseded", 0],
   ],
-  "sample-degreaser": [["Sample Warehouse", "SMP-DEG-1", ""]],
+  "sample-degreaser": [["Sample Warehouse", "SMP-DEG-1", "", 5]],
 };
 
 /** SAMPLE rows only. Never real shop counts. Used on local, preview, and tests. */
@@ -167,15 +167,13 @@ export function sampleStockDocument(now = Date.now()): StockDocument {
   return assignNgcNumbers({
     ...emptyStockDocument(now),
     revision: 1,
-    items: items.map((row) =>
-      withCrossRefs(
-        row,
-        (SAMPLE_REFS[row.id] ?? []).map(
-          ([vendor, partNumber, note], index): CrossRef => ({ id: `${row.id}-ref-${index + 1}`, vendor, partNumber, note, createdAt: now, updatedAt: now, deletedAt: null }),
-        ),
+    items: items.map((row) => ({
+      ...row,
+      crossRefs: (SAMPLE_REFS[row.id] ?? []).map(
+        ([vendor, partNumber, note, qty], index): CrossRef => ({ id: `${row.id}-ref-${index + 1}`, vendor, partNumber, note, qty, createdAt: now, updatedAt: now, deletedAt: null }),
       ),
-    ),
-    settings: { blindCount: true, recountAbsDiff: 3, recountPctDiff: 0.25 },
+    })),
+    settings: { blindCount: true, recountAbsDiff: 3, recountPctDiff: 0.25, perVendorCounts: true },
   });
 }
 

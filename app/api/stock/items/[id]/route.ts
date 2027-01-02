@@ -1,3 +1,4 @@
+import { countsPerVendor } from "@/lib/stock/numbers";
 import { editItem, itemHistory, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
 import {
   actorFrom,
@@ -33,7 +34,7 @@ export async function GET(request: Request, ctx: Ctx) {
       return stockJson({
         ok: true,
         revision: doc.revision,
-        item: presentItem(item, person.role),
+        item: presentItem(item, person.role, countsPerVendor(doc)),
         history: itemHistory(doc, id).map((row) => ({
           ...presentMovement(row, person.role),
           undone: movementUndone(doc, row.id),
@@ -65,7 +66,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       return {
         ok: true,
         doc: edited.doc,
-        body: { ok: true, item: presentItem(edited.value, person.role), revision: edited.doc.revision },
+        body: { ok: true, item: presentItem(edited.value, person.role, countsPerVendor(doc)), revision: edited.doc.revision },
       };
     },
     parsed.body,
@@ -95,7 +96,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
       return {
         ok: true,
         doc: removed.doc,
-        body: { ok: true, item: presentItem(removed.value, person.role), revision: removed.doc.revision },
+        body: { ok: true, item: presentItem(removed.value, person.role, countsPerVendor(doc)), revision: removed.doc.revision },
       };
     },
     body,

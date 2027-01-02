@@ -1,5 +1,5 @@
-import { canSeeCosts, type StockItem, type StockMovement } from "@/lib/stock/schema";
-import { activeCrossRefs } from "@/lib/stock/numbers";
+import { canSeeCosts, type CrossRef, type StockItem, type StockMovement } from "@/lib/stock/schema";
+import { activeCrossRefs, ensureLines, vendorLines } from "@/lib/stock/numbers";
 import { formatCents, lineValueCents } from "@/lib/stock/money";
 import { formatChicago } from "@/lib/stock/time";
 
@@ -9,6 +9,8 @@ export type PublicStockItem = Omit<StockItem, "unitCostCents"> & {
   lineValueCents: number | null;
   lowStock: boolean;
   suggestedOrderQty: number;
+  /** Vendor lines with their quantities. Empty when counts are combined. */
+  lines: CrossRef[];
 };
 
 export type PublicMovement = StockMovement & {
@@ -39,11 +41,13 @@ export function suggestedOrderQty(
   return deficit > 0 ? deficit : 0;
 }
 
-export function presentItem(item: StockItem, role: string | undefined): PublicStockItem {
+export function presentItem(stored: StockItem, role: string | undefined, perVendor = true): PublicStockItem {
+  const item = ensureLines(stored);
   const showCost = canSeeCosts(role);
   return {
     ...item,
     crossRefs: activeCrossRefs(item),
+    lines: perVendor ? vendorLines(item) : [],
     unitCostCents: showCost ? item.unitCostCents : null,
     unitCostLabel: showCost ? formatCents(item.unitCostCents) : "",
     lineValueCents: showCost ? lineValueCents(item.qtyOnHand, item.unitCostCents) : null,

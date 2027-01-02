@@ -2,6 +2,8 @@
 
 import { History } from "lucide-react";
 import { Empty, ErrorNotice, Loading, Reason } from "@/components/stock/stock-ui";
+import { MovementLines } from "@/components/stock/vendor-lines";
+import type { LineChange } from "@/lib/stock/schema";
 import { movementLabel } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -17,6 +19,7 @@ type Row = {
   qtyAfter: number;
   actorName: string;
   reason: string;
+  lineChanges?: LineChange[];
   jobNumber?: string | null;
   createdAtLabel: string;
 };
@@ -77,6 +80,7 @@ export function StockHistory() {
                 {movementLabel(row.type)} · {row.actorName}
               </span>
               <Reason reason={row.reason} jobNumber={row.jobNumber} />
+              <MovementLines changes={row.lineChanges} type={row.type} />
               <span className="stock-muted">{row.createdAtLabel}</span>
             </Link>
           ))}

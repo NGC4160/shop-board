@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import type { SnapshotVendorLine } from "@/lib/stock/schema";
+import { signedQty } from "@/lib/stock/display";
 import { StockShell } from "@/components/stock/stock-shell";
 import { Difference, Empty, ErrorNotice, Figures, ItemNumbers, Loading, Notice } from "@/components/stock/stock-ui";
 
@@ -26,8 +28,25 @@ type Snap = {
     finalQty?: number;
     netAfterCount?: number;
     changeNote?: string | null;
+    vendorLines?: SnapshotVendorLine[];
   }[];
 };
+
+export function VendorLineSummary({ lines }: { lines: SnapshotVendorLine[] }) {
+  return (
+    <ul className="stock-breakdown">
+      {lines.map((line) => (
+        <li key={line.lineId}>
+          <span>{line.label}</span>
+          <span className="stock-num">
+            {line.countedQty} counted{line.difference !== 0 ? ` (${signedQty(line.difference)})` : ""}
+            {line.finalQty !== line.countedQty ? `, ${line.finalQty} on hand` : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function MonthlySummary({ id }: { id: string }) {
   const [snap, setSnap] = useState<Snap | null>(null);
@@ -108,6 +127,7 @@ export function MonthlySummary({ id }: { id: string }) {
                             : []),
                         ]}
                       />
+                      {line.vendorLines && line.vendorLines.length > 1 ? <VendorLineSummary lines={line.vendorLines} /> : null}
                       {line.changeNote ? (
                         <Notice tone="warn" role="note" className="stock-notice-quiet">
                           <p>{line.changeNote}</p>

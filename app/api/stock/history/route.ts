@@ -1,3 +1,4 @@
+import { countsPerVendor } from "@/lib/stock/numbers";
 import { presentMovement, stockRead, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
         .slice(0, 80)
         .map((row) => ({
           ...presentMovement(row, person.role),
+          ...(countsPerVendor(doc) ? {} : { lineChanges: undefined }),
           itemName: names.get(row.itemId) ?? "Item",
         }));
       return stockJson({ ok: true, revision: doc.revision, history });

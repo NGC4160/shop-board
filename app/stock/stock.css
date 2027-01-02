@@ -904,6 +904,106 @@ body:has(.stock-app) {
   gap: var(--ngc-space-2);
 }
 
+/* Vendor lines */
+
+.stock-vendor-tag {
+  color: var(--ngc-ink);
+  font-size: var(--ngc-text-base);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.stock-line-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ngc-space-3);
+}
+
+.stock-pick {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  align-items: center;
+  gap: var(--ngc-space-3);
+  padding: var(--ngc-space-2) var(--ngc-space-3);
+  border: 2px solid var(--ngc-navy-border);
+  border-radius: var(--ngc-radius-md);
+  background: var(--ngc-white);
+  color: var(--ngc-ink);
+  text-align: left;
+}
+
+.stock-pick[aria-pressed="true"] {
+  border-color: var(--ngc-navy);
+  background: var(--ngc-navy-tint);
+}
+
+.stock-pick-mark {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--ngc-navy);
+  border-radius: var(--ngc-radius-pill);
+  background: var(--ngc-white);
+}
+
+.stock-pick[aria-pressed="true"] .stock-pick-mark {
+  background: var(--ngc-navy);
+  color: var(--ngc-white);
+}
+
+.stock-breakdown {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  color: var(--ngc-ink);
+  font-size: var(--ngc-text-sm);
+}
+
+.stock-breakdown > * {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ngc-space-3);
+  padding-block: 2px;
+  border-top: 1px solid var(--ngc-divider);
+}
+
+.stock-breakdown .stock-num {
+  flex-shrink: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.stock-count-group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ngc-space-2) var(--ngc-space-4) var(--ngc-space-2) var(--ngc-space-4);
+}
+
+.stock-count-subrow {
+  justify-content: center;
+  padding-left: var(--ngc-space-5);
+}
+
+.stock-count-subrow-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  align-items: center;
+  gap: var(--ngc-space-2);
+}
+
+.stock-count-subrow-in .stock-chip {
+  justify-self: end;
+}
+
+.stock-count-subrow-in .stock-text {
+  overflow-wrap: anywhere;
+}
+
 /* Chips and notices */
 
 .stock-chip {

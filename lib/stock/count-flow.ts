@@ -8,7 +8,23 @@ export type FlowLine = {
   countedQty: number | null;
   recountNeeded: boolean;
   skipped: boolean;
+  lineId?: string;
+  lineLabel?: string;
+  lineOrder?: number;
 };
+
+/** Identifies one row: an item, or one vendor line of it. Matches the server. */
+export function lineKey(line: { itemId: string; lineId?: string }): string {
+  return line.lineId ? `${line.itemId}~${line.lineId}` : line.itemId;
+}
+
+/** Sum of an item's vendor lines once all of them are counted. */
+export function itemTotal(lines: readonly FlowLine[], itemId: string): { total: number | null; count: number; done: number } {
+  const rows = lines.filter((line) => line.itemId === itemId && !line.skipped);
+  const done = rows.filter((line) => line.countedQty != null && !line.recountNeeded);
+  const total = done.length === rows.length ? Math.round(done.reduce((sum, line) => sum + (line.countedQty ?? 0), 0) * 1000) / 1000 : null;
+  return { total, count: rows.length, done: done.length };
+}
 
 type Claim = { location: string; actorId: string };
 
@@ -23,7 +39,11 @@ export function countOrder<T extends FlowLine>(lines: readonly T[]): T[] {
       if (a.kind !== b.kind) return a.kind === "part" ? -1 : 1;
       const shelf = a.location.localeCompare(b.location, undefined, { sensitivity: "base", numeric: true });
       if (shelf !== 0) return shelf;
-      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+      return (
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+        (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0) ||
+        (a.lineOrder ?? 0) - (b.lineOrder ?? 0)
+      );
     });
 }
 
@@ -38,17 +58,17 @@ export function nextToCount<T extends FlowLine>(lines: readonly T[], claims: rea
   const open = countOrder(lines);
   const elsewhere = new Set(claims.filter((claim) => claim.actorId !== meId).map((claim) => claim.location));
   const free = open.filter((line) => !elsewhere.has(line.location));
-  const pool = new Set((free.length > 0 ? free : open).map((line) => line.itemId));
-  const candidates = open.filter((line) => pool.has(line.itemId));
-  const at = fromId ? open.findIndex((line) => line.itemId === fromId) : -1;
+  const pool = new Set((free.length > 0 ? free : open).map(lineKey));
+  const candidates = open.filter((line) => pool.has(lineKey(line)));
+  const at = fromId ? open.findIndex((line) => lineKey(line) === fromId) : -1;
   if (at < 0) return candidates.find((line) => line.recountNeeded) ?? candidates.find(needsCount) ?? null;
   const around = [...open.slice(at + 1), ...open.slice(0, at + 1)];
-  return around.find((line) => pool.has(line.itemId) && needsCount(line)) ?? null;
+  return around.find((line) => pool.has(lineKey(line)) && needsCount(line)) ?? null;
 }
 
 /** The lines most likely to need the tallest heading. The card reserves room for them. */
 export function tallestLines<T extends FlowLine & { partNumber: string }>(lines: readonly T[], count = 4): T[] {
-  const weight = (line: T) => line.name.length + line.location.length + line.partNumber.length;
+  const weight = (line: T) => line.name.length + line.location.length + (line.lineLabel ?? line.partNumber).length;
   const open = countOrder(lines);
   const byWeight = [...open].sort((a, b) => weight(b) - weight(a)).slice(0, count);
   const byName = [...open].sort((a, b) => b.name.length - a.name.length).slice(0, 2);

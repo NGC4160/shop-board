@@ -3,8 +3,8 @@
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from "lucide-react";
 import type { Ref } from "react";
 import { keepFocus, QtyPad } from "@/components/stock/qty-pad";
-import { Chip, ItemNumbers, NgcNumber, Progress } from "@/components/stock/stock-ui";
-import { countOrder } from "@/lib/stock/count-flow";
+import { Chip, Code, ItemNumbers, NgcNumber, Progress } from "@/components/stock/stock-ui";
+import { countOrder, itemTotal, lineKey } from "@/lib/stock/count-flow";
 import type { Tone } from "@/lib/stock/display";
 
 export type CountRow = {
@@ -21,10 +21,13 @@ export type CountRow = {
   countedByName: string | null;
   recountNeeded: boolean;
   skipped: boolean;
+  lineId?: string;
+  lineLabel?: string;
+  lineOrder?: number;
 };
 
 export type CountStatus = { tone: Tone; text: string };
-export type CountConflict = { itemId: string; name: string; qty: number; mine: string };
+export type CountConflict = { key: string; name: string; qty: number; mine: string };
 
 const ICONS = { ok: CheckCircle2, warn: AlertTriangle, err: CircleAlert, info: Info };
 
@@ -62,7 +65,16 @@ function CountHead({ line, ghost = false }: { line: CountRow; ghost?: boolean })
         </span>
       </p>
       <Title className="stock-h2">{line.name}</Title>
-      <ItemNumbers item={line} />
+      {line.lineId ? (
+        <>
+          <span className="stock-numbers">
+            <NgcNumber value={line.ngcNumber} />
+          </span>
+          <p className="stock-vendor-tag">{line.lineLabel}</p>
+        </>
+      ) : (
+        <ItemNumbers item={line} />
+      )}
       {line.expectedQty != null ? <p className="stock-text stock-num">Expected {line.expectedQty}</p> : null}
     </div>
   );
@@ -71,6 +83,7 @@ function CountHead({ line, ghost = false }: { line: CountRow; ghost?: boolean })
 export function CountCard({
   line,
   sizers = [],
+  group,
   qty,
   busy,
   status,
@@ -83,6 +96,7 @@ export function CountCard({
 }: {
   line: CountRow;
   sizers?: CountRow[];
+  group?: { count: number; index: number };
   qty: string;
   busy: boolean;
   status: CountStatus;
@@ -111,7 +125,7 @@ export function CountCard({
         ))}
       </div>
       <div ref={anchorRef} className="stock-stack">
-        <QtyPad steady inputId="monthly-qty" focusKey={focusKey} value={qty} onChange={onChange} onEnter={onSave} label="Number on the shelf" />
+        <QtyPad steady inputId="monthly-qty" focusKey={focusKey} value={qty} onChange={onChange} onEnter={onSave} label={group && group.count > 1 ? `Number for vendor ${group.index + 1} of ${group.count}` : "Number on the shelf"} />
         <div className="stock-count-actions">
           {conflict ? (
             <div className="stock-pair">
@@ -143,6 +157,31 @@ function rowState(line: CountRow) {
   return <Chip tone="info">To count</Chip>;
 }
 
+function groupByItem(rows: CountRow[]): CountRow[][] {
+  const groups: CountRow[][] = [];
+  for (const row of rows) {
+    const last = groups[groups.length - 1];
+    if (last && last[0]!.itemId === row.itemId) last.push(row);
+    else groups.push([row]);
+  }
+  return groups;
+}
+
+function GroupHead({ lines }: { lines: CountRow[] }) {
+  const first = lines[0]!;
+  const { total, count, done } = itemTotal(lines, first.itemId);
+  return (
+    <div className="stock-count-group-head">
+      <span className="stock-count-row-top">
+        <NgcNumber value={first.ngcNumber} />
+        {total == null ? <span className="stock-muted stock-num">{`${done} of ${count} vendors`}</span> : <span className="stock-strong stock-num">{`Total ${total}`}</span>}
+      </span>
+      <span className="stock-strong">{first.name}</span>
+      <span className="stock-muted">{first.location}</span>
+    </div>
+  );
+}
+
 /** Every item, always in the same place. Counted items are marked where they are. */
 export function CountList({ lines, activeId, onPick }: { lines: CountRow[]; activeId: string | null; onPick?: (itemId: string) => void }) {
   const ordered = countOrder(lines);
@@ -157,25 +196,60 @@ export function CountList({ lines, activeId, onPick }: { lines: CountRow[]; acti
           <div key={kind} className="stock-stack-tight">
             <h3 className="stock-h3">{kind === "supply" ? "Shop supplies" : "Parts"}</h3>
             <ul className="stock-count-list">
-              {rows.map((line) => (
-                <li key={line.itemId} data-item={line.itemId}>
-                  <button
-                    type="button"
-                    className="stock-count-row"
-                    aria-current={line.itemId === activeId ? "true" : undefined}
-                    disabled={!onPick}
-                    onMouseDown={keepFocus}
-                    onClick={() => onPick?.(line.itemId)}
-                  >
-                    <span className="stock-count-row-top">
-                      <NgcNumber value={line.ngcNumber} />
-                      {rowState(line)}
-                    </span>
-                    <span className="stock-strong">{line.name}</span>
-                    <span className="stock-muted">{line.location}</span>
-                  </button>
-                </li>
-              ))}
+              {groupByItem(rows).map((group) =>
+                group.length > 1 ? (
+                  <li key={group[0]!.itemId}>
+                    <GroupHead lines={group} />
+                    <ul>
+                      {group.map((line) => (
+                            <li key={lineKey(line)} data-item={lineKey(line)}>
+                              <button
+                                type="button"
+                                className="stock-count-row stock-count-subrow"
+                                aria-current={lineKey(line) === activeId ? "true" : undefined}
+                                disabled={!onPick}
+                                onMouseDown={keepFocus}
+                                onClick={() => onPick?.(lineKey(line))}
+                              >
+                                <span className="stock-count-subrow-in">
+                                  <span className="stock-row-main">
+                                <span className="stock-text">{line.partNumber ? line.lineLabel?.slice(0, -(line.partNumber.length + 3)) : line.lineLabel}</span>
+                                {line.partNumber ? (
+                                  <span className="stock-muted">
+                                    <Code>{line.partNumber}</Code>
+                                  </span>
+                                ) : null}
+                              </span>
+                                  {rowState(line)}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    ) : (
+                      group.map((line) => (
+                    <li key={lineKey(line)} data-item={lineKey(line)}>
+                      <button
+                        type="button"
+                        className="stock-count-row"
+                        aria-current={lineKey(line) === activeId ? "true" : undefined}
+                        disabled={!onPick}
+                        onMouseDown={keepFocus}
+                        onClick={() => onPick?.(lineKey(line))}
+                      >
+                        <span className="stock-count-row-top">
+                          <NgcNumber value={line.ngcNumber} />
+                          {rowState(line)}
+                        </span>
+                        <span className="stock-strong">{line.name}</span>
+                        {line.lineLabel && line.partNumber ? <span className="stock-muted">{line.lineLabel}</span> : null}
+                        <span className="stock-muted">{line.location}</span>
+                      </button>
+                    </li>
+                  ))
+                ),
+              )}
             </ul>
           </div>
         );

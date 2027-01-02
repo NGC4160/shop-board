@@ -2,7 +2,8 @@
 
 import { CheckCircle2 } from "lucide-react";
 import { Chip, Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
-import type { NumberedItem } from "@/lib/stock/numbers";
+import type { NumberedItem, ShownRef } from "@/lib/stock/numbers";
+import { VendorBreakdown } from "@/components/stock/vendor-lines";
 import { lowStockGroups } from "@/lib/stock/display";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
@@ -10,7 +11,8 @@ import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 export type LowRow = {
   suggestedOrderQty: number;
-  item: NumberedItem & { id: string; name: string; partNumber: string; qtyOnHand: number; location: string; lowStock: boolean; kind: string };
+  orderFrom?: string | null;
+  item: NumberedItem & { lines?: ShownRef[]; id: string; name: string; partNumber: string; qtyOnHand: number; location: string; lowStock: boolean; kind: string };
 };
 
 export function LowStockSections({ rows }: { rows: LowRow[] }) {
@@ -37,7 +39,11 @@ export function LowStockSections({ rows }: { rows: LowRow[] }) {
                   qtyLabel="on hand"
                 >
                   <StatusChip qty={row.item.qtyOnHand} low={row.item.lowStock} />
-                  <span className="stock-strong stock-num">Order {row.suggestedOrderQty}</span>
+                  <span className="stock-strong stock-num">
+                    Order {row.suggestedOrderQty}
+                    {row.orderFrom ? ` from ${row.orderFrom}` : ""}
+                  </span>
+                  <VendorBreakdown lines={row.item.lines} />
                 </ItemRow>
               ))}
             </div>

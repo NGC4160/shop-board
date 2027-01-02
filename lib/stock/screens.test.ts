@@ -16,7 +16,7 @@ import { TechFrame } from "../../components/tech/tech-frame";
 import { CountReview } from "../../components/stock/count-review";
 import { MonthlyCountHome } from "../../components/stock/monthly-count";
 import { MonthlyCountSession } from "../../components/stock/monthly-session";
-import { MonthlySummary } from "../../components/stock/monthly-summary";
+import { MonthlySummary, VendorLineSummary } from "../../components/stock/monthly-summary";
 import { PickItem } from "../../components/stock/pick-item";
 import { QtyPad } from "../../components/stock/qty-pad";
 import { StockHistory } from "../../components/stock/stock-history";
@@ -28,10 +28,11 @@ import { LowStockSections, StockLow, type LowRow } from "../../components/stock/
 import { NextNgcNumber, StockNew } from "../../components/stock/stock-new";
 import { StockScan } from "../../components/stock/stock-scan";
 import { Difference, Empty, ErrorNotice, Figures, ItemRow, Notice, Progress, Reason, ReasonChips, StatusChip } from "../../components/stock/stock-ui";
+import { MovementLines, VendorBreakdown, VendorPicker } from "../../components/stock/vendor-lines";
 import { lowStockRows } from "./catalog.ts";
 import { importStatus, isStockPath, lowStockHint, movementLabel, plainReason, progressPercent, reasonParts, signedQty, stockStatus } from "./display.ts";
 import { parseInventoryCsv, previewImport } from "./import.ts";
-import { presentSession, recordMonthlyCount, startMonthlyCount } from "./monthly.ts";
+import { finishMonthlyCount, presentSession, recordMonthlyCount, startMonthlyCount } from "./monthly.ts";
 import { formatCents } from "./money.ts";
 import { presentItem } from "./present.ts";
 import { SAMPLE_IMPORT_CSV, sampleStockDocument } from "./sample.ts";
@@ -141,7 +142,8 @@ describe("stock screens", () => {
 
 describe("monthly count card", () => {
   const actor = { id: "ryan-white", name: "Ryan White", role: "admin" };
-  const started = startMonthlyCount(sampleStockDocument(0), actor, { monthKey: "2027-01" }, 10);
+  const sample = sampleStockDocument(0);
+  const started = startMonthlyCount({ ...sample, settings: { ...sample.settings, perVendorCounts: false } }, actor, { monthKey: "2027-01" }, 10);
   if (!started.ok) throw new Error(started.error);
   const saved = recordMonthlyCount(started.doc, started.value.id, "sample-fuse-10a", 4, actor, 11);
   if (!saved.ok) throw new Error(saved.error);
@@ -167,7 +169,7 @@ describe("monthly count card", () => {
       card(line, { status: countStatus(line, "", "Saved 4 for SAMPLE 10A fuse.") }),
       card(line, { status: countStatus(line, "Enter the number you counted", "") }),
       card({ ...line, recountNeeded: true }, { status: countStatus({ ...line, recountNeeded: true }, "", "") }),
-      card(line, { conflict: { itemId: line.itemId, name: "Marlon", qty: 2, mine: "3" } }),
+      card(line, { conflict: { key: line.itemId, name: "Marlon", qty: 2, mine: "3" } }),
     ];
     for (const html of states) {
       assert.equal(html.match(/stock-count-status/g)?.length, 1);
@@ -225,6 +227,59 @@ describe("NGC and vendor numbers on screen", () => {
     assert.match(html, /NGC-P-00005/);
     assert.match(html, /Adds vendor number <span class="stock-code">SMP-BRK-1<\/span> · Sample Brakes/);
     matchesSnapshot("import-preview", html);
+  });
+});
+
+describe("vendor lines on screen", () => {
+  const actor = { id: "a", name: "Tester", role: "admin" };
+  const fuse = presentItem(sampleStockDocument(0).items[0], "tech");
+
+  it("offers a picker only when there is a choice", () => {
+    const html = render(h(VendorPicker, { lines: fuse.lines, value: fuse.lines[1].id, onPick: noop }));
+    assert.match(html, /Which vendor\?/);
+    assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
+    matchesSnapshot("vendor-picker", html);
+    const one = render(h(VendorPicker, { lines: fuse.lines.slice(0, 1), value: fuse.lines[0].id, onPick: noop }));
+    assert.doesNotMatch(one, /<button/);
+    assert.match(one, /Sample Electric/);
+    assert.equal(render(h(VendorPicker, { lines: [], value: null, onPick: noop })), "");
+  });
+
+  it("shows line quantities, breakdowns, and history", () => {
+    assert.match(render(h(CrossRefs, { itemId: fuse.id, refs: fuse.lines, perVendor: true, onSaved: async () => undefined })), /Vendor lines[\s\S]*stock-qty-figure">3</);
+    const confirm = render(h(CrossRefList, { refs: fuse.lines, confirming: fuse.lines[0].id, onEdit: noop, onAskRemove: noop, onRemove: noop }));
+    assert.match(confirm, /Its 3 on hand will move to Example Parts Co/);
+    const towels = presentItem(sampleStockDocument(0).items[4], "tech");
+    const plain = render(h(CrossRefList, { refs: towels.lines, onEdit: noop, onAskRemove: noop, onRemove: noop }));
+    assert.match(plain, /No vendor listed/);
+    assert.doesNotMatch(plain, /<button/);
+    assert.match(render(h(VendorBreakdown, { lines: fuse.lines })), /Example Parts Co<\/span><span class="stock-num">1</);
+    assert.match(render(h(MovementLines, { type: "receive", changes: [{ lineId: "x", label: "Acme", before: 1, after: 3 }] })), /Acme: 1 → 3/);
+    const low = render(h(LowStockSections, { rows: [{ item: fuse, suggestedOrderQty: 10, orderFrom: "Acme" }] }));
+    assert.match(low, /Order 10 from Acme/);
+  });
+
+  it("groups vendor lines in a count and shows the total after", () => {
+    const started = startMonthlyCount(sampleStockDocument(0), actor, { monthKey: "2027-01" }, 10);
+    if (!started.ok) throw new Error(started.error);
+    let doc = started.doc;
+    const view = () => presentSession(doc.countSessions[0], "admin", false).lines;
+    const [first, second] = view();
+    const card = render(h(CountCard, { line: second, group: { count: 2, index: 1 }, qty: "", busy: false, status: countStatus(second, "", ""), conflict: null, focusKey: "k", onChange: noop, onSave: noop, onUseTheirs: noop }));
+    assert.match(card, /Number for vendor 2 of 2/);
+    assert.match(card, /Example Parts Co · EX-4410/);
+    assert.match(render(h(CountList, { lines: view(), activeId: null })), /0 of 2 vendors/);
+    for (const line of started.value.lines) {
+      const saved = recordMonthlyCount(doc, started.value.id, line.itemId, line.expectedQty, actor, 20, false, line.lineId);
+      if (!saved.ok) throw new Error(saved.error);
+      doc = saved.doc;
+    }
+    const list = render(h(CountList, { lines: view().slice(0, 2), activeId: `${first.itemId}~${first.lineId}`, onPick: noop }));
+    assert.match(list, /Total 4/);
+    matchesSnapshot("count-vendors", card + list);
+    const done = finishMonthlyCount(doc, started.value.id, actor, "f", 30);
+    if (!done.ok) throw new Error(done.error);
+    assert.match(render(h(VendorLineSummary, { lines: done.value.snapshot.lines[0].vendorLines! })), /3 counted/);
   });
 });
 

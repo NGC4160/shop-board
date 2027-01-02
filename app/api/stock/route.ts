@@ -1,3 +1,4 @@
+import { countsPerVendor } from "@/lib/stock/numbers";
 import { createItemWithCount, lowStockRows } from "@/lib/stock/catalog";
 import { nextNgcNumber, ngcCounters } from "@/lib/stock/numbers";
 import { openSession, sessionProgress } from "@/lib/stock/monthly";
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
       return {
         ok: true,
         doc: created.doc,
-        body: { ok: true, item: presentItem(created.value, person.role), revision: created.doc.revision },
+        body: { ok: true, item: presentItem(created.value, person.role, countsPerVendor(doc)), revision: created.doc.revision },
       };
     },
     parsed.body,

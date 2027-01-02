@@ -15,7 +15,7 @@
  * - qboSync cursor fields on the document
  */
 
-export const STOCK_SCHEMA_VERSION = 3;
+export const STOCK_SCHEMA_VERSION = 4;
 
 export const STOCK_KINDS = ["part", "supply"] as const;
 export type StockKind = (typeof STOCK_KINDS)[number];
@@ -41,10 +41,17 @@ export type CrossRef = {
   vendor: string;
   partNumber: string;
   note: string;
+  /** On hand for this vendor line. */
+  qty: number;
+  /** The "No vendor listed" line that holds stock when an item has no vendor number. */
+  isDefault?: boolean;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
 };
+
+/** How one movement changed one vendor line. */
+export type LineChange = { lineId: string; label: string; before: number; after: number };
 
 /** The last NGC number handed out for each kind. Only ever goes up. */
 export type NgcCounters = Record<StockKind, number>;
@@ -63,6 +70,7 @@ export type StockItem = {
   location: string;
   category: string;
   vendor: string;
+  /** Always the sum of the active vendor lines. */
   qtyOnHand: number;
   minOnHand: number | null;
   minOrderQty: number | null;
@@ -84,6 +92,8 @@ export type StockMovement = {
   qtyDelta: number;
   qtyBefore: number;
   qtyAfter: number;
+  /** Vendor lines touched. qtyBefore and qtyAfter stay item totals. Missing on older entries. */
+  lineChanges?: LineChange[];
   unitCostCents: number | null;
   jobNumber: string | null;
   reason: string;
@@ -114,6 +124,8 @@ export type StockSettings = {
   recountAbsDiff: number;
   /** Also flag when the difference is at least this share of expected (0-1). */
   recountPctDiff: number;
+  /** Count each vendor line separately. Off shows one combined count and keeps the line data. */
+  perVendorCounts?: boolean;
 };
 
 export type CountSessionStatus = "open" | "paused" | "finished";
@@ -133,6 +145,10 @@ export type CountLine = {
   countedAt: number | null;
   recountNeeded: boolean;
   skipped: boolean;
+  /** Set when each vendor line is counted on its own. */
+  lineId?: string;
+  lineLabel?: string;
+  lineOrder?: number;
 };
 
 export type LocationClaim = {
@@ -178,6 +194,21 @@ export type SnapshotLine = {
   netAfterCount?: number;
   /** Movements recorded while this count was open, in Review wording. */
   changeNote?: string | null;
+  /** Per vendor line. The fields above are the item totals. */
+  vendorLines?: SnapshotVendorLine[];
+};
+
+export type SnapshotVendorLine = {
+  lineId: string;
+  label: string;
+  expectedQty: number;
+  countedQty: number;
+  finalQty: number;
+  difference: number;
+  netAfterCount: number;
+  countedByName: string | null;
+  countedAt: number | null;
+  changeNote: string | null;
 };
 
 export type MonthSnapshot = {
@@ -245,7 +276,7 @@ export function emptyQboSync(): QboSyncState {
 }
 
 export function emptyStockSettings(): StockSettings {
-  return { blindCount: true, recountAbsDiff: 3, recountPctDiff: 0.25 };
+  return { blindCount: true, recountAbsDiff: 3, recountPctDiff: 0.25, perVendorCounts: true };
 }
 
 export function emptyStockDocument(now = Date.now()): StockDocument {

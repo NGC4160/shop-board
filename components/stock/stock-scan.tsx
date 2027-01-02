@@ -8,7 +8,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
 
-type Item = NumberedItem & { id: string; name: string; partNumber: string; qtyOnHand: number; location: string };
+type Item = NumberedItem & { scannedLineId?: string | null; id: string; name: string; partNumber: string; qtyOnHand: number; location: string };
+
+function itemHref(item: Item, next: string | null): string {
+  const query = new URLSearchParams();
+  if (next) query.set("do", next);
+  if (item.scannedLineId) query.set("line", item.scannedLineId);
+  const search = query.toString();
+  return `/stock/items/${item.id}${search ? `?${search}` : ""}`;
+}
 
 export function StockScan() {
   const router = useRouter();
@@ -44,8 +52,7 @@ export function StockScan() {
         setError("");
         setItems(body.items ?? []);
         if ((body.items ?? []).length === 1) {
-          const id = body.items[0].id as string;
-          router.push(next ? `/stock/items/${id}?do=${next}` : `/stock/items/${id}`);
+          router.push(itemHref(body.items[0], next));
         } else if ((body.items ?? []).length === 0) {
           setMissing(true);
         }
@@ -173,7 +180,7 @@ export function StockScan() {
             {items.map((item) => (
               <ItemRow
                 key={item.id}
-                href={next ? `/stock/items/${item.id}?do=${next}` : `/stock/items/${item.id}`}
+                href={itemHref(item, next)}
                 name={item.name}
                 numbers={item} query={code}
                 detail={item.location || "No shelf listed"}

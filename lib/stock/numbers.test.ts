@@ -15,7 +15,7 @@ import { addCrossRef, createItem, editCrossRef, editItem, findByBarcode, listIte
 import { commitImport, parseInventoryCsv, previewImport } from "./import.ts";
 import { migrateStockDocument, rollbackStockDocument } from "./migrations.ts";
 import { startMonthlyCount } from "./monthly.ts";
-import { formatNgcNumber, parseNgcNumber, rowVendorNumber } from "./numbers.ts";
+import { activeCrossRefs, formatNgcNumber, parseNgcNumber, rowVendorNumber } from "./numbers.ts";
 import { presentItem } from "./present.ts";
 import { sampleStockDocument } from "./sample.ts";
 import { emptyStockDocument, type StockDocument, type StockKind } from "./schema.ts";
@@ -88,14 +88,14 @@ describe("migration to NGC numbers", () => {
   it("assigns numbers oldest first and keeps every part number", () => {
     const old = legacyDoc();
     const { doc, applied } = ok(migrateStockDocument(old));
-    assert.deepEqual(applied, ["ngc-numbers-and-cross-refs"]);
+    assert.deepEqual(applied, ["ngc-numbers-and-cross-refs", "per-vendor-counts"]);
     assert.equal(doc.items[1].ngcNumber, "NGC-P-00001");
     assert.equal(doc.items[0].ngcNumber, "NGC-P-00002");
     assert.equal(doc.items[3].ngcNumber, "NGC-P-00004");
     doc.items.forEach((item, i) => {
       const was = old.items[i].partNumber;
       assert.equal(item.partNumber, was);
-      assert.deepEqual(item.crossRefs.map((r) => [r.vendor, r.partNumber]), was ? [["", was]] : []);
+      assert.deepEqual(activeCrossRefs(item).map((r) => [r.vendor, r.partNumber]), was ? [["", was]] : []);
     });
     assert.ok(doc.countSessions[0].lines.every((line) => line.ngcNumber));
     assert.deepEqual(ok(migrateStockDocument(old)).doc, doc);
@@ -106,7 +106,9 @@ describe("migration to NGC numbers", () => {
     const down = ok(rollbackStockDocument(doc, 2)).doc;
     assert.equal(down.version, 2);
     assert.equal(down.items[4].partNumber, "T-1");
-    assert.deepEqual(ok(migrateStockDocument(down)).doc, doc);
+    const again = ok(migrateStockDocument(down)).doc;
+    const shape = (d: StockDocument) => d.items.map((i) => [i.ngcNumber, i.qtyOnHand, activeCrossRefs(i)]);
+    assert.deepEqual(shape(again), shape(doc));
   });
 });
 
@@ -122,16 +124,17 @@ describe("vendor cross-references", () => {
     const refId = added.value.crossRef.id;
     const edited = ok(editCrossRef(second.doc, id, refId, { partNumber: "AC-2" }, tech, "3", 12));
     const removed = ok(removeCrossRef(edited.doc, id, refId, tech, "4", 13));
-    assert.equal(removed.value.item.crossRefs.length, 2);
-    assert.equal(removed.value.item.crossRefs[0].deletedAt, 13);
+    const kept = removed.value.item.crossRefs.filter((r) => !r.isDefault);
+    assert.equal(kept.length, 2);
+    assert.equal(kept[0].deletedAt, 13);
     assert.equal(removed.value.item.partNumber, "ZZ-9");
     assert.equal(presentItem(removed.value.item, "tech").crossRefs.length, 1);
     assert.equal(removeCrossRef(removed.doc, id, refId, tech, "5").ok, false);
     assert.deepEqual(removed.doc.movements.map((m) => m.reason), [
-      "Added vendor number AC-1 (Acme, OEM)",
+      "Added vendor number AC-1 (Acme, OEM). Moved 2 on hand to it",
       "Added vendor number ZZ-9 (Unknown vendor)",
       "Changed vendor number AC-1 (Acme, OEM) to AC-2 (Acme, OEM)",
-      "Removed vendor number AC-2 (Acme, OEM)",
+      "Removed vendor number AC-2 (Acme, OEM). Moved 2 on hand to Unknown vendor · ZZ-9",
     ]);
     assert.ok(removed.doc.movements.every((m) => m.type === "crossref" && m.actorName === "Marlon Gray" && m.qtyDelta === 0));
     assert.equal(findByBarcode(removed.doc, "AC-2").length, 0);
