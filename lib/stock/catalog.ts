@@ -129,7 +129,7 @@ export type ItemDraft = {
 
 function applyDraft(base: StockItem, draft: ItemDraft, now: number): { ok: true; item: StockItem } | { ok: false; error: string } {
   const kind = draft.kind !== undefined ? draft.kind : base.kind;
-  if (!isStockKind(kind)) return { ok: false, error: "Kind must be part or supply" };
+  if (!isStockKind(kind)) return { ok: false, error: "Choose part or shop supply" };
   const name = draft.name !== undefined ? clipText(draft.name, NAME_MAX) : base.name;
   if (!name) return { ok: false, error: "Name is required" };
   const qtyOnHand = draft.qtyOnHand !== undefined ? parseQty(draft.qtyOnHand) : base.qtyOnHand;
@@ -141,7 +141,7 @@ function applyDraft(base: StockItem, draft: ItemDraft, now: number): { ok: true;
   let unitCostCents = base.unitCostCents;
   if (draft.unitCostCents !== undefined) {
     const parsed = parseCostCents(draft.unitCostCents);
-    if (parsed === undefined) return { ok: false, error: "Cost must be a whole number of cents" };
+    if (parsed === undefined) return { ok: false, error: "Cost must be a dollar amount" };
     unitCostCents = parsed;
   } else if (draft.unitCost !== undefined) {
     const parsed = parseCostCents(draft.unitCost);

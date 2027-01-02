@@ -296,7 +296,7 @@ body:has(.stock-app) {
 .stock-num,
 .stock-qty-figure,
 .stock-big,
-.stock-money,
+.stock-value-rows dd,
 .stock-change,
 .stock-chip,
 .stock-figures dd,
@@ -635,8 +635,7 @@ body:has(.stock-app) {
   font-weight: 600;
 }
 
-.stock-big,
-.stock-money {
+.stock-big {
   color: var(--ngc-navy);
   font-size: var(--ngc-text-3xl);
   font-weight: 700;
@@ -644,12 +643,39 @@ body:has(.stock-app) {
   line-height: 1.1;
 }
 
-.stock-money {
-  font-size: var(--ngc-text-2xl);
+.stock-value {
+  width: 100%;
+  max-width: 36rem;
 }
 
-.stock-kpi-green .stock-money {
+.stock-value-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ngc-space-3);
+  padding-block: var(--ngc-space-2);
+  border-top: 1px solid var(--ngc-divider);
+}
+
+.stock-value-rows dd {
+  margin-left: auto;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.stock-value-rows > .stock-value-total {
+  padding-bottom: 0;
+  border-top: 2px solid var(--ngc-navy);
+  color: var(--ngc-navy);
+  font-size: var(--ngc-text-md);
+  font-weight: 700;
+}
+
+.stock-value-total dd {
   color: var(--ngc-green);
+  font-size: var(--ngc-text-xl);
+  font-weight: 700;
 }
 
 .stock-figures > div {

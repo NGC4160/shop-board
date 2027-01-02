@@ -118,7 +118,7 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!result.ok) return result;
         return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) } };
       }
-      return { ok: false, error: "Unknown count action", status: 400 };
+      return { ok: false, error: "That did not work. Reload the page and try again.", status: 400 };
     },
     parsed.body,
   );

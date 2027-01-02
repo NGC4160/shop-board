@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { roleName } from "@/lib/plain-copy";
 import { TechShell } from "@/components/tech/tech-shell";
 
 type Person = { id: string; name: string; role: string; emailSet: boolean };
@@ -68,8 +69,8 @@ export default function TechAdminPage() {
             <div>
               <p className="font-semibold">{person.name}</p>
               <p className="text-xs text-muted">
-                {person.role}
-                {person.emailSet ? "" : " · email env not set"}
+                {roleName(person.role)}
+                {person.emailSet ? "" : " · no email on file"}
               </p>
             </div>
             <button

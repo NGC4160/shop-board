@@ -24,7 +24,7 @@ async function readMessageInput(request: Request): Promise<
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("multipart/form-data")) {
     const form = await request.formData().catch(() => null);
-    if (!form) return { ok: false, error: "Invalid form" };
+    if (!form) return { ok: false, error: "That request could not be read. Reload the page and try again." };
     const body = scrubGateCodes(String(form.get("body") ?? ""));
     const file = form.get("file");
     if (file instanceof File && file.size > 0) {
@@ -39,7 +39,7 @@ async function readMessageInput(request: Request): Promise<
     return { ok: true, body, photo: null };
   }
   const json = (await request.json().catch(() => null)) as { body?: unknown } | null;
-  if (!json) return { ok: false, error: "Invalid JSON" };
+  if (!json) return { ok: false, error: "That request could not be read. Reload the page and try again." };
   return { ok: true, body: scrubGateCodes(typeof json.body === "string" ? json.body : ""), photo: null };
 }
 

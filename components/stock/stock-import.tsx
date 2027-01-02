@@ -143,7 +143,7 @@ export function StockImport() {
   return (
     <StockShell title="Import">
       <div className="stock-form stock-stack">
-        <p className="stock-intro">Preview first. Use SAMPLE rows on this preview. Do not paste the live year-end sheet until management says to.</p>
+        <p className="stock-intro">Preview first. The rows below are samples. Do not paste the real year-end sheet until management says to.</p>
         <div className="stock-segment" role="group" aria-label="Kind of list">
           <button type="button" aria-pressed={kind === "part"} className="stock-nav-link" onClick={() => choose("part")}>
             Parts
@@ -177,7 +177,7 @@ export function StockImport() {
             <p>{message}</p>
           </Notice>
         ) : null}
-        {unknownHeaders.length > 0 ? <ErrorNotice>Unknown columns: {unknownHeaders.join(", ")}. Fix the header row before commit.</ErrorNotice> : null}
+        {unknownHeaders.length > 0 ? <ErrorNotice>Unknown columns: {unknownHeaders.join(", ")}. Fix the header row before importing.</ErrorNotice> : null}
         {busy && !preview ? <Loading label="Checking the list…" rows={2} /> : null}
         {!busy && !preview && !error && !message ? <Empty title="Nothing to review yet.">Tap Preview changes to see what this list will add or update.</Empty> : null}
         {preview && preview.length === 0 ? <Empty title="No rows in that list.">Add at least one row under the header row.</Empty> : null}
@@ -186,7 +186,7 @@ export function StockImport() {
             <h2 className="stock-h2">Preview</h2>
             <ImportPreviewRows rows={preview} />
             <button type="button" disabled={busy || !valid} onClick={() => void commit()} className="stock-btn stock-btn-apply stock-btn-lg">
-              {busy ? "Saving…" : valid ? "Commit this preview" : "Fix the red rows before commit"}
+              {busy ? "Saving…" : valid ? "Import this list" : "Fix the red rows before importing"}
             </button>
           </section>
         ) : null}

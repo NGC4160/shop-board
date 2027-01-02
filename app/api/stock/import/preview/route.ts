@@ -54,13 +54,13 @@ export async function POST(request: Request) {
       const fetched = await sheetCsv(tab);
       if (!fetched) {
         return stockJson(
-          { ok: false, error: "Google Sheets is not configured. Paste a CSV instead. The live sheet is not imported in Phase 1 preview." },
+          { ok: false, error: "Google Sheets is not connected. Paste the list instead." },
           503,
         );
       }
       csv = fetched;
     }
-    if (!csv.trim()) return stockJson({ ok: false, error: "CSV text is required" }, 400);
+    if (!csv.trim()) return stockJson({ ok: false, error: "Paste a list first" }, 400);
     const parsedCsv = parseInventoryCsv(csv, kind);
     if (!parsedCsv.ok) return stockJson({ ok: false, error: parsedCsv.error }, 400);
     const doc = await readStockForRequest(request);

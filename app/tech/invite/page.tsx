@@ -9,7 +9,7 @@ function InviteAccept() {
   const params = useSearchParams();
   const router = useRouter();
   const token = params.get("token") ?? "";
-  const [error, setError] = useState(token ? "" : "Invite token is missing.");
+  const [error, setError] = useState(token ? "" : "This invite link is incomplete. Ask management for a new one.");
 
   useEffect(() => {
     if (!token) return;
@@ -23,7 +23,7 @@ function InviteAccept() {
         if (cancelled) return;
         if (!response.ok) {
           const body = await response.json().catch(() => null);
-          setError(body?.error || "Invite failed");
+          setError(body?.error || "Could not open this invite. Try again.");
           return;
         }
         const session = await fetch("/api/tech/session").then((row) => row.json()).catch(() => null);
@@ -38,7 +38,7 @@ function InviteAccept() {
         router.refresh();
       })
       .catch(() => {
-        if (!cancelled) setError("Invite failed");
+        if (!cancelled) setError("Could not open this invite. Try again.");
       });
     return () => {
       cancelled = true;

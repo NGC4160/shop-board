@@ -3,6 +3,7 @@
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
+import { roleName, TEST_SIGN_IN_NOTE } from "@/lib/plain-copy";
 import { homePathForRole } from "@/lib/tech/roster";
 
 type RosterRow = { id: string; name: string; role: string };
@@ -97,7 +98,7 @@ function LoginForm() {
       {mock ? (
         <div className="rounded-lg border border-border bg-surface p-3">
           <p className="mb-2 text-sm text-muted">
-            Local / preview mock sign-in for testing. Off on Production unless TECH_APP_MOCK=1.
+            {TEST_SIGN_IN_NOTE}
           </p>
           <div className="grid gap-2">
             {roster.map((person) => (
@@ -107,7 +108,7 @@ function LoginForm() {
                 onClick={() => void mockSignIn(person.id)}
                 className="h-12 rounded-md border border-border bg-surface-2 px-3 text-left"
               >
-                {person.name} · {person.role}
+                {person.name} · {roleName(person.role)}
               </button>
             ))}
           </div>

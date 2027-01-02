@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { SnapshotVendorLine } from "@/lib/stock/schema";
 import { signedQty } from "@/lib/stock/display";
+import { formatCents, inventoryValue } from "@/lib/stock/money";
 import { StockShell } from "@/components/stock/stock-shell";
 import { Difference, Empty, ErrorNotice, Figures, ItemNumbers, Loading, Notice } from "@/components/stock/stock-ui";
 
@@ -11,9 +12,7 @@ type Snap = {
   title: string;
   takenAtLabel: string;
   takenByName: string;
-  inventoryAssetCompareLabel: string;
-  inventoryAssetCompareCents: number;
-  suppliesValueLabel: string;
+  partsValueCents: number;
   suppliesValueCents: number;
   totalValueLabel: string;
   lines: {
@@ -45,6 +44,35 @@ export function VendorLineSummary({ lines }: { lines: SnapshotVendorLine[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+export function InventoryValueCard({ partsCents, suppliesCents }: { partsCents: number; suppliesCents: number }) {
+  const value = inventoryValue(partsCents, suppliesCents);
+  return (
+    <section className="stock-card stock-kpi stock-kpi-green stock-value" aria-labelledby="inventory-value-title">
+      <h2 id="inventory-value-title" className="stock-h2">
+        Inventory value
+      </h2>
+      <dl className="stock-value-rows">
+        <div>
+          <dt>Parts</dt>
+          <dd>{formatCents(value.partsCents)}</dd>
+        </div>
+        <div>
+          <dt>Shop supplies</dt>
+          <dd>{formatCents(value.suppliesCents)}</dd>
+        </div>
+        <div className="stock-value-total">
+          <dt>Total</dt>
+          <dd>{formatCents(value.totalCents)}</dd>
+        </div>
+      </dl>
+      <div className="stock-stack-tight">
+        <p className="stock-muted">Shop supplies are tracked separately from parts.</p>
+        <p className="stock-muted">This does not change QuickBooks.</p>
+      </div>
+    </section>
   );
 }
 
@@ -83,23 +111,7 @@ export function MonthlySummary({ id }: { id: string }) {
               Finished by {snap.takenByName} · {snap.takenAtLabel}
             </p>
           </div>
-          {snap.inventoryAssetCompareLabel ? (
-            <div className="stock-card stock-kpi stock-kpi-green">
-              <p className="stock-kpi-label">Parts value for the books</p>
-              <div>
-                <p className="stock-money">{snap.inventoryAssetCompareLabel}</p>
-                <p className="stock-muted stock-num">{snap.inventoryAssetCompareCents.toLocaleString("en-US")} cents</p>
-              </div>
-              <p className="stock-muted">Phase 2 will compare this total to the QuickBooks Inventory Asset account. Nothing is posted from here.</p>
-              {snap.suppliesValueLabel ? (
-                <Figures
-                  rows={[
-                    { label: `Shop supplies · ${snap.suppliesValueCents.toLocaleString("en-US")} cents`, value: snap.suppliesValueLabel, strong: true },
-                  ]}
-                />
-              ) : null}
-            </div>
-          ) : null}
+          {snap.totalValueLabel ? <InventoryValueCard partsCents={snap.partsValueCents} suppliesCents={snap.suppliesValueCents} /> : null}
           {snap.lines.length === 0 ? <Empty title="No items in this count." /> : null}
           {(["part", "supply"] as const).map((kind) => {
             const rows = snap.lines.filter((line) => line.kind === kind);

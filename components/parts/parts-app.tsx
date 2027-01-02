@@ -227,8 +227,8 @@ export function PartsApp() {
               <>
                 <p className="font-display text-2xl font-semibold">No parts on the board</p>
                 <p className="mt-2 text-sm text-muted">
-                  This is a shared list — not a per-phone copy. Add a line here, or have the Parts
-                  process upsert by id. Press{" "}
+                  Everyone sees this same list. Add a line here, or wait for the next parts update.
+                  Press{" "}
                   <kbd className="rounded-sm border border-border px-1">N</kbd> to add one.
                 </p>
               </>

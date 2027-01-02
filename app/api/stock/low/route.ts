@@ -25,6 +25,6 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     console.error("Stock low list failed", error instanceof Error ? error.message : "unknown");
-    return stockJson({ ok: false, error: "Stock store could not be read" }, 502);
+    return stockJson({ ok: false, error: "Could not load inventory. Try again in a moment." }, 502);
   }
 }

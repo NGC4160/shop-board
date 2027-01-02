@@ -236,7 +236,7 @@ Phone and computer parts list for the shop. This is separate from `/inventory` a
 - Home has Scan, Receive, Use, Monthly count, and Low stock. Low stock lists parts first, then shop supplies.
 - Parts and shop supplies are separate lists. Anyone signed in can receive, use, count, and scan.
 - Costs show for admin, office, and service manager. Techs do not see costs.
-- Monthly count walks shelf by shelf, hides the expected number by default, and writes a dated snapshot. Parts value on that snapshot is the Phase 2 QuickBooks Inventory Asset comparison total. The app does not write to QuickBooks.
+- Monthly count walks shelf by shelf, hides the expected number by default, and writes a dated snapshot. The summary shows inventory value for parts, shop supplies, and their total. The app does not write to QuickBooks.
 - Every item gets a permanent NGC number when it is created or imported: `NGC-P-00001` for parts and `NGC-S-00001` for shop supplies. The counters live in the catalog document, so the compare-and-set write keeps them unique. Numbers are never changed or reused.
 - An item can carry any number of vendor part numbers. Anyone signed in can add, edit, or remove them, and each change is logged in history. Search and scan match the NGC number and every vendor number. Import reads the Part Number column as a vendor number and can match on an optional NGC Number column.
 - Adding an item by hand takes an optional starting count, saved as its own history entry, and an optional reorder point.
@@ -252,7 +252,7 @@ Storage is a **separate** Blob object from the parts board:
 - Preview: `ngc-stock-catalog.preview.json` in the separate preview store, or read-only sample data
 - Local / tests: `.data/` or `STOCK_DATA_DIR`
 
-Never write stock test data to `ngc-parts-board.json`. Schema changes use forward and rollback migrations in `lib/stock/migrations.ts`. Costs are integer cents. Times display in America/Chicago.
+Never write stock test data to `ngc-parts-board.json`. Schema changes use forward and rollback migrations in `lib/stock/migrations.ts`. Costs are stored as integer cents and always shown in dollars. `lib/copy-plain.test.ts` keeps developer wording out of the screens. Times display in America/Chicago.
 
 Local run: `npm install`, `npm run dev`, open [http://localhost:3000/stock](http://localhost:3000/stock). Tests: `npm test`.
 

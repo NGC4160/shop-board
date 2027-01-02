@@ -346,8 +346,8 @@ export function normalizeStockId(value: unknown): string {
 
 export function stockIdError(value: unknown): string | null {
   const id = normalizeStockId(value);
-  if (!id) return "Item id is required";
-  if (/\s/.test(id)) return "Item id cannot contain spaces";
+  if (!id) return "That item link is incomplete";
+  if (/\s/.test(id)) return "That item link is not valid";
   return null;
 }
 

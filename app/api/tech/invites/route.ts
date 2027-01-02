@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   if (readOnly) return readOnly;
   const body = (await request.json().catch(() => null)) as { personId?: string } | null;
   const person = body?.personId ? findPersonById(body.personId) : null;
-  if (!person) return Response.json({ ok: false, error: "Unknown person" }, { status: 400 });
+  if (!person) return Response.json({ ok: false, error: "That person is not on the staff list." }, { status: 400 });
   const invite = await issueInvite(person.id);
   const origin = new URL(request.url).origin;
   return Response.json({

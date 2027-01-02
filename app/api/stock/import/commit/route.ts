@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;
   if (parsed.body.confirm !== true) {
-    return Response.json({ ok: false, error: "Preview the diff, then send confirm: true" }, { status: 400 });
+    return Response.json({ ok: false, error: "Preview the changes, then confirm the import" }, { status: 400 });
   }
   const kind: StockKind = isStockKind(parsed.body.kind) ? parsed.body.kind : "part";
   const csv = typeof parsed.body.csv === "string" ? parsed.body.csv : "";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: parsedCsv.error }, { status: 400 });
   }
   if (!parsedCsv.parsed.valid) {
-    return Response.json({ ok: false, error: "Fix the preview errors before commit" }, { status: 400 });
+    return Response.json({ ok: false, error: "Fix the problems in the preview before importing" }, { status: 400 });
   }
   return withStockMutation(
     request,

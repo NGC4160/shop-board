@@ -104,8 +104,7 @@ export function InventoryApp() {
           <div className="m-3 rounded-lg border border-border bg-surface px-6 py-16 text-center">
             <p className="font-display text-2xl font-semibold">No inventory on hand</p>
             <p className="mt-2 text-sm text-muted">
-              Lines marked Inventory on the parts board show up here after the next parts save.
-              This list starts empty until that link is written.
+              Lines marked Inventory on the parts board show up here.
             </p>
           </div>
         ) : (

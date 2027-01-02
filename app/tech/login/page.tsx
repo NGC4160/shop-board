@@ -4,6 +4,7 @@ import { FormEvent, Suspense, useEffect, useState } from "react";
 import { PlainPage } from "@/components/stock/plain-page";
 import { Loading, Notice } from "@/components/stock/stock-ui";
 import { useRouter, useSearchParams } from "next/navigation";
+import { roleName, TEST_SIGN_IN_NOTE } from "@/lib/plain-copy";
 import { isStockPath, STOCK_APP_NAME } from "@/lib/stock/display";
 
 type RosterRow = { id: string; name: string; role: string };
@@ -101,7 +102,7 @@ function LoginForm() {
       </form>
       {mock ? (
         <div className="stock-card stock-stack-tight">
-          <p className="stock-muted">Local / mock sign-in for testing. Off on Production unless TECH_APP_MOCK=1.</p>
+          <p className="stock-muted">{TEST_SIGN_IN_NOTE}</p>
           {roster.map((person) => (
             <button
               key={person.id}
@@ -110,7 +111,7 @@ function LoginForm() {
               onClick={() => void mockSignIn(person.id)}
               className="stock-btn stock-btn-secondary stock-btn-start"
             >
-              {person.name} · {person.role}
+              {person.name} · {roleName(person.role)}
             </button>
           ))}
         </div>

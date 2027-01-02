@@ -12,6 +12,16 @@ export function formatHcpSyncButtonLabel(busy: boolean): string {
   return busy ? "Syncing…" : "Sync";
 }
 
+/** The sync API keeps technical detail for logs. The board shows plain words. */
+export function plainSyncError(detail: string | undefined): string {
+  if (/\b(401|403)\b/.test(detail ?? "")) return "Housecall Pro refused the connection. Ask management to check it.";
+  return "Could not sync with Housecall Pro. Try again in a moment.";
+}
+
+export function plainSyncSkip(detail: string | undefined): string {
+  return detail && /API_KEY/.test(detail) ? "Housecall Pro is not connected yet." : "Housecall Pro sync skipped";
+}
+
 /** Compact status for the Sync control — not a toast and not the old toolbar. */
 export function formatHcpSyncFeedback(options: {
   busy: boolean;

@@ -29,7 +29,7 @@ export async function POST(request: Request, ctx: Ctx) {
             ? editCrossRef(doc, id, refId, draft, actor, key)
             : action === "remove"
               ? removeCrossRef(doc, id, refId, actor, key)
-              : ({ ok: false, error: "Unknown action", status: 400 } as const);
+              : ({ ok: false, error: "That did not work. Reload the page and try again.", status: 400 } as const);
       if (!result.ok) return result;
       return {
         ok: true,

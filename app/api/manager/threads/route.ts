@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const person = requireThreadPerson(request);
   if (person instanceof Response) return person;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body) return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+  if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
   const parsed = parseCreateThread({
     kind: body.kind,
     hcpNumber: body.hcpNumber,

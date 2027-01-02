@@ -35,18 +35,19 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!isTechSessionConfigured()) {
-    return Response.json({ ok: false, error: "TECH_APP_SESSION_SECRET is not set" }, { status: 503 });
+    console.error("TECH_APP_SESSION_SECRET is not set");
+    return Response.json({ ok: false, error: "Sign-in is not set up yet. Ask management for help." }, { status: 503 });
   }
   const body = (await request.json().catch(() => null)) as
     | { email?: string; invite?: string; personId?: string; mock?: boolean }
     | null;
-  if (!body) return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+  if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
 
   if (body.invite) {
     const invite = await consumeInvite(body.invite);
-    if (!invite) return Response.json({ ok: false, error: "Invite is invalid or expired" }, { status: 401 });
+    if (!invite) return Response.json({ ok: false, error: "This invite link has expired or was already used. Ask management for a new one." }, { status: 401 });
     const person = findPersonById(invite.personId);
-    if (!person) return Response.json({ ok: false, error: "Unknown person" }, { status: 401 });
+    if (!person) return Response.json({ ok: false, error: "That person is not on the staff list." }, { status: 401 });
     const token = encodeTechSession(person.id);
     return new Response(JSON.stringify({ ok: true, person: { id: person.id, name: person.name, role: person.role } }), {
       status: 200,
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
       (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "production"));
   if (allowMock && body.personId) {
     const person = findPersonById(body.personId);
-    if (!person) return Response.json({ ok: false, error: "Unknown person" }, { status: 401 });
+    if (!person) return Response.json({ ok: false, error: "That person is not on the staff list." }, { status: 401 });
     const token = encodeTechSession(person.id);
     return new Response(JSON.stringify({ ok: true, person: { id: person.id, name: person.name, role: person.role } }), {
       status: 200,
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       return Response.json({
         ok: true,
         sent: false,
-        message: "Ask management for a one-time invite link. This deployment does not send email.",
+        message: "Ask management for a one-time invite link. This app does not send email.",
       });
     }
     const person = findPersonByEmail(body.email);
@@ -90,12 +91,12 @@ export async function POST(request: Request) {
     return Response.json({
       ok: true,
       sent: false,
-      message: "Invite created. This deployment does not send email yet — an admin copies the link to the person.",
+      message: "Invite created. This app does not send email, so an admin copies the link to the person.",
       link,
     });
   }
 
-  return Response.json({ ok: false, error: "Email, invite, or local mock sign-in is required" }, { status: 400 });
+  return Response.json({ ok: false, error: "Enter your work email." }, { status: 400 });
 }
 
 export async function DELETE(request: Request) {

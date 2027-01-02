@@ -136,7 +136,7 @@ export function parseInventoryCsv(
   const headerIndex = lines.findIndex(
     (line) => /item description/i.test(line) || (/name/i.test(line) && /location/i.test(line)),
   );
-  if (headerIndex < 0) return { ok: false, error: "CSV needs a header row with Item Description (or Name) and Location" };
+  if (headerIndex < 0) return { ok: false, error: "The list needs a header row with Item Description (or Name) and Location" };
   const headers = splitCsvLine(lines[headerIndex]!).map(headerKey);
   const unknownHeaders = headers.filter((header) => header && !KNOWN_HEADERS.has(header));
   const rows: ImportRow[] = [];

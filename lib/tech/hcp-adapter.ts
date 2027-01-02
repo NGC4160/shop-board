@@ -104,6 +104,11 @@ async function hcpGet(pathname: string, search?: Record<string, string>): Promis
   return body;
 }
 
+function failed(error: unknown, message: string) {
+  console.error(message, error instanceof Error ? error.message : "unknown");
+  return { ok: false as const, mock: false, error: message };
+}
+
 function shouldUseMock(): boolean {
   return !hcpApiKey() || process.env.TECH_APP_MOCK === "1";
 }
@@ -138,7 +143,7 @@ export async function listTechJobs(options: {
     });
     return { ok: true, mock: false, data: filtered };
   } catch (error) {
-    return { ok: false, mock: false, error: error instanceof Error ? error.message : "HCP jobs failed" };
+    return failed(error, "Could not load jobs from Housecall Pro. Try again in a moment.");
   }
 }
 
@@ -230,7 +235,7 @@ export async function getTechJob(jobNumber: string): Promise<HcpAdapterResult<Te
       data: { ...summary, fredNotes, otherNotes, checklist },
     };
   } catch (error) {
-    return { ok: false, mock: false, error: error instanceof Error ? error.message : "HCP job failed" };
+    return failed(error, "Could not load this job from Housecall Pro. Try again in a moment.");
   }
 }
 
@@ -252,10 +257,10 @@ export async function postTechJobAttachment(
       headers,
       body,
     });
-    if (!response.ok) return { ok: false, mock: false, error: `Housecall Pro ${response.status}` };
+    if (!response.ok) return failed(new Error(`Housecall Pro ${response.status}`), "Could not add the photo to Housecall Pro. Try again in a moment.");
     return { ok: true, mock: false, data: { wrote: true } };
   } catch (error) {
-    return { ok: false, mock: false, error: error instanceof Error ? error.message : "HCP attachment failed" };
+    return failed(error, "Could not add the photo to Housecall Pro. Try again in a moment.");
   }
 }
 
@@ -265,7 +270,7 @@ export async function postTechJobNote(
   content: string,
 ): Promise<HcpAdapterResult<{ wrote: boolean }>> {
   const clean = scrubGateCodes(content);
-  if (!clean) return { ok: false, mock: shouldUseMock(), error: "Note was empty after scrubbing" };
+  if (!clean) return { ok: false, mock: shouldUseMock(), error: "There is nothing left to save in this note." };
   if (shouldUseMock()) return { ok: true, mock: true, data: { wrote: true } };
 
   try {
@@ -281,9 +286,9 @@ export async function postTechJobNote(
       })(),
       body: JSON.stringify({ content: clean }),
     });
-    if (!response.ok) return { ok: false, mock: false, error: `Housecall Pro ${response.status}` };
+    if (!response.ok) return failed(new Error(`Housecall Pro ${response.status}`), "Could not save the note to Housecall Pro. Try again in a moment.");
     return { ok: true, mock: false, data: { wrote: true } };
   } catch (error) {
-    return { ok: false, mock: false, error: error instanceof Error ? error.message : "HCP note failed" };
+    return failed(error, "Could not save the note to Housecall Pro. Try again in a moment.");
   }
 }

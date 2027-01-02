@@ -36,7 +36,7 @@ export async function POST(
   }
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body) return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+  if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
 
   const systemVoltage = Number(body.systemVoltage) as SystemVoltage;
   const chemistry = String(body.chemistry ?? "") as BatteryChemistry;
@@ -45,7 +45,7 @@ export async function POST(
     return Response.json({ ok: false, error: "System voltage must be 36, 48, or 72" }, { status: 400 });
   }
   if (!(BATTERY_CHEMISTRIES as readonly string[]).includes(chemistry)) {
-    return Response.json({ ok: false, error: "Chemistry must be flooded or lifepo4" }, { status: 400 });
+    return Response.json({ ok: false, error: "Choose flooded lead-acid or LiFePO4" }, { status: 400 });
   }
   if (![6, 8, 12].includes(batteryVolts)) {
     return Response.json({ ok: false, error: "Battery volts must be 6, 8, or 12" }, { status: 400 });

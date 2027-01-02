@@ -29,7 +29,7 @@ export function MonthlyCountHome() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [snapshots, setSnapshots] = useState<{ id: string; title: string; takenAt?: number; inventoryAssetCompareCents: number }[]>([]);
+  const [snapshots, setSnapshots] = useState<{ id: string; title: string; takenAt?: number }[]>([]);
 
   const load = useCallback(async () => {
     try {

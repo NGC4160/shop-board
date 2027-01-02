@@ -16,7 +16,7 @@ import { TechFrame } from "../../components/tech/tech-frame";
 import { CountReview } from "../../components/stock/count-review";
 import { MonthlyCountHome } from "../../components/stock/monthly-count";
 import { MonthlyCountSession } from "../../components/stock/monthly-session";
-import { MonthlySummary, VendorLineSummary } from "../../components/stock/monthly-summary";
+import { InventoryValueCard, MonthlySummary, VendorLineSummary } from "../../components/stock/monthly-summary";
 import { PickItem } from "../../components/stock/pick-item";
 import { QtyPad } from "../../components/stock/qty-pad";
 import { StockHistory } from "../../components/stock/stock-history";
@@ -317,6 +317,20 @@ describe("vendor lines on screen", () => {
   });
 });
 
+describe("inventory value card", () => {
+  it("shows parts, shop supplies, and their total in dollars", () => {
+    const html = render(h(InventoryValueCard, { partsCents: 265730, suppliesCents: 27686 }));
+    assert.match(html, /<h2[^>]*>Inventory value<\/h2>/);
+    assert.match(html, /<dt>Parts<\/dt><dd>\$2,657\.30<\/dd>[\s\S]*<dt>Shop supplies<\/dt><dd>\$276\.86<\/dd>[\s\S]*<dt>Total<\/dt><dd>\$2,934\.16<\/dd>/);
+    assert.match(html, /Shop supplies are tracked separately from parts\./);
+    assert.match(html, /This does not change QuickBooks\./);
+    assert.doesNotMatch(html, /cents|Phase/i);
+    assert.match(readFileSync("app/stock/stock.css", "utf8"), /\.stock-value-rows dd \{[^}]*text-align: right;/);
+    matchesSnapshot("inventory-value", html);
+    assert.match(render(h(InventoryValueCard, { partsCents: 500, suppliesCents: 0 })), /<dd>\$0\.00<\/dd>[\s\S]*<dt>Total<\/dt><dd>\$5\.00/);
+  });
+});
+
 describe("sign-in pages", () => {
   it("use the house style", () => {
     const frame = (path: string) => render(h(TechFrame, { techClass: "tech-app", houseClass: "ngc-theme stock-app", children: "x" }), path);
@@ -327,7 +341,7 @@ describe("sign-in pages", () => {
     assert.match(html, /Private app\. Each person signs in with their own invite from management\. No shared passwords\./);
     assert.match(html, /stock-btn-primary[^>]*>Continue</);
     matchesSnapshot("sign-in", html);
-    assert.match(render(h(TechInvitePage), "/tech/invite"), /Invite token is missing\./);
+    assert.match(render(h(TechInvitePage), "/tech/invite"), /This invite link is incomplete\./);
   });
 });
 

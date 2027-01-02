@@ -22,7 +22,7 @@ export type StorageMode =
 const KNOWN_LIVE_STORE_IDS = ["u960jgkd6m8rzkzn"];
 
 export const READ_ONLY_MESSAGE =
-  "This preview is read-only. It shows sample data and cannot save changes until a separate preview store is set up.";
+  "This test version shows sample data and cannot save changes.";
 
 export class ReadOnlyStorageError extends Error {
   constructor() {

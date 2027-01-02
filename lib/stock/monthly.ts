@@ -1,7 +1,7 @@
 import { chicagoParts } from "@/lib/chicago";
 import { countLines, countStock, logCountEdit } from "@/lib/stock/catalog";
 import { countsPerVendor, ensureLines, lineLabel, roundQty, vendorLines } from "@/lib/stock/numbers";
-import { lineValueCents } from "@/lib/stock/money";
+import { inventoryValue, lineValueCents } from "@/lib/stock/money";
 import {
   clipText,
   createStockId,
@@ -432,7 +432,7 @@ export function finishMonthlyCount(
     const short = parts.find((part) => part.finalQty < 0);
     if (short) {
       const name = lines.length > 1 ? `${first.name} (${short.line.lineLabel})` : first.name;
-      return { ok: false, error: `${name} would go below zero after movements during the count`, status: 400 };
+      return { ok: false, error: `${name} would go below zero after stock changes made during the count`, status: 400 };
     }
     const sum = (pick: (part: (typeof parts)[number]) => number) => roundQty(parts.reduce((total, part) => total + pick(part), 0));
     const countedQty = sum((part) => part.countedQty);
@@ -504,7 +504,7 @@ export function finishMonthlyCount(
     partsValueCents,
     suppliesValueCents,
     inventoryAssetCompareCents: partsValueCents,
-    totalValueCents: partsValueCents + suppliesValueCents,
+    totalValueCents: inventoryValue(partsValueCents, suppliesValueCents).totalCents,
     qbo: { accountName: "Inventory Asset", comparedAt: null, qboBalanceCents: null },
   };
   const finished: CountSession = {

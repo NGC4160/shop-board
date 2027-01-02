@@ -48,7 +48,7 @@ export async function GET(request: Request, ctx: Ctx) {
     });
   } catch (error) {
     console.error("Stock item read failed", error instanceof Error ? error.message : "unknown");
-    return stockJson({ ok: false, error: "Stock store could not be read" }, 502);
+    return stockJson({ ok: false, error: "Could not load inventory. Try again in a moment." }, 502);
   }
 }
 
@@ -85,7 +85,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
       const parsed = JSON.parse(raw) as unknown;
       if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
     } catch {
-      return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+      return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
     }
   }
   return withStockMutation(
