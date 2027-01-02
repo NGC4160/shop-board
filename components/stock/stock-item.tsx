@@ -429,7 +429,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
                     <p className="stock-strong">
                       {movementLabel(row.type)} · {row.actorName}
                     </p>
-                    {row.type === "crossref" ? null : (
+                    {row.type === "crossref" || row.type === "countedit" ? null : (
                       <p className="stock-change">
                         {row.qtyBefore} → {row.qtyAfter}
                       </p>

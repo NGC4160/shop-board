@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2 } from "lucide-react";
-import { CountCard, CountList, CountProgress, countStatus, type CountConflict, type CountRow } from "@/components/stock/count-card";
+import { CountCard, CountList, CountProgress, CountStatusLine, countStatus, type CountConflict, type CountRow } from "@/components/stock/count-card";
 import { CountReview, type ReviewLine } from "@/components/stock/count-review";
 import { Empty, ErrorNotice, Loading, Notice } from "@/components/stock/stock-ui";
 import Link from "next/link";
@@ -24,7 +24,8 @@ type Session = {
 };
 
 /** The item on the card and the number typed for it. `picked` means chosen from the list. */
-type Active = { key: string; qty: string; picked: boolean };
+/** `back` is where to return after fixing an earlier count. */
+type Active = { key: string; qty: string; picked: boolean; back?: string };
 
 function draftKey(sessionId: string, itemId: string) {
   return `ngc-stock-count:${sessionId}:${itemId}`;
@@ -50,6 +51,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
   const [admin, setAdmin] = useState(false);
   const [meId, setMeId] = useState("");
   const [message, setMessage] = useState("");
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [review, setReview] = useState(false);
   const [active, setActive] = useState<Active | null>(null);
   const [conflict, setConflict] = useState<CountConflict | null>(null);
@@ -197,16 +199,25 @@ export function MonthlyCountSession({ id }: { id: string }) {
     }
     window.localStorage.removeItem(draftKey(id, active.key));
     if (result.line?.recountNeeded) {
-      show({ key: active.key, qty: startQty(result.session, result.line), picked: false });
+      show({ key: active.key, qty: startQty(result.session, result.line), picked: false, back: active.back });
+      setLastSaved(null);
       setMessage("Saved. Please recount this one. The first number was far from the books.");
       setFocusTick((value) => value + 1);
       return;
     }
     const { remaining, recounts } = result.session.progress;
     const group = itemTotal(result.session.lines, current.itemId);
-    const saved = group.count > 1 && group.total != null ? `Saved ${active.qty}. Total for ${current.name}: ${group.total}.` : `Saved ${active.qty} for ${current.name}.`;
-    setMessage(remaining + recounts > 0 ? saved : `${group.count > 1 ? saved : `Saved ${current.name}.`} Review the differences, then finish.`);
-    advance(result.session, meId, active.key);
+    const verb = active.picked ? "Updated to" : "Saved";
+    const saved = group.count > 1 && group.total != null ? `${verb} ${active.qty}. Total for ${current.name}: ${group.total}.` : `${verb} ${active.qty} for ${current.name}.`;
+    setMessage(remaining + recounts > 0 ? saved : `${group.count > 1 ? saved : `${verb} ${active.qty} for ${current.name}.`} Review the differences, then finish.`);
+    setLastSaved(active.key);
+    const back = active.back ? result.session.lines.find((line) => lineKey(line) === active.back && needsCount(line)) : undefined;
+    if (back) {
+      show({ key: lineKey(back), qty: startQty(result.session, back), picked: false });
+      setFocusTick((value) => value + 1);
+    } else {
+      advance(result.session, meId, active.key);
+    }
   }
 
   function useTheirs() {
@@ -215,6 +226,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
     hold();
     setError("");
     setMessage(`Using ${conflict.name}'s count of ${conflict.qty}.`);
+    setLastSaved(null);
     advance(session, meId, conflict.key);
   }
 
@@ -222,9 +234,13 @@ export function MonthlyCountSession({ id }: { id: string }) {
     const line = session?.lines.find((row) => lineKey(row) === key);
     if (!session || !line || saving.current) return;
     if (conflict) window.localStorage.removeItem(draftKey(id, conflict.key));
+    hold();
     setError("");
     setMessage("");
-    show({ key, qty: startQty(session, line), picked: !needsCount(line) });
+    setLastSaved(null);
+    const picked = !needsCount(line);
+    const back = picked && active ? (active.picked ? active.back : active.key) : undefined;
+    show({ key, qty: startQty(session, line), picked, back });
     setFocusTick((value) => value + 1);
   }
 
@@ -246,6 +262,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
       setSession(body.session);
       setReviewLines(Array.isArray(body.review) ? body.review : []);
       setMessage("");
+      setLastSaved(null);
       setError("");
       setReview(true);
     } catch {
@@ -279,12 +296,15 @@ export function MonthlyCountSession({ id }: { id: string }) {
 
   function setPaused(paused: boolean) {
     setMessage("");
+    setLastSaved(null);
     void post({ action: paused ? "pause" : "resume" });
   }
 
   const differences = reviewLines.filter((line) => line.difference !== 0 || line.stockChanged);
   const siblings = session && current ? session.lines.filter((line) => line.itemId === current.itemId && !line.skipped) : [];
   const group = current ? { count: siblings.length, index: siblings.indexOf(current) } : undefined;
+  const last = lastSaved && lastSaved !== active?.key ? session?.lines.find((line) => lineKey(line) === lastSaved && !line.skipped) : undefined;
+  const change = last && message ? { name: last.name, onChange: () => pick(lineKey(last)) } : null;
   const counting = Boolean(session && session.status === "open" && !review && current && active);
 
   return (
@@ -301,11 +321,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
         </Notice>
       ) : null}
       {!counting && error ? <ErrorNotice onRetry={session ? undefined : () => void load()}>{error}</ErrorNotice> : null}
-      {!counting && message && session?.status === "open" ? (
-        <Notice tone="ok">
-          <p>{message}</p>
-        </Notice>
-      ) : null}
+      {!counting && message && session?.status === "open" ? <CountStatusLine status={{ tone: "ok", text: message }} change={change} /> : null}
       {session && session.status !== "finished" ? (
         <div className="stock-form stock-stack">
           <CountProgress progress={session.progress} blind={session.blindCount} />
@@ -352,6 +368,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
               onChange={type}
               onSave={() => void saveCount()}
               onUseTheirs={useTheirs}
+              change={change}
             />
           ) : session.progress.total === 0 ? (
             <Empty title="Nothing to count.">This count has no items in it.</Empty>

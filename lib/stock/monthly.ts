@@ -1,5 +1,5 @@
 import { chicagoParts } from "@/lib/chicago";
-import { countLines, countStock } from "@/lib/stock/catalog";
+import { countLines, countStock, logCountEdit } from "@/lib/stock/catalog";
 import { countsPerVendor, ensureLines, lineLabel, roundQty, vendorLines } from "@/lib/stock/numbers";
 import { lineValueCents } from "@/lib/stock/money";
 import {
@@ -231,7 +231,13 @@ export function recordMonthlyCount(
     status: "open",
     lines: session.lines.map((row) => (row === line ? nextLine : row)),
   };
-  return { ok: true, doc: bump(replaceSession(doc, nextSession), now), value: { session: nextSession, line: nextLine } };
+  let next = replaceSession(doc, nextSession);
+  if (line.countedQty != null && line.countedQty !== amount) {
+    const where = line.lineLabel && session.lines.some((row) => row !== line && row.itemId === itemId) ? ` (${line.lineLabel})` : "";
+    const whose = line.countedById && line.countedById !== actor.id && line.countedByName ? `, first counted by ${line.countedByName}` : "";
+    next = logCountEdit(next, itemId, `${session.title}${where}: changed ${line.countedQty} to ${amount}${whose}`, actor, now);
+  }
+  return { ok: true, doc: bump(next, now), value: { session: nextSession, line: nextLine } };
 }
 
 export function skipSupplySection(

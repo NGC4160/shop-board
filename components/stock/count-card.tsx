@@ -1,10 +1,10 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, CircleAlert, Info, MapPin } from "lucide-react";
 import type { Ref } from "react";
 import { keepFocus, QtyPad } from "@/components/stock/qty-pad";
 import { Chip, Code, ItemNumbers, NgcNumber, Progress } from "@/components/stock/stock-ui";
-import { countOrder, itemTotal, lineKey } from "@/lib/stock/count-flow";
+import { countOrder, itemTotal, lineKey, needsCount } from "@/lib/stock/count-flow";
 import type { Tone } from "@/lib/stock/display";
 
 export type CountRow = {
@@ -50,7 +50,7 @@ export function countStatus(line: CountRow, error: string, message: string): Cou
   if (error) return { tone: "err", text: error };
   if (line.recountNeeded) return { tone: "warn", text: message || "Please recount this one. The first number was far from the books." };
   if (message) return { tone: "ok", text: message };
-  if (line.countedQty != null) return { tone: "info", text: `Counted ${line.countedQty} by ${line.countedByName ?? "someone"}. Save to change it.` };
+  if (line.countedQty != null) return { tone: "info", text: `Counted ${line.countedQty} by ${line.countedByName ?? "someone"}. Save to replace it.` };
   return { tone: "info", text: "Enter what is on the shelf." };
 }
 
@@ -80,6 +80,23 @@ function CountHead({ line, ghost = false }: { line: CountRow; ghost?: boolean })
   );
 }
 
+export function CountStatusLine({ status, change }: { status: CountStatus; change?: { name: string; onChange: () => void } | null }) {
+  const Icon = ICONS[status.tone];
+  return (
+    <div className={`stock-count-status stock-chip-${status.tone}`}>
+      <p className="stock-count-status-text" role={status.tone === "err" ? "alert" : "status"}>
+        <Icon size={18} aria-hidden />
+        <span>{status.text}</span>
+      </p>
+      {change && status.tone !== "err" ? (
+        <button type="button" className="stock-btn stock-btn-secondary stock-count-change" aria-label={`Change ${change.name}`} onMouseDown={keepFocus} onClick={change.onChange}>
+          Change
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function CountCard({
   line,
   sizers = [],
@@ -93,6 +110,7 @@ export function CountCard({
   onChange,
   onSave,
   onUseTheirs,
+  change,
 }: {
   line: CountRow;
   sizers?: CountRow[];
@@ -106,10 +124,11 @@ export function CountCard({
   onChange: (next: string) => void;
   onSave: () => void;
   onUseTheirs: () => void;
+  /** Reopens the entry saved last. */
+  change?: { name: string; onChange: () => void } | null;
 }) {
   const shown: CountStatus =
     conflict && status.tone !== "err" ? { tone: "warn", text: `Already counted by ${conflict.name}: ${conflict.qty}. Your number ${conflict.mine} is still here.` } : status;
-  const Icon = ICONS[shown.tone];
   return (
     <form
       className="stock-card stock-card-focus stock-stack stock-count-card"
@@ -142,10 +161,7 @@ export function CountCard({
             </button>
           )}
         </div>
-        <p className={`stock-count-status stock-chip-${shown.tone}`} role={shown.tone === "err" ? "alert" : "status"}>
-          <Icon size={18} aria-hidden />
-          <span>{shown.text}</span>
-        </p>
+        <CountStatusLine status={shown} change={conflict ? null : change} />
       </div>
     </form>
   );
@@ -182,78 +198,101 @@ function GroupHead({ lines }: { lines: CountRow[] }) {
   );
 }
 
-/** Every item, always in the same place. Counted items are marked where they are. */
-export function CountList({ lines, activeId, onPick }: { lines: CountRow[]; activeId: string | null; onPick?: (itemId: string) => void }) {
-  const ordered = countOrder(lines);
-  if (ordered.length === 0) return null;
+/** Rows for one section. Vendor lines of the same item sit together under it. */
+function CountRows({ rows, all, activeId, onPick }: { rows: CountRow[]; all: CountRow[]; activeId: string | null; onPick?: (key: string) => void }) {
   return (
-    <section className="stock-section">
-      <h2 className="stock-h2 stock-h2-rule">All items</h2>
+    <>
       {(["part", "supply"] as const).map((kind) => {
-        const rows = ordered.filter((line) => line.kind === kind);
-        if (rows.length === 0) return null;
+        const ofKind = rows.filter((line) => line.kind === kind);
+        if (ofKind.length === 0) return null;
         return (
           <div key={kind} className="stock-stack-tight">
             <h3 className="stock-h3">{kind === "supply" ? "Shop supplies" : "Parts"}</h3>
             <ul className="stock-count-list">
-              {groupByItem(rows).map((group) =>
-                group.length > 1 ? (
-                  <li key={group[0]!.itemId}>
-                    <GroupHead lines={group} />
-                    <ul>
-                      {group.map((line) => (
-                            <li key={lineKey(line)} data-item={lineKey(line)}>
-                              <button
-                                type="button"
-                                className="stock-count-row stock-count-subrow"
-                                aria-current={lineKey(line) === activeId ? "true" : undefined}
-                                disabled={!onPick}
-                                onMouseDown={keepFocus}
-                                onClick={() => onPick?.(lineKey(line))}
-                              >
-                                <span className="stock-count-subrow-in">
-                                  <span className="stock-row-main">
-                                <span className="stock-text">{line.partNumber ? line.lineLabel?.slice(0, -(line.partNumber.length + 3)) : line.lineLabel}</span>
-                                {line.partNumber ? (
-                                  <span className="stock-muted">
-                                    <Code>{line.partNumber}</Code>
-                                  </span>
-                                ) : null}
-                              </span>
-                                  {rowState(line)}
+              {groupByItem(ofKind).map((group) => {
+                const siblings = all.filter((line) => line.itemId === group[0]!.itemId);
+                const rowProps = (line: CountRow, className: string) => ({
+                  type: "button" as const,
+                  className,
+                  "aria-current": lineKey(line) === activeId ? ("true" as const) : undefined,
+                  disabled: !onPick,
+                  onMouseDown: keepFocus,
+                  onClick: () => onPick?.(lineKey(line)),
+                });
+                if (siblings.length > 1) {
+                  return (
+                    <li key={group[0]!.itemId}>
+                      <GroupHead lines={siblings} />
+                      <ul>
+                        {group.map((line) => (
+                          <li key={lineKey(line)} data-item={lineKey(line)}>
+                            <button {...rowProps(line, "stock-count-row stock-count-subrow")}>
+                              <span className="stock-count-subrow-in">
+                                <span className="stock-row-main">
+                                  <span className="stock-text">{line.partNumber ? line.lineLabel?.slice(0, -(line.partNumber.length + 3)) : line.lineLabel}</span>
+                                  {line.partNumber ? (
+                                    <span className="stock-muted">
+                                      <Code>{line.partNumber}</Code>
+                                    </span>
+                                  ) : null}
                                 </span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </li>
-                    ) : (
-                      group.map((line) => (
-                    <li key={lineKey(line)} data-item={lineKey(line)}>
-                      <button
-                        type="button"
-                        className="stock-count-row"
-                        aria-current={lineKey(line) === activeId ? "true" : undefined}
-                        disabled={!onPick}
-                        onMouseDown={keepFocus}
-                        onClick={() => onPick?.(lineKey(line))}
-                      >
-                        <span className="stock-count-row-top">
-                          <NgcNumber value={line.ngcNumber} />
-                          {rowState(line)}
-                        </span>
-                        <span className="stock-strong">{line.name}</span>
-                        {line.lineLabel && line.partNumber ? <span className="stock-muted">{line.lineLabel}</span> : null}
-                        <span className="stock-muted">{line.location}</span>
-                      </button>
+                                {rowState(line)}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     </li>
-                  ))
-                ),
-              )}
+                  );
+                }
+                const line = group[0]!;
+                return (
+                  <li key={lineKey(line)} data-item={lineKey(line)}>
+                    <button {...rowProps(line, "stock-count-row")}>
+                      <span className="stock-count-row-top">
+                        <NgcNumber value={line.ngcNumber} />
+                        {rowState(line)}
+                      </span>
+                      <span className="stock-strong">{line.name}</span>
+                      {line.lineLabel && line.partNumber ? <span className="stock-muted">{line.lineLabel}</span> : null}
+                      <span className="stock-muted">{line.location}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         );
       })}
-    </section>
+    </>
+  );
+}
+
+/** What is left, in shelf order, then a folded list of finished counts to reopen. */
+export function CountList({ lines, activeId, onPick }: { lines: CountRow[]; activeId: string | null; onPick?: (key: string) => void }) {
+  const ordered = countOrder(lines);
+  const open = ordered.filter(needsCount);
+  const done = ordered.filter((line) => !needsCount(line));
+  return (
+    <>
+      {open.length > 0 ? (
+        <section className="stock-section">
+          <h2 className="stock-h2 stock-h2-rule">Not counted yet</h2>
+          <CountRows rows={open} all={ordered} activeId={activeId} onPick={onPick} />
+        </section>
+      ) : null}
+      {done.length > 0 ? (
+        <details className="stock-fold">
+          <summary className="stock-h2">
+            <span className="stock-num">{`Counted (${done.length})`}</span>
+            <ChevronDown size={22} aria-hidden />
+          </summary>
+          <div className="stock-section">
+            {onPick ? <p className="stock-muted">Tap one to change its number.</p> : null}
+            <CountRows rows={done} all={ordered} activeId={activeId} onPick={onPick} />
+          </div>
+        </details>
+      ) : null}
+    </>
   );
 }

@@ -70,7 +70,7 @@ export function StockHistory() {
             <Link key={row.id} href={`/stock/items/${row.itemId}`} className="stock-card stock-card-link stock-entry">
               <span className="stock-entry-head">
                 <span className="stock-strong">{row.itemName}</span>
-                {row.type === "crossref" ? null : (
+                {row.type === "crossref" || row.type === "countedit" ? null : (
                   <span className="stock-change">
                     {row.qtyBefore} → {row.qtyAfter}
                   </span>

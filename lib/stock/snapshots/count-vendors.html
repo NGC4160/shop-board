@@ -28,14 +28,21 @@
 <div class="stock-count-actions">
 <button type="submit" disabled="" class="stock-btn stock-btn-primary stock-btn-lg">Save and next</button>
 </div>
-<p class="stock-count-status stock-chip-info" role="status">
+<div class="stock-count-status stock-chip-info">
+<p class="stock-count-status-text" role="status">
 <svg class="lucide lucide-info"/>
 <span>Enter what is on the shelf.</span>
 </p>
 </div>
+</div>
 </form>
-<section class="stock-section">
-<h2 class="stock-h2 stock-h2-rule">All items</h2>
+<details class="stock-fold">
+<summary class="stock-h2">
+<span class="stock-num">Counted (2)</span>
+<svg class="lucide lucide-chevron-down"/>
+</summary>
+<div class="stock-section">
+<p class="stock-muted">Tap one to change its number.</p>
 <div class="stock-stack-tight">
 <h3 class="stock-h3">Parts</h3>
 <ul class="stock-count-list">
@@ -79,4 +86,5 @@
 </li>
 </ul>
 </div>
-</section>
+</div>
+</details>

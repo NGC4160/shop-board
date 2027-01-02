@@ -29,6 +29,7 @@ export const MOVEMENT_TYPES = [
   "create",
   "edit",
   "crossref",
+  "countedit",
   "delete",
   "undo",
 ] as const;

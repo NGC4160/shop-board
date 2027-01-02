@@ -846,7 +846,7 @@ body:has(.stock-app) {
 
 .stock-count-status {
   display: flex;
-  min-height: 3.75rem;
+  min-height: 4rem;
   align-items: center;
   gap: var(--ngc-space-2);
   padding: var(--ngc-space-2) var(--ngc-space-3);
@@ -902,6 +902,47 @@ body:has(.stock-app) {
   align-items: center;
   justify-content: space-between;
   gap: var(--ngc-space-2);
+}
+
+.stock-count-status-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ngc-space-2);
+}
+
+.stock-count-change {
+  min-height: var(--ngc-tap-min);
+  flex-shrink: 0;
+  padding: 0 var(--ngc-space-3);
+  font-size: var(--ngc-text-sm);
+}
+
+.stock-fold > summary {
+  display: flex;
+  min-height: var(--ngc-tap);
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--ngc-space-2);
+  border-bottom: 1px solid var(--ngc-divider);
+  color: var(--ngc-navy);
+  font-size: var(--ngc-text-lg);
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.stock-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.stock-fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.stock-fold > .stock-section {
+  margin-top: var(--ngc-space-3);
 }
 
 /* Vendor lines */

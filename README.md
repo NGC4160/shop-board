@@ -241,6 +241,7 @@ Phone and computer parts list for the shop. This is separate from `/inventory` a
 - An item can carry any number of vendor part numbers. Anyone signed in can add, edit, or remove them, and each change is logged in history. Search and scan match the NGC number and every vendor number. Import reads the Part Number column as a vendor number and can match on an optional NGC Number column.
 - Adding an item by hand takes an optional starting count, saved as its own history entry, and an optional reorder point.
 - Each vendor line has its own on-hand quantity, and the item's on-hand is their total. Items with no vendor number get one "No vendor listed" line. Receive, Use, Count, and the monthly count work per line. Low stock compares the total with the reorder point.
+- During a monthly count, Change on the confirmation line reopens the entry just saved, and the Counted list below reopens any earlier one. Each change is logged in history.
 - **Switching back to one combined count:** an admin unticks "Count each vendor separately everywhere" on the Monthly count screen, or sends `PATCH /api/stock/settings` with `{"perVendorCounts": false}`. Screens then show and change one total per item. Line quantities stay in the data: additions go to the first line and removals come off the lines in order. Ticking it again brings the lines back. A monthly count keeps the mode it started in.
 - Admin import is preview-then-commit. Use SAMPLE CSV on preview. Do not import the live year-end sheet until Ryan says to.
 

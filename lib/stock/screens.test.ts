@@ -153,26 +153,39 @@ describe("monthly count card", () => {
   const card = (line: CountRow, extra = {}) =>
     render(h(CountCard, { line, qty: "3", busy: false, status: countStatus(line, "", ""), conflict: null, focusKey: "k", onChange: noop, onSave: noop, onUseTheirs: noop, ...extra }));
 
-  it("marks a counted item in place", () => {
+  it("keeps what is left in order and folds counted items below", () => {
     const first = render(h(CountList, { lines: before.lines, activeId: "sample-fuse-10a", onPick: noop }));
     const second = render(h(CountList, { lines: after.lines, activeId: "sample-obrien-cable", onPick: noop }));
     assert.equal(order(first).length, 6);
-    assert.deepEqual(order(second), order(first));
-    assert.match(second, /Counted 4/);
-    assert.equal(second.match(/<li/g)?.length, first.match(/<li/g)?.length);
+    assert.doesNotMatch(first, /<details/);
+    const [open, done] = second.split("<details");
+    assert.deepEqual(order(open), order(first).slice(1));
+    assert.deepEqual(order(done), ["sample-fuse-10a"]);
+    assert.match(done, /Counted \(1\)[\s\S]*Counted 4/);
+    assert.doesNotMatch(second, /<details[^>]*open/);
+  });
+
+  it("offers Change on the confirmation line", () => {
+    const line = after.lines[1];
+    const change = { name: "SAMPLE 10A fuse", onChange: noop };
+    const html = card(line, { status: countStatus(line, "", "Saved 4 for SAMPLE 10A fuse."), change });
+    assert.match(html, /aria-label="Change SAMPLE 10A fuse"[^>]*>Change</);
+    assert.ok(html.indexOf("stock-count-change") > html.indexOf("Save and next"));
+    assert.doesNotMatch(card(line, { status: countStatus(line, "Nope", ""), change }), /stock-count-change/);
+    assert.doesNotMatch(card(line), /stock-count-change/);
   });
 
   it("keeps one status line below the controls in every state", () => {
     const line = after.lines[1];
     const states = [
       card(line),
-      card(line, { status: countStatus(line, "", "Saved 4 for SAMPLE 10A fuse.") }),
+      card(line, { status: countStatus(line, "", "Saved 4 for SAMPLE 10A fuse."), change: { name: "SAMPLE 10A fuse", onChange: noop } }),
       card(line, { status: countStatus(line, "Enter the number you counted", "") }),
       card({ ...line, recountNeeded: true }, { status: countStatus({ ...line, recountNeeded: true }, "", "") }),
       card(line, { conflict: { key: line.itemId, name: "Marlon", qty: 2, mine: "3" } }),
     ];
     for (const html of states) {
-      assert.equal(html.match(/stock-count-status/g)?.length, 1);
+      assert.equal(html.match(/stock-count-status /g)?.length, 1);
       assert.ok(html.indexOf("stock-count-status") > html.indexOf("monthly-qty"));
       assert.doesNotMatch(html, /stock-notice/);
     }

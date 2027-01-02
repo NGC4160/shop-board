@@ -641,6 +641,13 @@ export function countLines(
   return applyQtyChange(doc, current, counts, "count", actor, clipText(reason, REASON_MAX) || "Shelf count", null, idempotencyKey, now);
 }
 
+/** Logs a changed monthly count entry. On-hand does not move until the count is finished. */
+export function logCountEdit(doc: StockDocument, id: string, reason: string, actor: StockActor, now: number): StockDocument {
+  const item = doc.items.find((row) => row.id === id);
+  if (!item) return doc;
+  return appendMovement(doc, movement({ item, type: "countedit", qtyBefore: item.qtyOnHand, qtyAfter: item.qtyOnHand, actor, reason, idempotencyKey: "", now }));
+}
+
 /** For each item, the vendor line most recently received. */
 export function lastReceivedLines(doc: StockDocument): Map<string, CrossRef> {
   const items = new Map(activeItems(doc).map((item) => [item.id, item]));
