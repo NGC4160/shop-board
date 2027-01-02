@@ -84,6 +84,7 @@ export function ManagerShell({
             ? [
                 { href: "/manager", label: "Manager" },
                 { href: "/office", label: "Office" },
+                { href: "/stock/people", label: "People" },
               ]
             : []),
         ].map((link) => {

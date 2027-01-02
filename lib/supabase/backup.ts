@@ -72,10 +72,19 @@ function withoutTokens(value: unknown): unknown {
   );
 }
 
-/** The same export with invite tokens removed from documents and history. */
+const isPeopleDoc = (row: StoredDoc) => row.key === DOC_KEYS.people;
+
+function withoutEmails(doc: Doc): Doc {
+  if (!Array.isArray(doc.people)) return doc;
+  return { ...doc, people: doc.people.map((person) => (isDoc(person) ? { ...person, email: "" } : person)) };
+}
+
+/** The same export with invite tokens and staff emails removed from documents and history. */
 export function shareableExport(full: ExportFile): ExportFile {
   const clean = <T extends StoredDoc>(row: WithChecksum<T>): WithChecksum<T> =>
-    isInviteDoc(row) ? withChecksum({ ...row, doc: withoutTokens(row.doc) as Doc }) : row;
+    isInviteDoc(row) ? withChecksum({ ...row, doc: withoutTokens(row.doc) as Doc })
+    : isPeopleDoc(row) ? withChecksum({ ...row, doc: withoutEmails(row.doc) })
+    : row;
   const { sha256: _ignored, ...body } = full;
   void _ignored;
   return seal({ ...body, copy: "shareable", documents: full.documents.map(clean), history: full.history.map(clean) });
@@ -137,6 +146,10 @@ export async function runRestore(store: SupabaseStore, backup: ExportFile, optio
   for (const row of rows) {
     if (backup.copy !== "full" && isInviteDoc(row)) {
       log(`${row.key}: skipped, the shareable copy has no invite tokens`);
+      continue;
+    }
+    if (backup.copy !== "full" && isPeopleDoc(row)) {
+      log(`${row.key}: skipped, the shareable copy has no email addresses`);
       continue;
     }
     const current = await store.read(row.key);

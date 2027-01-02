@@ -16,7 +16,7 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ threadId: string }> },
 ) {
-  const person = requireThreadPerson(request);
+  const person = await requireThreadPerson(request);
   if (person instanceof Response) return person;
   const { threadId } = await context.params;
   const poll = new URL(request.url).searchParams.get("poll") === "1";
@@ -36,7 +36,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ threadId: string }> },
 ) {
-  const person = requireThreadPerson(request);
+  const person = await requireThreadPerson(request);
   if (person instanceof Response) return person;
   const { threadId } = await context.params;
   const readOnly = readOnlyGuard();

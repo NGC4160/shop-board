@@ -13,7 +13,7 @@ import { scrubGateCodes } from "@/lib/tech/scrub";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requireThreadPerson(request);
+  const person = await requireThreadPerson(request);
   if (person instanceof Response) return person;
   const doc = await readThreadDocument();
   return Response.json({
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const person = requireThreadPerson(request);
+  const person = await requireThreadPerson(request);
   if (person instanceof Response) return person;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });

@@ -47,7 +47,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ threadId: string }> },
 ) {
-  const person = requireThreadPerson(request);
+  const person = await requireThreadPerson(request);
   if (person instanceof Response) return person;
   const { threadId } = await context.params;
   const readOnly = readOnlyGuard();

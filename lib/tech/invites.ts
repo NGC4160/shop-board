@@ -114,6 +114,30 @@ async function issueInviteOnce(personId: string, now: number): Promise<TechInvit
   return invite;
 }
 
+/** Withdraws any unused link for one person. */
+export function revokeInvites(personId: string): Promise<void> {
+  return withWriteRetry(async () => {
+    assertWritableStorage();
+    const doc = await readInvites();
+    const kept = doc.invites.filter((row) => row.personId !== personId || row.usedAt != null);
+    if (kept.length === doc.invites.length) return;
+    await writeInvites({ ...doc, invites: kept });
+  });
+}
+
+/** For each person, when they last signed in with a link and when an unused one expires. */
+export async function inviteStatus(now = Date.now()): Promise<Map<string, { lastUsedAt: number | null; pendingUntil: number | null }>> {
+  const doc = await readInvites();
+  const status = new Map<string, { lastUsedAt: number | null; pendingUntil: number | null }>();
+  for (const row of doc.invites.filter(isUsableInvite)) {
+    const entry = status.get(row.personId) ?? { lastUsedAt: null, pendingUntil: null };
+    if (row.usedAt != null) entry.lastUsedAt = Math.max(entry.lastUsedAt ?? 0, row.usedAt);
+    else if (row.expiresAt >= now) entry.pendingUntil = Math.max(entry.pendingUntil ?? 0, row.expiresAt);
+    status.set(row.personId, entry);
+  }
+  return status;
+}
+
 type FirstAdminResult = { ok: true; invite: TechInvite } | { ok: false; reason: "admin-exists" | "not-admin" };
 
 /**

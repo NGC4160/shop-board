@@ -7,7 +7,7 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return person;
   const { id } = await context.params;
   const loaded = await loadTechSops();

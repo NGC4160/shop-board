@@ -1,3 +1,4 @@
+import { can } from "@/lib/people/permissions";
 import {
   claimLocation,
   countLineKey,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/stock/monthly";
 import {
   actorFrom,
+  NOT_ALLOWED,
   readJson,
   stockRead,
   requireStockPerson,
@@ -25,13 +27,13 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, ctx: Ctx) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
   const { id } = await ctx.params;
   try {
-    const reveal = new URL(request.url).searchParams.get("reveal") === "1" && person.role === "admin";
+    const reveal = new URL(request.url).searchParams.get("reveal") === "1" && can(person, "seeExpected");
     // The review before Finish always reads the latest stock.
     return await stockRead(request, (doc) => {
       const session = doc.countSessions.find((row) => row.id === normalizeStockId(id));
@@ -40,11 +42,13 @@ export async function GET(request: Request, ctx: Ctx) {
       return stockJson({
         ok: true,
         revision: doc.revision,
-        session: presentSession(session, person.role, reveal || session.status === "finished"),
+        session: presentSession(session, person, reveal || session.status === "finished"),
         locations: locationsForSession(session),
         settings: doc.settings,
         snapshotId: snapshot?.id ?? null,
-        review: reveal ? reviewCount(doc, session) : undefined,
+        review: reveal && can(person, "runCounts") ? reviewCount(doc, session) : undefined,
+        canFinish: can(person, "runCounts"),
+        canSeeExpected: can(person, "seeExpected"),
       });
     }, { fresh: reveal });
   } catch (error) {
@@ -54,12 +58,14 @@ export async function GET(request: Request, ctx: Ctx) {
 }
 
 export async function POST(request: Request, ctx: Ctx) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const { id } = await ctx.params;
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;
   const action = parsed.body.action;
+  if (action === "skip-supplies" && !can(person, "runCounts")) return stockJson({ ok: false, error: NOT_ALLOWED }, 403);
+  const peek = parsed.body.reveal === true && can(person, "seeExpected");
   return withStockMutation(
     request,
     person,
@@ -69,7 +75,7 @@ export async function POST(request: Request, ctx: Ctx) {
       if (action === "pause" || action === "resume") {
         const result = setSessionStatus(doc, sessionId, action === "pause" ? "paused" : "open");
         if (!result.ok) return result;
-        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) } };
+        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person, peek) } };
       }
       if (action === "claim") {
         const result = claimLocation(doc, sessionId, String(parsed.body.location ?? ""), actorFrom(person));
@@ -77,7 +83,7 @@ export async function POST(request: Request, ctx: Ctx) {
         return {
           ok: true,
           doc: result.doc,
-          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false), locations: locationsForSession(result.value) },
+          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person, peek), locations: locationsForSession(result.value) },
         };
       }
       if (action === "count") {
@@ -98,8 +104,8 @@ export async function POST(request: Request, ctx: Ctx) {
           body: {
             ok: true,
             revision: result.doc.revision,
-            line: presentSession(result.value.session, person.role, false).lines.find((row) => countLineKey(row) === countLineKey(result.value.line)),
-            session: presentSession(result.value.session, person.role, false),
+            line: presentSession(result.value.session, person, peek).lines.find((row) => countLineKey(row) === countLineKey(result.value.line)),
+            session: presentSession(result.value.session, person, peek),
           },
         };
       }
@@ -109,14 +115,13 @@ export async function POST(request: Request, ctx: Ctx) {
         return {
           ok: true,
           doc: result.doc,
-          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) },
+          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person, peek) },
         };
       }
       if (action === "skip-supplies") {
-        if (person.role !== "admin") return { ok: false, error: "Admin only", status: 403 };
         const result = skipSupplySection(doc, sessionId);
         if (!result.ok) return result;
-        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) } };
+        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person, peek) } };
       }
       return { ok: false, error: "That did not work. Reload the page and try again.", status: 400 };
     },

@@ -7,7 +7,7 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ photoId: string }> },
 ) {
-  const person = requireThreadPerson(request);
+  const person = await requireThreadPerson(request);
   if (person instanceof Response) return person;
   const { photoId } = await context.params;
   const find = (doc: Awaited<ReturnType<typeof readThreadDocument>>) =>

@@ -97,7 +97,7 @@ export function StockImport() {
     (async () => {
       try {
         const me = await (await fetch("/api/tech/session", { cache: "no-store" })).json();
-        const who = me.person?.role === "admin" ? String(me.person.id) : "";
+        const who = me.person?.permissions?.importStock ? String(me.person.id) : "";
         if (stale || !who) return;
         setOwner(who);
         const store = storage();

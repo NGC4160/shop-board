@@ -12,7 +12,7 @@ function isFrontDeskApi(pathname: string): boolean {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isTech = pathname.startsWith("/tech") || pathname.startsWith("/api/tech");
-  const isStock = pathname.startsWith("/stock") || pathname.startsWith("/api/stock");
+  const isStock = pathname.startsWith("/stock") || pathname.startsWith("/api/stock") || pathname === "/api/people";
   const isManager =
     pathname.startsWith("/manager") ||
     pathname.startsWith("/office") ||
@@ -38,7 +38,7 @@ export function proxy(request: NextRequest) {
   const token = request.cookies.get(TECH_SESSION_COOKIE)?.value;
   if (decodeTechSession(token)) return NextResponse.next();
 
-  if (pathname.startsWith("/api/tech") || pathname.startsWith("/api/manager") || pathname.startsWith("/api/stock")) {
+  if (pathname.startsWith("/api/tech") || pathname.startsWith("/api/manager") || pathname.startsWith("/api/stock") || pathname === "/api/people") {
     return NextResponse.json({ ok: false, error: "Sign in required" }, { status: 401 });
   }
   const login = new URL(isManager ? "/manager/login" : "/tech/login", request.url);
@@ -59,5 +59,6 @@ export const config = {
     "/stock",
     "/stock/:path*",
     "/api/stock/:path*",
+    "/api/people",
   ],
 };

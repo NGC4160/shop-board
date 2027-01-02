@@ -9,7 +9,7 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ jobNumber: string }> },
 ) {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return person;
   const { jobNumber } = await context.params;
   const result = await getTechJob(jobNumber);
@@ -35,7 +35,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ jobNumber: string }> },
 ) {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return person;
   const { jobNumber } = await context.params;
   const job = await getTechJob(jobNumber);

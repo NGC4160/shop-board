@@ -2,7 +2,7 @@ import { findIdempotent } from "@/lib/stock/catalog";
 import { parseInventoryCsv, previewImport } from "@/lib/stock/import";
 import { readDraftRows } from "@/lib/stock/import-commit";
 import { knownCatalog } from "@/lib/stock/import-draft";
-import { readJson, readStockDocument, readStockForRequest, requireStockAdmin, stockJson, storeUnavailable } from "@/lib/stock/http";
+import { readJson, readStockDocument, readStockForRequest, requireStockPermission, stockJson, storeUnavailable } from "@/lib/stock/http";
 import { isStockKind, type StockKind } from "@/lib/stock/schema";
 import { googleAccessToken } from "@/lib/tech/google-auth";
 
@@ -42,7 +42,7 @@ async function sheetCsv(tab: string): Promise<string | null> {
 }
 
 export async function POST(request: Request) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "importStock");
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;

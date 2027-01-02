@@ -72,7 +72,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   const [qty, setQty] = useState(startAction === "count" ? "" : "1");
   const [pickedLine, setPickedLine] = useState<string | null>(startLine ?? null);
   const [editing, setEditing] = useState(false);
-  const [access, setAccess] = useState<{ edit: boolean; costs: boolean; categories: string[] }>({ edit: false, costs: false, categories: [] });
+  const [access, setAccess] = useState<{ edit: boolean; vendors: boolean; costs: boolean; categories: string[] }>({ edit: false, vendors: true, costs: false, categories: [] });
   const [vendors, setVendors] = useState<string[]>([]);
   const [addingVendor, setAddingVendor] = useState(false);
   const [newVendor, setNewVendor] = useState<NewVendorDraft>(EMPTY_NEW_VENDOR);
@@ -134,7 +134,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
         setItem(body.item);
         setHistory(body.history ?? []);
         setVendors(body.vendors ?? []);
-        setAccess({ edit: Boolean(body.canEditCatalog), costs: Boolean(body.canSeeCosts), categories: body.categories ?? [] });
+        setAccess({ edit: Boolean(body.canEditCatalog), vendors: body.canEditVendors !== false, costs: Boolean(body.canSeeCosts), categories: body.categories ?? [] });
         setRevision(incoming.revision);
         if (startAction === "count" && body.item) {
           const lines: ShownRef[] = body.item.lines ?? [];
@@ -346,7 +346,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   const shownQty = projected.qty;
   const lines: ShownRef[] = (item?.lines ?? []).map((line) => ({ ...line, qty: projected.lines[line.id] ?? line.qty }));
   const perVendor = lines.length > 0;
-  const canAddVendor = perVendor && (action === "receive" || action === "count");
+  const canAddVendor = perVendor && access.vendors && (action === "receive" || action === "count");
   const adding = canAddVendor && addingVendor;
   const lineId = adding ? null : preselectLine(lines, pickedLine);
   const choosing = perVendor && !lineId && !adding;
@@ -531,6 +531,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
           <CrossRefs
             itemId={item.id}
             perVendor={perVendor}
+            readOnly={!access.vendors}
             refs={perVendor ? lines : (item.crossRefs ?? []).map((ref) => ({ ...ref, qty: undefined }))}
             onSaved={load}
           />

@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, ctx: Ctx) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const { id } = await ctx.params;
   const parsed = await readJson(request);
@@ -41,8 +41,8 @@ export async function POST(request: Request, ctx: Ctx) {
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person.role, countsPerVendor(doc)),
-          movement: presentMovement(result.value.movement, person.role),
+          item: presentItem(result.value.item, person, countsPerVendor(doc)),
+          movement: presentMovement(result.value.movement, person),
           revision: result.doc.revision,
         },
       };

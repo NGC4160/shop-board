@@ -1,5 +1,5 @@
 import { finishMonthlyCount } from "@/lib/stock/monthly";
-import { actorFrom, readJson, requireStockAdmin, withStockMutation } from "@/lib/stock/http";
+import { actorFrom, readJson, requireStockPermission, withStockMutation } from "@/lib/stock/http";
 import { formatCents } from "@/lib/stock/money";
 import { normalizeStockId } from "@/lib/stock/schema";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, ctx: Ctx) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "runCounts");
   if (person instanceof Response) return person;
   const { id } = await ctx.params;
   const parsed = await readJson(request);

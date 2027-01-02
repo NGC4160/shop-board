@@ -550,3 +550,14 @@ A `.vercel` folder in this repo should never point at CartScope.
 - Tailwind CSS
 - Shared persistence: Vercel Blob or Supabase Postgres (`/api/board`) plus a `localStorage` cache
 - Local `next dev` without Blob: `.data/ngc-shop-board.json` (gitignored)
+
+## People and permissions
+
+Admins manage staff at `/stock/people`. People, role permissions, and a log of every change live in the `ngc-people.json` document in Supabase.
+
+- Until the first change, the six people in `lib/tech/roster.ts` and their `TECH_APP_EMAIL_*` addresses are used. An empty document, or one with no active admin, falls back to those admins.
+- Every signed-in request checks this document, so a new role, a changed permission, or turned-off access applies on the next request. Turning access off also ends that person's sessions for good and withdraws unused invites.
+- At least one active admin always remains, and admins cannot remove their own access. Managing people is fixed to admins.
+- Permission defaults match the earlier fixed rules. Importing needs See costs, and running the monthly count needs See expected numbers.
+- On the older Blob storage the fixed list stays in use and cannot be edited.
+- The shareable export leaves out staff email addresses.

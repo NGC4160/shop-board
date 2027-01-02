@@ -1215,6 +1215,97 @@ body:has(.stock-app) {
   }
 }
 
+/* People */
+
+.stock-segment-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.stock-pick:disabled {
+  opacity: 0.5;
+}
+
+.stock-perm {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: var(--ngc-space-3);
+  padding: var(--ngc-space-2) var(--ngc-space-4);
+  cursor: pointer;
+}
+
+.stock-perm-status {
+  min-height: 1.5em;
+  color: var(--ngc-ok-text);
+  font-weight: 600;
+}
+
+.stock-perm-status.stock-text-err {
+  color: var(--ngc-err-text);
+}
+
+.stock-switch {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  flex-shrink: 0;
+  margin: 0;
+  appearance: none;
+  border-radius: var(--ngc-radius-pill);
+  background: var(--ngc-slate-light);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.stock-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ngc-radius-pill);
+  background: var(--ngc-white);
+  content: "";
+  transition: transform 120ms ease;
+}
+
+.stock-switch:checked {
+  background: var(--ngc-green);
+}
+
+.stock-switch:checked::after {
+  transform: translateX(22px);
+}
+
+.stock-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.stock-perm-table thead th:not(:first-child) {
+  text-align: center;
+}
+
+.stock-perm-table tbody th {
+  border-top: 1px solid var(--ngc-divider);
+  background: none;
+  color: var(--ngc-ink);
+  font-weight: 400;
+  white-space: normal;
+}
+
+.stock-perm-table tbody tr:nth-child(even) th {
+  background: var(--ngc-surface);
+}
+
+.stock-perm-cell {
+  display: flex;
+  min-height: var(--ngc-tap);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 /* Import preview */
 
 .stock-new-category {

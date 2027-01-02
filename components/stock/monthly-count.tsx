@@ -22,6 +22,7 @@ export function MonthlyCountHome() {
   const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
   const [canStart, setCanStart] = useState(false);
+  const [canSet, setCanSet] = useState(false);
   const [includeSupplies, setIncludeSupplies] = useState(true);
   const [blindCount, setBlindCount] = useState(true);
   const [perVendor, setPerVendor] = useState(true);
@@ -42,6 +43,7 @@ export function MonthlyCountHome() {
       setError("");
       setSession(body.session);
       setCanStart(Boolean(body.canStart));
+      setCanSet(Boolean(body.canChangeSettings));
       setBlindCount(Boolean(body.settings?.blindCount));
       setPerVendor(body.settings?.perVendorCounts !== false);
       setSnapshots(body.snapshots ?? []);
@@ -126,25 +128,35 @@ export function MonthlyCountHome() {
               {session.status === "paused" ? "Resume count" : "Keep counting"}
             </Link>
           </div>
-        ) : canStart ? (
+        ) : canStart || canSet ? (
           <div className="stock-card stock-card-focus stock-stack">
             <div className="stock-checks">
-              <label className="stock-check">
-                <input type="checkbox" checked={blindCount} onChange={(event) => void saveSetting("blindCount", event.target.checked)} />
-                Hide the expected number while counting
-              </label>
-              <label className="stock-check">
-                <input type="checkbox" checked={includeSupplies} onChange={(event) => setIncludeSupplies(event.target.checked)} />
-                Include shop supplies
-              </label>
-              <label className="stock-check">
-                <input type="checkbox" checked={perVendor} onChange={(event) => void saveSetting("perVendorCounts", event.target.checked)} />
-                Count each vendor separately everywhere
-              </label>
+              {canSet ? (
+                <label className="stock-check">
+                  <input type="checkbox" checked={blindCount} onChange={(event) => void saveSetting("blindCount", event.target.checked)} />
+                  Hide the expected number while counting
+                </label>
+              ) : null}
+              {canStart ? (
+                <label className="stock-check">
+                  <input type="checkbox" checked={includeSupplies} onChange={(event) => setIncludeSupplies(event.target.checked)} />
+                  Include shop supplies
+                </label>
+              ) : null}
+              {canSet ? (
+                <label className="stock-check">
+                  <input type="checkbox" checked={perVendor} onChange={(event) => void saveSetting("perVendorCounts", event.target.checked)} />
+                  Count each vendor separately everywhere
+                </label>
+              ) : null}
             </div>
-            <button type="button" disabled={busy} onClick={() => void start()} className="stock-btn stock-btn-primary stock-btn-lg">
-              {busy ? "Starting…" : "Start this month’s count"}
-            </button>
+            {canStart ? (
+              <button type="button" disabled={busy} onClick={() => void start()} className="stock-btn stock-btn-primary stock-btn-lg">
+                {busy ? "Starting…" : "Start this month’s count"}
+              </button>
+            ) : (
+              <p className="stock-muted">No count is open. Ask an admin to start this month’s count.</p>
+            )}
           </div>
         ) : (
           <Empty title="No count is open." icon={ClipboardCheck}>

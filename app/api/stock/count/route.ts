@@ -8,41 +8,43 @@ import {
   actorFrom,
   readJson,
   stockRead,
-  requireStockAdmin,
+  requireStockPermission,
   requireStockPerson,
   stockJson,
   storeUnavailable,
   withStockMutation,
 } from "@/lib/stock/http";
 
+import { can } from "@/lib/people/permissions";
 import { canSeeCosts } from "@/lib/stock/schema";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
   try {
     return await stockRead(request, (doc) => {
       const session = openSession(doc);
-      const reveal = new URL(request.url).searchParams.get("reveal") === "1" && person.role === "admin";
+      const reveal = new URL(request.url).searchParams.get("reveal") === "1" && can(person, "seeExpected");
       return stockJson({
         ok: true,
         revision: doc.revision,
         settings: doc.settings,
-        session: session ? presentSession(session, person.role, reveal) : null,
+        session: session ? presentSession(session, person, reveal) : null,
         locations: session ? locationsForSession(session) : [],
         snapshots: doc.snapshots.map((snap) => ({
           id: snap.id,
           title: snap.title,
           monthKey: snap.monthKey,
           takenAt: snap.takenAt,
-          inventoryAssetCompareCents: canSeeCosts(person.role) ? snap.inventoryAssetCompareCents : 0,
-          totalValueCents: canSeeCosts(person.role) ? snap.totalValueCents : 0,
+          inventoryAssetCompareCents: canSeeCosts(person) ? snap.inventoryAssetCompareCents : 0,
+          totalValueCents: canSeeCosts(person) ? snap.totalValueCents : 0,
         })),
-        canStart: person.role === "admin",
+        canStart: can(person, "runCounts"),
+        canChangeSettings: can(person, "changeSettings"),
       });
     });
   } catch (error) {
@@ -52,7 +54,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "runCounts");
   if (person instanceof Response) return person;
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;
@@ -65,7 +67,7 @@ export async function POST(request: Request) {
       return {
         ok: true,
         doc: started.doc,
-        body: { ok: true, session: presentSession(started.value, person.role, false), revision: started.doc.revision },
+        body: { ok: true, session: presentSession(started.value, person, false), revision: started.doc.revision },
       };
     },
     parsed.body,

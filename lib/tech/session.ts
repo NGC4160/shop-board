@@ -1,5 +1,4 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { findPersonById, type TechPerson } from "@/lib/tech/roster";
 
 export const TECH_SESSION_COOKIE = "ngc_tech_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -8,6 +7,8 @@ export type TechSession = {
   personId: string;
   issuedAt: number;
   expiresAt: number;
+  /** Matches the person's sessionVersion. Missing means 0. */
+  v?: number;
 };
 
 function sessionSecret(env: NodeJS.ProcessEnv = process.env): string {
@@ -32,13 +33,14 @@ function safeEqual(left: string, right: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-export function encodeTechSession(personId: string, now = Date.now(), env: NodeJS.ProcessEnv = process.env): string {
+export function encodeTechSession(personId: string, now = Date.now(), env: NodeJS.ProcessEnv = process.env, version = 0): string {
   const secret = sessionSecret(env);
   if (!secret) throw new Error("TECH_APP_SESSION_SECRET is not set");
   const session: TechSession = {
     personId,
     issuedAt: now,
     expiresAt: now + SESSION_TTL_MS,
+    ...(version ? { v: version } : {}),
   };
   const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
   return `${payload}.${sign(payload, secret)}`;
@@ -62,15 +64,6 @@ export function decodeTechSession(
   } catch {
     return null;
   }
-}
-
-export function personFromSessionToken(
-  token: string | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-): TechPerson | null {
-  const session = decodeTechSession(token, Date.now(), env);
-  if (!session) return null;
-  return findPersonById(session.personId, env);
 }
 
 export function readCookie(header: string | null, name: string): string {

@@ -121,7 +121,7 @@ function Categories() {
       const response = await fetch("/api/stock/categories", { cache: "no-store" });
       const body = await response.json();
       if (!response.ok) {
-        setLoadError(response.status === 403 ? "Only an admin can manage categories." : body.error || "Could not load categories.");
+        setLoadError(response.status === 403 ? "You do not have permission to manage categories." : body.error || "Could not load categories.");
         return;
       }
       setLoadError("");

@@ -1,3 +1,4 @@
+import type { Viewer } from "@/lib/people/permissions";
 import { canSeeCosts, type CrossRef, type StockItem, type StockMovement } from "@/lib/stock/schema";
 import { activeCrossRefs, ensureLines, vendorLines } from "@/lib/stock/numbers";
 import { formatCents, lineValueCents } from "@/lib/stock/money";
@@ -41,7 +42,7 @@ export function suggestedOrderQty(
   return deficit > 0 ? deficit : 0;
 }
 
-export function presentItem(stored: StockItem, role: string | undefined, perVendor = true): PublicStockItem {
+export function presentItem(stored: StockItem, role: Viewer, perVendor = true): PublicStockItem {
   const item = ensureLines(stored);
   const showCost = canSeeCosts(role);
   return {
@@ -56,7 +57,7 @@ export function presentItem(stored: StockItem, role: string | undefined, perVend
   };
 }
 
-export function presentMovement(movement: StockMovement, role: string | undefined): PublicMovement {
+export function presentMovement(movement: StockMovement, role: Viewer): PublicMovement {
   const showCost = canSeeCosts(role);
   return {
     ...movement,

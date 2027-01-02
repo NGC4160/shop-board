@@ -1,3 +1,5 @@
+import { can, type Viewer } from "@/lib/people/permissions";
+
 /**
  * Shop stock catalog — Phase 1 document schema.
  *
@@ -359,16 +361,16 @@ export function stockIdError(value: unknown): string | null {
   return null;
 }
 
-export function canSeeCosts(role: string | undefined): boolean {
-  return role === "admin" || role === "office" || role === "service_manager";
+export function canSeeCosts(viewer: Viewer): boolean {
+  return can(viewer, "seeCosts");
 }
 
-export function canImportStock(role: string | undefined): boolean {
-  return role === "admin";
+export function canImportStock(viewer: Viewer): boolean {
+  return can(viewer, "importStock");
 }
 
-export function canEditCatalog(role: string | undefined): boolean {
-  return role === "admin";
+export function canEditCatalog(viewer: Viewer): boolean {
+  return can(viewer, "editItems");
 }
 
 /** Anyone signed in may receive, use, count, search, and scan. */

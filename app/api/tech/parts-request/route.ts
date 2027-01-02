@@ -64,7 +64,7 @@ async function writeBoardLine(request: Request, line: PartLineWrite) {
 }
 
 async function loadAssignedJob(request: Request, jobNumber: string) {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return { error: person };
   if (!jobNumber) {
     return { error: Response.json({ ok: false, error: "Job number is required" }, { status: 400 }) };

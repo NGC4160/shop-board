@@ -10,7 +10,8 @@ import {
   presentItem,
   stockPollResponse,
   stockRead,
-  requireStockAdmin,
+  allowedItemFields,
+  requireStockPermission,
   requireStockPerson,
   stockJson,
   storeUnavailable,
@@ -21,7 +22,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
@@ -58,7 +59,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "editItems");
   if (person instanceof Response) return person;
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;
@@ -66,12 +67,12 @@ export async function POST(request: Request) {
     request,
     person,
     (doc, key) => {
-      const created = createItemWithCount(doc, parsed.body, actorFrom(person), key);
+      const created = createItemWithCount(doc, allowedItemFields(person, parsed.body), actorFrom(person), key);
       if (!created.ok) return created;
       return {
         ok: true,
         doc: created.doc,
-        body: { ok: true, item: presentItem(created.value, person.role, countsPerVendor(doc)), revision: created.doc.revision },
+        body: { ok: true, item: presentItem(created.value, person, countsPerVendor(doc)), revision: created.doc.revision },
       };
     },
     parsed.body,

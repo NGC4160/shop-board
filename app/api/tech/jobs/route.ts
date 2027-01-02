@@ -5,7 +5,7 @@ import { listTechJobs } from "@/lib/tech/hcp-adapter";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return person;
   const shopQueue = new URL(request.url).searchParams.get("queue") === "1";
   const result = await listTechJobs({

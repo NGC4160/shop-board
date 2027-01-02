@@ -21,6 +21,8 @@ import { PickItem } from "../../components/stock/pick-item";
 import { QtyPad } from "../../components/stock/qty-pad";
 import { StockHistory } from "../../components/stock/stock-history";
 import { StockHome } from "../../components/stock/stock-home";
+import { PermissionsTable, PersonCard, PersonForm, StockPeople } from "../../components/stock/stock-people";
+import { resolveTable } from "../people/permissions.ts";
 import { CategoryPicker } from "../../components/stock/category-picker";
 import { EditItemForm } from "../../components/stock/edit-item";
 import { CategoryList, StockCategories } from "../../components/stock/stock-categories";
@@ -98,6 +100,7 @@ const SCREENS: [string, ReactElement, RegExp][] = [
   ["new", h(StockNew), /Leave Starting count blank to start at 0\./],
   ["import", h(StockImport), /Nothing to review yet/],
   ["categories", h(StockCategories), /Loading categories/],
+  ["people", h(StockPeople), /Loading people/],
 ];
 
 describe("stock screens", () => {
@@ -385,6 +388,34 @@ describe("vendor lines on screen", () => {
     const done = finishMonthlyCount(doc, started.value.id, actor, "f", 30);
     if (!done.ok) throw new Error(done.error);
     assert.match(render(h(VendorLineSummary, { lines: done.value.snapshot.lines[0].vendorLines! })), /3 counted/);
+  });
+});
+
+describe("people on screen", () => {
+  const person = { id: "p1", name: "Pat Example", email: "pat@example.test", role: "tech" as const, hcpName: "", active: true, lastSignIn: "", inviteUntil: "" };
+  const card = (extra = {}) => render(h(PersonCard, { person, isMe: false, busy: false, confirming: false, invite: null, error: "", onEdit: noop, onInvite: noop, onAsk: noop, onAccess: noop, ...extra }));
+
+  it("offers invites, editing, and access changes", () => {
+    assert.match(card(), />Invite<[\s\S]*Edit[\s\S]*Turn off/);
+    assert.doesNotMatch(card({ isMe: true }), /Turn off/);
+    assert.match(card({ person: { ...person, lastSignIn: "1/2/2027" } }), /Last signed in 1\/2\/2027[\s\S]*>Re-invite</);
+    assert.match(card({ confirming: true }), /signed out right away[\s\S]*Yes, turn off/);
+    assert.match(card({ person: { ...person, active: false } }), /Access off[\s\S]*Turn access back on/);
+    assert.match(card({ invite: { id: "p1", link: "https://x.test/i", until: "soon" } }), /works once[\s\S]*Copy link/);
+    matchesSnapshot("person-card", card());
+  });
+
+  it("asks for the details of a new person", () => {
+    const html = render(h(PersonForm, { start: { name: "", email: "", role: "tech", hcpName: "" }, isNew: true, busy: false, error: "", onSave: noop, onCancel: noop }));
+    assert.match(html, /Name[\s\S]*Work email[\s\S]*Service manager[\s\S]*Housecall Pro name \(optional\)/);
+    matchesSnapshot("person-form", html);
+  });
+
+  it("shows a switch per role and locks managing people", () => {
+    const html = render(h(PermissionsTable, { table: resolveTable(), onFlip: noop }));
+    assert.match(html, /<input type="checkbox"[^>]*disabled=""[^>]*aria-label="Manage people for Admin" checked=""/);
+    assert.match(html, /aria-label="See costs and inventory value for Office" checked=""/);
+    assert.equal(html.match(/<table[\s\S]*/)![0].match(/role="switch"/g)?.length, 32);
   });
 });
 

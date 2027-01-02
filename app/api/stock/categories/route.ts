@@ -1,6 +1,6 @@
 import { addCategory, keepSuggestedCategories, removeCategory, renameCategory } from "@/lib/stock/categories";
 import { categoryRows } from "@/lib/stock/category-list";
-import { actorFrom, readJson, requireStockAdmin, stockJson, stockRead, storeUnavailable, withStockMutation } from "@/lib/stock/http";
+import { actorFrom, readJson, requireStockPermission, stockJson, stockRead, storeUnavailable, withStockMutation } from "@/lib/stock/http";
 import type { StockDocument } from "@/lib/stock/schema";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const lists = (doc: StockDocument) => ({ part: categoryRows(doc, "part"), supply: categoryRows(doc, "supply") });
 
 export async function GET(request: Request) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "editItems");
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "editItems");
   if (person instanceof Response) return person;
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;

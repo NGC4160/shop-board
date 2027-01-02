@@ -4,7 +4,7 @@ import { presentMovement, stockRead, requireStockPerson, stockJson, storeUnavail
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 80)
         .map((row) => ({
-          ...presentMovement(row, person.role),
+          ...presentMovement(row, person),
           ...(countsPerVendor(doc) ? {} : { lineChanges: undefined }),
           itemName: names.get(row.itemId) ?? (row.type === "category" ? "Categories" : "Item"),
         }));

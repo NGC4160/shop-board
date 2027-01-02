@@ -268,7 +268,7 @@ export function sessionProgress(session: CountSession) {
   };
 }
 
-export function presentSession(session: CountSession, role: string | undefined, revealExpected: boolean) {
+export function presentSession(session: CountSession, role: unknown, revealExpected: boolean) {
   const showExpected = revealExpected || !session.blindCount;
   void role;
   return {

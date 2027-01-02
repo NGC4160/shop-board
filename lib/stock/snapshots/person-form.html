@@ -1,0 +1,56 @@
+<form class="stock-card stock-card-focus stock-stack" noValidate="">
+<h2 class="stock-h2">Add person</h2>
+<label class="stock-field">
+<span class="stock-label">Name</span>
+<input class="stock-input" maxLength="80" autoComplete="off" value=""/>
+</label>
+<label class="stock-field">
+<span class="stock-label">Work email</span>
+<input class="stock-input" type="email" inputMode="email" maxLength="200" autoComplete="off" autoCapitalize="none" value=""/>
+</label>
+<div class="stock-field" role="group" aria-label="Role">
+<p class="stock-label">Role</p>
+<button type="button" class="stock-pick" aria-pressed="false">
+<span class="stock-pick-mark">
+</span>
+<span class="stock-row-main">
+<span class="stock-strong">Admin</span>
+<span class="stock-muted">Full access, including people and permissions.</span>
+</span>
+</button>
+<button type="button" class="stock-pick" aria-pressed="false">
+<span class="stock-pick-mark">
+</span>
+<span class="stock-row-main">
+<span class="stock-strong">Service manager</span>
+<span class="stock-muted">Service manager board and threads, plus inventory.</span>
+</span>
+</button>
+<button type="button" class="stock-pick" aria-pressed="false">
+<span class="stock-pick-mark">
+</span>
+<span class="stock-row-main">
+<span class="stock-strong">Office</span>
+<span class="stock-muted">Office threads, plus inventory.</span>
+</span>
+</button>
+<button type="button" class="stock-pick" aria-pressed="true">
+<span class="stock-pick-mark">
+<svg class="lucide lucide-check"/>
+</span>
+<span class="stock-row-main">
+<span class="stock-strong">Tech</span>
+<span class="stock-muted">Their own jobs in the tech app, plus inventory.</span>
+</span>
+</button>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="person-hcp">Housecall Pro name (optional)</label>
+<input id="person-hcp" class="stock-input" maxLength="80" autoComplete="off" aria-describedby="person-hcp-help" value=""/>
+<p id="person-hcp-help" class="stock-muted">Their name exactly as it appears in Housecall Pro, so their jobs show up.</p>
+</div>
+<div class="stock-buttons">
+<button type="submit" class="stock-btn stock-btn-primary stock-btn-lg">Add person</button>
+<button type="button" class="stock-btn stock-btn-secondary">Cancel</button>
+</div>
+</form>
