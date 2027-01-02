@@ -151,6 +151,14 @@ describe("house style scope", () => {
     }
   });
 
+  it("calls the app NGC Inventory", () => {
+    assert.match(worker, /<p class="kicker">NGC Inventory<\/p>/);
+    assert.match(worker, /NGC Inventory cannot load/);
+    assert.match(read("app/stock/layout.tsx"), /title: STOCK_APP_NAME,/);
+    const copy = [...screens, "lib/stock/display.ts"].map(read).concat(worker).join("\n");
+    assert.doesNotMatch(copy, /NGC Stock|Shop stock|stock app\b|Stock cannot load|load stock/i);
+  });
+
   it("gives the offline page the same tokens, font, and footer", () => {
     const copied = tokensIn(worker);
     assert.ok(Object.keys(copied).length >= 10);

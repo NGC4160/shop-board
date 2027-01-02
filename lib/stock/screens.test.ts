@@ -6,6 +6,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import TechLoginPage from "../../app/tech/login/page";
 import StockError from "../../app/stock/error";
 import StockOfflinePage from "../../app/stock/offline/page";
 import { CountReview } from "../../components/stock/count-review";
@@ -19,24 +20,27 @@ import { StockHome } from "../../components/stock/stock-home";
 import { StockImport } from "../../components/stock/stock-import";
 import { StockItemPage } from "../../components/stock/stock-item";
 import { StockList } from "../../components/stock/stock-list";
-import { StockLow } from "../../components/stock/stock-low";
+import { LowStockSections, StockLow, type LowRow } from "../../components/stock/stock-low";
 import { StockNew } from "../../components/stock/stock-new";
 import { StockScan } from "../../components/stock/stock-scan";
-import { Difference, Empty, ErrorNotice, Figures, ItemRow, Notice, Progress, Reason, StatusChip } from "../../components/stock/stock-ui";
-import { importStatus, movementLabel, progressPercent, reasonParts, signedQty, stockStatus } from "./display.ts";
+import { Difference, Empty, ErrorNotice, Figures, ItemRow, Notice, Progress, Reason, ReasonChips, StatusChip } from "../../components/stock/stock-ui";
+import { lowStockRows } from "./catalog.ts";
+import { importStatus, isStockPath, lowStockHint, movementLabel, plainReason, progressPercent, reasonParts, signedQty, stockStatus } from "./display.ts";
 import { formatCents } from "./money.ts";
+import { presentItem } from "./present.ts";
+import { sampleStockDocument } from "./sample.ts";
 import { MOVEMENT_TYPES } from "./schema.ts";
 
 const noop = () => undefined;
 const SNAPSHOTS = path.join(process.cwd(), "lib/stock/snapshots");
 
-function render(element: ReactElement, pathname = "/stock"): string {
+function render(element: ReactElement, pathname = "/stock", search = ""): string {
   const router = { push: noop, replace: noop, refresh: noop, prefetch: noop, back: noop, forward: noop };
   return renderToStaticMarkup(
     h(
       AppRouterContext.Provider,
       { value: router as never },
-      h(PathnameContext.Provider, { value: pathname }, h(SearchParamsContext.Provider, { value: new URLSearchParams() as never }, element)),
+      h(PathnameContext.Provider, { value: pathname }, h(SearchParamsContext.Provider, { value: new URLSearchParams(search) as never }, element)),
     ),
   );
 }
@@ -99,6 +103,23 @@ describe("stock screens", () => {
     matchesSnapshot("shell", html.replace(main(html), "<main/>"));
   });
 
+  it("shows the NGC Inventory name", () => {
+    const home = render(h(StockHome));
+    assert.match(home, /<h1 class="stock-title">NGC Inventory<\/h1>/);
+    assert.doesNotMatch(home, /stock-eyebrow/);
+    for (const element of [h(StockLow), h(StockOfflinePage), h(StockError, { error: new Error("x"), retry: noop })]) {
+      assert.match(render(element), /<p class="stock-eyebrow">NGC Inventory<\/p>/);
+    }
+    assert.match(home, /aria-label="NGC Inventory"/);
+  });
+
+  it("names NGC Inventory on sign-in only when headed there", () => {
+    assert.match(render(h(TechLoginPage), "/tech/login", "next=%2Fstock%2Flow"), />NGC Inventory sign-in</);
+    assert.match(render(h(TechLoginPage), "/tech/login"), />Tech sign-in</);
+    assert.ok(isStockPath("/stock") && isStockPath("/stock?x=1"));
+    assert.ok(!isStockPath("/stockroom") && !isStockPath("/tech") && !isStockPath(null));
+  });
+
   it("does not claim no count is open while loading", () => {
     assert.doesNotMatch(render(h(MonthlyCountHome)), /No count is open/);
   });
@@ -109,6 +130,66 @@ describe("stock screens", () => {
     assert.match(offline, /Neighborhood Golf Carts · Internal/);
     matchesSnapshot("offline", offline);
     assert.match(render(h(StockError, { error: new Error("x"), retry: noop })), /Try again/);
+  });
+});
+
+describe("low stock sections", () => {
+  const sample: LowRow[] = lowStockRows(sampleStockDocument(0), "all").map((row) => ({ ...row, item: presentItem(row.item, "admin") }));
+  const sections = (rows: LowRow[]) => render(h(LowStockSections, { rows })).split("<section").slice(1);
+
+  it("lists parts first, then shop supplies, each with a count", () => {
+    const [parts, supplies, ...rest] = sections([...sample].reverse());
+    assert.equal(rest.length, 0);
+    assert.match(parts, /<h2[^>]*>Parts <span[^>]*>2 low<\/span><\/h2>/);
+    assert.match(parts, /SAMPLE 10A fuse/);
+    assert.match(parts, /SAMPLE solenoid/);
+    assert.doesNotMatch(parts, /shop towels/);
+    assert.match(supplies, /<h2[^>]*>Shop supplies <span[^>]*>1 low<\/span><\/h2>/);
+    assert.match(supplies, /SAMPLE shop towels/);
+    assert.doesNotMatch(supplies, /SAMPLE solenoid/);
+    matchesSnapshot("low-sections", render(h(LowStockSections, { rows: sample })));
+  });
+
+  it("gives each section its own empty message", () => {
+    const [parts, supplies] = sections(sample.filter((row) => row.item.kind === "supply"));
+    assert.match(parts, /0 low/);
+    assert.match(parts, /No parts are low\./);
+    assert.doesNotMatch(supplies, /are low\./);
+    const [parts2, supplies2] = sections(sample.filter((row) => row.item.kind === "part"));
+    assert.doesNotMatch(parts2, /are low\./);
+    assert.match(supplies2, /0 low/);
+    assert.match(supplies2, /No shop supplies are low\./);
+    matchesSnapshot("low-empty", render(h(LowStockSections, { rows: [] })));
+  });
+
+  it("claims nothing while loading", () => {
+    assert.doesNotMatch(render(h(StockLow)), /are low\./);
+  });
+
+  it("splits the count on the Home tile", () => {
+    assert.equal(lowStockHint(null), "Checking…");
+    assert.equal(lowStockHint(0, { parts: 0, supplies: 0 }), "Nothing to order");
+    assert.equal(lowStockHint(3, { parts: 2, supplies: 1 }), "3 to reorder: 2 parts, 1 supply");
+    assert.equal(lowStockHint(1, { parts: 1, supplies: 0 }), "1 to reorder: 1 part, 0 supplies");
+    assert.equal(lowStockHint(3), "3 to reorder");
+  });
+});
+
+describe("count reasons", () => {
+  it("offers Count correction and shows it for older Shelf fix saves", () => {
+    const html = render(
+      h("div", null, h(ReasonChips, { action: "count", value: "Count correction", onPick: noop }), h(Reason, { reason: "Shelf fix" })),
+    );
+    assert.match(html, /aria-pressed="true"[\s\S]*Count correction<\/button>/);
+    assert.match(html, /<span class="stock-text">Count correction<\/span>/);
+    assert.doesNotMatch(html, /Shelf fix/);
+    matchesSnapshot("count-reasons", html);
+  });
+
+  it("leaves other reasons alone", () => {
+    assert.equal(plainReason("shelf fix"), "Count correction");
+    assert.equal(plainReason("Shelf fix, two missing"), "Count correction, two missing");
+    for (const reason of ["Count correction", "Damaged", "Shelf count", "Shelf fixture", ""]) assert.equal(plainReason(reason), reason);
   });
 });
 
@@ -137,7 +218,7 @@ describe("stock building blocks", () => {
         null,
         h(ItemRow, { href: "/stock/items/a", name: "Fuse", partNumber: "SMP-FUSE-10", detail: "Aisle 1", qty: 4 }, h(StatusChip, { qty: 4, low: true })),
         h(ItemRow, { href: "/stock/items/b", name: "Towels", partNumber: "", detail: "Closet", qty: 0, qtyLabel: "on hand" }),
-        h(ErrorNotice, { onRetry: noop, children: "Could not load stock." }),
+        h(ErrorNotice, { onRetry: noop, children: "Could not load inventory." }),
         h(Notice, { tone: "ok", children: "Sent 2 changes" }),
         h(Empty, { title: "No parts match.", children: "Try Scan." }),
         h(Progress, { counted: 1, total: 4 }),

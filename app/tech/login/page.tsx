@@ -3,6 +3,7 @@
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
+import { isStockPath, STOCK_APP_NAME } from "@/lib/stock/display";
 
 type RosterRow = { id: string; name: string; role: string };
 
@@ -82,7 +83,7 @@ function LoginForm() {
           className="mx-auto h-28 w-28 object-contain"
           priority
         />
-        <h1 className="font-display mt-3 text-4xl leading-none text-white">Tech sign-in</h1>
+        <h1 className="font-display mt-3 text-4xl leading-none text-white">{isStockPath(params.get("next")) ? `${STOCK_APP_NAME} sign-in` : "Tech sign-in"}</h1>
         <p className="mt-2 text-sm text-white">Private app. Each person uses their own invite from Ryan or Christine. No shared PIN.</p>
       </div>
       <form onSubmit={(event) => void requestLink(event)} className="flex flex-col gap-3">

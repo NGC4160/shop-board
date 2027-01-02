@@ -81,6 +81,7 @@ describe("server cache for polls", () => {
   it("returns the home summary in the same response", async () => {
     const body = await (await stockApi.GET(request("/api/stock?kind=all&summary=1"))).json();
     assert.equal(typeof body.summary.lowCount, "number");
+    assert.deepEqual([body.summary.lowParts, body.summary.lowSupplies, body.summary.lowCount], [2, 1, 3]);
     assert.equal(body.summary.countProgress, null);
   });
 

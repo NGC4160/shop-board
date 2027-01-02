@@ -32,10 +32,14 @@ export async function GET(request: Request) {
       const payload = listPayload(doc, person, parseListQuery(url));
       if (url.searchParams.get("summary") !== "1") return stockJson(payload);
       const session = openSession(doc);
+      const low = lowStockRows(doc, "all");
+      const lowSupplies = low.filter((row) => row.item.kind === "supply").length;
       return stockJson({
         ...payload,
         summary: {
-          lowCount: lowStockRows(doc, "all").length,
+          lowCount: low.length,
+          lowParts: low.length - lowSupplies,
+          lowSupplies,
           countProgress: session ? sessionProgress(session) : null,
         },
       });

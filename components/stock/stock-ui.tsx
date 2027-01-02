@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, Inbox, Info, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleAlert, Inbox, Info, type LucideIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
-import { progressPercent, reasonParts, signedQty, stockStatus, type Tone } from "@/lib/stock/display";
+import { progressPercent, QUICK_REASONS, reasonParts, signedQty, stockStatus, type Tone } from "@/lib/stock/display";
 
 const TONE_ICONS: Record<Tone, LucideIcon> = { ok: CheckCircle2, warn: AlertTriangle, err: CircleAlert, info: Info };
 
@@ -35,6 +35,27 @@ export function Reason({ reason, jobNumber }: { reason: string; jobNumber?: stri
       {parts.job ? <Code>{parts.job}</Code> : null}
       {parts.after}
     </span>
+  );
+}
+
+export function ReasonChips({
+  action,
+  value,
+  onPick,
+}: {
+  action: keyof typeof QUICK_REASONS;
+  value: string;
+  onPick: (reason: string) => void;
+}) {
+  return (
+    <div className="stock-chips" role="group" aria-label="Quick reasons">
+      {QUICK_REASONS[action].map((chip) => (
+        <button key={chip} type="button" aria-pressed={value === chip} onClick={() => onPick(chip)}>
+          {value === chip ? <Check size={18} strokeWidth={3} aria-hidden /> : null}
+          {chip}
+        </button>
+      ))}
+    </div>
   );
 }
 

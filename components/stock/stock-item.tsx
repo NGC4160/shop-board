@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Undo2 } from "lucide-react";
-import { Chip, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber, Reason } from "@/components/stock/stock-ui";
+import { Undo2 } from "lucide-react";
+import { Chip, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber, Reason, ReasonChips } from "@/components/stock/stock-ui";
 import { movementLabel, stockStatus } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -50,12 +50,6 @@ type HistoryRow = {
   undone?: boolean;
   canUndo?: boolean;
 };
-
-const REASONS = {
-  receive: ["Delivery", "Customer return"],
-  use: ["Customer job", "Damaged"],
-  count: ["Shelf fix", "Damaged"],
-} as const;
 
 export function StockItemPage({ id, startAction }: { id: string; startAction?: "receive" | "use" | "count" | null }) {
   const [loaded, setItem] = useState<Item | null>(null);
@@ -355,14 +349,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                     <input id="item-job" value={jobNumber} onChange={(event) => setJobNumber(event.target.value)} className="stock-input stock-code-input" placeholder="173128" autoComplete="off" />
                   </div>
                 ) : null}
-                <div className="stock-chips" role="group" aria-label="Quick reasons">
-                  {REASONS[action].map((chip) => (
-                    <button key={chip} type="button" aria-pressed={reason === chip} onClick={() => setReason(chip)}>
-                      {reason === chip ? <Check size={18} strokeWidth={3} aria-hidden /> : null}
-                      {chip}
-                    </button>
-                  ))}
-                </div>
+                <ReasonChips action={action} value={reason} onPick={setReason} />
                 <div className="stock-field">
                   <label className="stock-label" htmlFor="item-reason">
                     Note (optional)

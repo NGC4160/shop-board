@@ -234,6 +234,13 @@ body:has(.stock-app) {
   border-bottom: 1px solid var(--ngc-divider);
 }
 
+.stock-app .stock-h2-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ngc-space-3);
+}
+
 .stock-app .stock-h3 {
   color: var(--ngc-ink);
   font-size: var(--ngc-text-base);

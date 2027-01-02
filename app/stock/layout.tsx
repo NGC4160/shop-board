@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { STOCK_APP_NAME } from "@/lib/stock/display";
 import { ngcFontVariables } from "@/styles/ngc-fonts";
 import "@/styles/ngc-theme.css";
 import "./stock.css";
 
 export const metadata: Metadata = {
-  title: "NGC Stock",
+  title: STOCK_APP_NAME,
+  applicationName: STOCK_APP_NAME,
   description: "Phone and computer parts and shop-supply counts for Neighborhood Golf Carts.",
   robots: { index: false, follow: false },
 };

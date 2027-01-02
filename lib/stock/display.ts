@@ -1,5 +1,12 @@
 /** Wording and status helpers for the stock screens. Display only. */
 
+/** The name people see. URLs and code keep the older "stock" name. */
+export const STOCK_APP_NAME = "NGC Inventory";
+
+export function isStockPath(path: string | null | undefined): boolean {
+  return /^\/stock(?:[/?#]|$)/.test(path ?? "");
+}
+
 export type Tone = "ok" | "warn" | "err" | "info";
 
 export function stockStatus(qty: number, low: boolean): { label: string; tone: Tone } {
@@ -32,8 +39,38 @@ export function movementLabel(type: string): string {
   return MOVEMENT_LABELS[type] ?? type.charAt(0).toUpperCase() + type.slice(1);
 }
 
+export const COUNT_CORRECTION = "Count correction";
+
+/** One-tap reasons on the item screen. */
+export const QUICK_REASONS = {
+  receive: ["Delivery", "Customer return"],
+  use: ["Customer job", "Damaged"],
+  count: [COUNT_CORRECTION, "Damaged"],
+} as const;
+
 export function plainReason(reason: string): string {
-  return reason.replace(/^Undid (\w+)(?:\s+\S+)?$/, "Undid $1");
+  return reason
+    .replace(/^Undid (\w+)(?:\s+\S+)?$/, "Undid $1")
+    // Movements saved before the rename keep their stored text.
+    .replace(/^\s*shelf fix\b/i, COUNT_CORRECTION);
+}
+
+/** Splits low stock into the two sections of the Low stock screen. */
+export function lowStockGroups<T extends { item: { kind: string } }>(rows: readonly T[]) {
+  return [
+    { kind: "part", title: "Parts", empty: "No parts are low.", rows: rows.filter((row) => row.item.kind !== "supply") },
+    { kind: "supply", title: "Shop supplies", empty: "No shop supplies are low.", rows: rows.filter((row) => row.item.kind === "supply") },
+  ];
+}
+
+/** Hint on the Home screen's Low stock tile. */
+export function lowStockHint(total: number | null, split?: { parts: number; supplies: number } | null): string {
+  if (total == null) return "Checking…";
+  if (total === 0) return "Nothing to order";
+  if (!split) return `${total} to reorder`;
+  const parts = `${split.parts} ${split.parts === 1 ? "part" : "parts"}`;
+  const supplies = `${split.supplies} ${split.supplies === 1 ? "supply" : "supplies"}`;
+  return `${total} to reorder: ${parts}, ${supplies}`;
 }
 
 /** Splits a reason around its job number so the number can be set in mono. */

@@ -57,7 +57,7 @@ function offlineHtml(back) {
     <div class="frame bar">
       <img src="${LOGO}" alt="Neighborhood Golf Carts" width="48" height="48">
       <div>
-        <p class="kicker">NGC Stock</p>
+        <p class="kicker">NGC Inventory</p>
         <h1>No signal</h1>
       </div>
     </div>
@@ -66,7 +66,7 @@ function offlineHtml(back) {
     <main>
       <div class="banner" role="status">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-        <p>Stock cannot load right now. Your waiting saves stay on this device and send when the signal returns.</p>
+        <p>NGC Inventory cannot load right now. Your waiting saves stay on this device and send when the signal returns.</p>
       </div>
       <section class="card">
         <h2>Waiting for signal</h2>
