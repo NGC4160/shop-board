@@ -1,3 +1,4 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { categoryLists } from "@/lib/stock/category-list";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { createItemWithCount, lowStockRows } from "@/lib/stock/catalog";
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
       return {
         ok: true,
         doc: created.doc,
-        body: { ok: true, item: presentItem(created.value, person, countsPerVendor(doc)), revision: created.doc.revision },
+        body: { ok: true, item: presentItem(created.value, person, countsPerVendor(doc), orderPlanner(doc)), revision: created.doc.revision },
       };
     },
     parsed.body,

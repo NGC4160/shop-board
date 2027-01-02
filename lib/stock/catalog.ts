@@ -48,7 +48,7 @@ import {
   vendorLines,
   withCrossRefs,
 } from "@/lib/stock/numbers";
-import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
+import { isDays, isLowStock, MAX_DAYS, orderPlanner } from "@/lib/stock/ordering";
 
 export type CatalogResult<T> = { ok: true; doc: StockDocument; value: T } | { ok: false; error: string; status?: number };
 
@@ -154,6 +154,8 @@ export type ItemDraft = {
   qtyOnHand?: unknown;
   minOnHand?: unknown;
   minOrderQty?: unknown;
+  leadTimeDays?: unknown;
+  orderUpTo?: unknown;
   unitCostCents?: unknown;
   unitCost?: unknown;
   photoUrl?: unknown;
@@ -171,6 +173,18 @@ function applyDraft(base: StockItem, draft: ItemDraft, now: number): { ok: true;
   if (minOnHand === undefined) return { ok: false, error: "Min on-hand must be zero or more" };
   const minOrderQty = draft.minOrderQty !== undefined ? parseOptionalQty(draft.minOrderQty) : base.minOrderQty;
   if (minOrderQty === undefined) return { ok: false, error: "Min order must be zero or more" };
+  const ordering: Pick<StockItem, "leadTimeDays" | "orderUpTo"> = {};
+  if (draft.leadTimeDays !== undefined) {
+    const lead = draft.leadTimeDays === "" ? null : draft.leadTimeDays;
+    if (lead !== null && !isDays(lead)) return { ok: false, error: `Lead time must be a whole number of days, 0 to ${MAX_DAYS}` };
+    ordering.leadTimeDays = lead;
+  }
+  if (draft.orderUpTo !== undefined) {
+    const blank = draft.orderUpTo == null || draft.orderUpTo === "";
+    const target = blank ? null : parseQty(draft.orderUpTo);
+    if (!blank && target == null) return { ok: false, error: "Order up to must be zero or more" };
+    ordering.orderUpTo = target;
+  }
   let unitCostCents = base.unitCostCents;
   if (draft.unitCostCents !== undefined) {
     const parsed = parseCostCents(draft.unitCostCents);
@@ -195,6 +209,7 @@ function applyDraft(base: StockItem, draft: ItemDraft, now: number): { ok: true;
       qtyOnHand,
       minOnHand,
       minOrderQty,
+      ...ordering,
       unitCostCents,
       photoUrl: draft.photoUrl !== undefined ? clipText(draft.photoUrl, PHOTO_MAX) : base.photoUrl,
       note: draft.note !== undefined ? clipText(draft.note, NOTE_MAX) : base.note,
@@ -353,7 +368,7 @@ export function editItem(
             qtyBefore: current.qtyOnHand,
             qtyAfter: current.qtyOnHand,
             actor,
-            reason: "Edited item details",
+            reason: editReason(current, item),
             idempotencyKey,
             now,
           }),
@@ -361,6 +376,16 @@ export function editItem(
     now,
   );
   return { ok: true, doc: nextDoc, value: item };
+}
+
+function editReason(before: StockItem, after: StockItem): string {
+  const show = (value: number | null | undefined) => (value == null ? "blank" : String(value));
+  const notes = [
+    before.minOnHand !== after.minOnHand ? `Reorder at ${show(before.minOnHand)} → ${show(after.minOnHand)}` : "",
+    (before.leadTimeDays ?? null) !== (after.leadTimeDays ?? null) ? `Lead time ${show(before.leadTimeDays)} → ${show(after.leadTimeDays)}` : "",
+    (before.orderUpTo ?? null) !== (after.orderUpTo ?? null) ? `Order up to ${show(before.orderUpTo)} → ${show(after.orderUpTo)}` : "",
+  ].filter(Boolean);
+  return notes.length ? `Edited item details: ${notes.join(", ")}` : "Edited item details";
 }
 
 type CrossRefFields = Pick<CrossRef, "vendor" | "partNumber" | "note">;
@@ -860,11 +885,12 @@ export function itemHistory(doc: StockDocument, itemId: string): StockMovement[]
   return doc.movements.filter((row) => row.itemId === itemId).reverse().sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function lowStockRows(doc: StockDocument, kind?: StockKind | "all") {
-  return listItems(doc, { kind, low: true }).map((item) => ({
-    item,
-    suggestedOrderQty: suggestedOrderQty(item),
-  }));
+export function lowStockRows(doc: StockDocument, kind?: StockKind | "all", now = Date.now()) {
+  const plan = orderPlanner(doc, now);
+  return listItems(doc, { kind, low: true }).map((item) => {
+    const order = plan(item);
+    return { item, suggestedOrderQty: order.qty, why: order.why };
+  });
 }
 
 export function catalogFacets(doc: StockDocument, kind?: StockKind | "all") {

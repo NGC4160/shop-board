@@ -1,3 +1,4 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { undoMovement } from "@/lib/stock/catalog";
 import {
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person, countsPerVendor(doc)),
+          item: presentItem(result.value.item, person, countsPerVendor(doc), orderPlanner(doc)),
           movement: presentMovement(result.value.movement, person),
           revision: result.doc.revision,
         },

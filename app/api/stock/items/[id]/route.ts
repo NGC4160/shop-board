@@ -1,3 +1,4 @@
+import { orderPlanner, orderSettings } from "@/lib/stock/ordering";
 import { can } from "@/lib/people/permissions";
 import { categoryLists } from "@/lib/stock/category-list";
 import { countsPerVendor } from "@/lib/stock/numbers";
@@ -34,10 +35,12 @@ export async function GET(request: Request, ctx: Ctx) {
     return await stockRead(request, (doc) => {
       const item = doc.items.find((row) => row.id === id && row.deletedAt == null);
       if (!item) return stockJson({ ok: false, error: "Item not found" }, 404);
+      const order = orderPlanner(doc)(item);
       return stockJson({
         ok: true,
         revision: doc.revision,
-        item: presentItem(item, person, countsPerVendor(doc)),
+        item: presentItem(item, person, countsPerVendor(doc), () => order),
+        order: { why: order.why, suggestedReorderAt: order.suggestedReorderAt, defaultLeadTimeDays: orderSettings(doc.settings).leadTimeDays },
         vendors: countsPerVendor(doc) ? knownVendors(doc) : [],
         history: itemHistory(doc, id).map((row) => ({
           ...presentMovement(row, person),
@@ -72,7 +75,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       return {
         ok: true,
         doc: edited.doc,
-        body: { ok: true, item: presentItem(edited.value, person, countsPerVendor(doc)), revision: edited.doc.revision },
+        body: { ok: true, item: presentItem(edited.value, person, countsPerVendor(doc), orderPlanner(doc)), revision: edited.doc.revision },
       };
     },
     parsed.body,
@@ -102,7 +105,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
       return {
         ok: true,
         doc: removed.doc,
-        body: { ok: true, item: presentItem(removed.value, person, countsPerVendor(doc)), revision: removed.doc.revision },
+        body: { ok: true, item: presentItem(removed.value, person, countsPerVendor(doc), orderPlanner(doc)), revision: removed.doc.revision },
       };
     },
     body,

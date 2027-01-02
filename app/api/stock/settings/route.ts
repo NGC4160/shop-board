@@ -1,4 +1,5 @@
 import { can } from "@/lib/people/permissions";
+import { orderSettings } from "@/lib/stock/ordering";
 import { updateStockSettings } from "@/lib/stock/monthly";
 import { readJson, stockRead, requireStockPermission, requireStockPerson, stockJson, storeUnavailable, withStockMutation } from "@/lib/stock/http";
 
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
   return stockRead(request, (doc) => {
-    return stockJson({ ok: true, settings: doc.settings, canEdit: can(person, "changeSettings") });
+    return stockJson({ ok: true, settings: { ...doc.settings, ...orderSettings(doc.settings) }, canEdit: can(person, "changeSettings") });
   });
 }
 

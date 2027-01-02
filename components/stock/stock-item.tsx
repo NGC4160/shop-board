@@ -2,6 +2,7 @@
 
 import { Pencil, Undo2 } from "lucide-react";
 import { CrossRefs } from "@/components/stock/cross-refs";
+import { ReorderHint } from "@/components/stock/reorder-hint";
 import { EditItemForm } from "@/components/stock/edit-item";
 import { Chip, Empty, ErrorNotice, Figures, Loading, NgcNumber, Notice, Reason, ReasonChips } from "@/components/stock/stock-ui";
 import { keepsQty, movementLabel, stockStatus } from "@/lib/stock/display";
@@ -43,6 +44,8 @@ type Item = {
   lowStock: boolean;
   unitCostLabel: string;
   unitCostCents?: number | null;
+  leadTimeDays?: number | null;
+  orderUpTo?: number | null;
   suggestedOrderQty: number;
   kind: "part" | "supply";
 };
@@ -71,6 +74,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
   const [action, setAction] = useState<"receive" | "use" | "count" | null>(startAction ?? null);
   const [qty, setQty] = useState(startAction === "count" ? "" : "1");
   const [pickedLine, setPickedLine] = useState<string | null>(startLine ?? null);
+  const [order, setOrder] = useState<{ why: string; suggestedReorderAt: number | null; defaultLeadTimeDays: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [access, setAccess] = useState<{ edit: boolean; vendors: boolean; costs: boolean; categories: string[] }>({ edit: false, vendors: true, costs: false, categories: [] });
   const [vendors, setVendors] = useState<string[]>([]);
@@ -134,6 +138,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
         setItem(body.item);
         setHistory(body.history ?? []);
         setVendors(body.vendors ?? []);
+        setOrder(body.order ?? null);
         setAccess({ edit: Boolean(body.canEditCatalog), vendors: body.canEditVendors !== false, costs: Boolean(body.canSeeCosts), categories: body.categories ?? [] });
         setRevision(incoming.revision);
         if (startAction === "count" && body.item) {
@@ -409,16 +414,31 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
               {lowStock && orderQty > 0 ? (
                 <p className="stock-text stock-text-warn">Order {orderQty}</p>
               ) : lowStock ? (
-                <p className="stock-text stock-text-warn">Set a reorder amount</p>
+                <p className="stock-text stock-text-warn">{item.minOnHand == null ? "Set a reorder amount" : "No order suggested"}</p>
               ) : null}
+              {order?.why && !projected.waiting && !action && !editing ? <p className="stock-why">{order.why}</p> : null}
               <Figures
                 rows={[
                   { label: "Shelf", value: item.location || "No shelf listed" },
                   { label: "Category", value: item.category || "No category" },
+                  { label: "Reorder at", value: item.minOnHand ?? "Not set" },
                   ...(item.unitCostLabel ? [{ label: "Cost", value: item.unitCostLabel }] : []),
                 ]}
               />
               {item.note ? <p className="stock-text stock-note">{item.note}</p> : null}
+              {order && !action && !editing ? (
+                <ReorderHint
+                  itemId={item.id}
+                  suggested={order.suggestedReorderAt}
+                  current={item.minOnHand ?? null}
+                  canApply={access.edit}
+                  onApplied={async () => {
+                    const applied = order.suggestedReorderAt;
+                    await load();
+                    setSuccess({ text: `Reorder point set to ${applied}.`, movementId: "" });
+                  }}
+                />
+              ) : null}
               {access.edit && !action && !editing ? (
                 <button
                   type="button"
@@ -439,6 +459,7 @@ export function StockItemPage({ id, startAction, startLine }: { id: string; star
                 item={item}
                 categories={access.categories}
                 showCost={access.costs}
+                defaultLead={order?.defaultLeadTimeDays}
                 onCancel={() => setEditing(false)}
                 onSaved={async (changed) => {
                   if (changed) {

@@ -23,6 +23,8 @@ import { StockHistory } from "../../components/stock/stock-history";
 import { StockHome } from "../../components/stock/stock-home";
 import { PermissionsTable, PersonCard, PersonForm, StockPeople } from "../../components/stock/stock-people";
 import { resolveTable } from "../people/permissions.ts";
+import { ReorderHint } from "../../components/stock/reorder-hint";
+import { SettingsForm, StockSettings } from "../../components/stock/stock-settings";
 import { CategoryPicker } from "../../components/stock/category-picker";
 import { EditItemForm } from "../../components/stock/edit-item";
 import { CategoryList, StockCategories } from "../../components/stock/stock-categories";
@@ -101,6 +103,7 @@ const SCREENS: [string, ReactElement, RegExp][] = [
   ["import", h(StockImport), /Nothing to review yet/],
   ["categories", h(StockCategories), /Loading categories/],
   ["people", h(StockPeople), /Loading people/],
+  ["settings", h(StockSettings), /Loading settings/],
 ];
 
 describe("stock screens", () => {
@@ -388,6 +391,32 @@ describe("vendor lines on screen", () => {
     const done = finishMonthlyCount(doc, started.value.id, actor, "f", 30);
     if (!done.ok) throw new Error(done.error);
     assert.match(render(h(VendorLineSummary, { lines: done.value.snapshot.lines[0].vendorLines! })), /3 counted/);
+  });
+});
+
+describe("smart ordering on screen", () => {
+  const fuse = presentItem(sampleStockDocument(0).items[0], "tech");
+  const hint = (canApply: boolean, current: number | null = 4, suggested: number | null = 6) => render(h(ReorderHint, { itemId: "i", suggested, current, canApply, onApplied: async () => undefined }));
+
+  it("explains each suggested order", () => {
+    const why = "Uses about 3 a week. Lead time 7 days. Order 10 to cover 3 weeks.";
+    const html = render(h(LowStockSections, { rows: [{ item: fuse, suggestedOrderQty: 10, orderFrom: "Acme", why }] }));
+    assert.match(html, /Order 10 from Acme/);
+    assert.ok(html.includes(why));
+    assert.match(render(h(LowStockSections, { rows: [{ item: fuse, suggestedOrderQty: 0, orderFrom: "Acme", why: "Enough." }] })), /No order suggested[\s\S]*Last received from Acme/);
+  });
+
+  it("offers Apply only to people who can edit", () => {
+    assert.match(hint(true), /Suggested reorder point: 6[\s\S]*Now 4\.[\s\S]*>Apply</);
+    assert.doesNotMatch(hint(false), /Apply/);
+    assert.equal(hint(true, 6), "");
+    assert.equal(hint(true, 4, null), "");
+    matchesSnapshot("reorder-hint", hint(true));
+  });
+
+  it("has shop ordering settings", () => {
+    const html = render(h(SettingsForm, { start: { leadTimeDays: 7, coverDays: 14, blindCount: true, perVendorCounts: true }, onSave: async () => "" }));
+    assert.match(html, /Default lead time \(days\)[\s\S]*value="7"[\s\S]*Days of cover[\s\S]*value="14"/);
   });
 });
 

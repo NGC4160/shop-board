@@ -1,3 +1,4 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { etagMatches } from "@/lib/doc-cache";
 import { readOnlyGuard } from "@/lib/storage-mode";
@@ -163,11 +164,12 @@ export async function readJson(request: Request): Promise<{ ok: true; body: Reco
 }
 
 export function listPayload(doc: StockDocument, person: TechPerson, query: ListQuery) {
-  const items = listItems(doc, query).map((item) => presentItem(item, person, countsPerVendor(doc)));
+  const plan = orderPlanner(doc);
+  const items = listItems(doc, query).map((item) => presentItem(item, person, countsPerVendor(doc), plan));
   const facets = catalogFacets(doc, query.kind);
   const suggestions =
     items.length === 0 && query.q
-      ? suggestItems(doc, query.q, query.kind).map((item) => presentItem(item, person, countsPerVendor(doc)))
+      ? suggestItems(doc, query.q, query.kind).map((item) => presentItem(item, person, countsPerVendor(doc), plan))
       : [];
   return {
     ok: true,

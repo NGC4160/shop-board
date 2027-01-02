@@ -1,3 +1,4 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { countsPerVendor, scannedLine } from "@/lib/stock/numbers";
 import { findByBarcode, listItems } from "@/lib/stock/catalog";
 import { presentItem, stockRead, requireStockPerson, stockJson, storeUnavailable } from "@/lib/stock/http";
@@ -14,8 +15,9 @@ export async function GET(request: Request) {
   try {
     return await stockRead(request, (doc) => {
       const exact = findByBarcode(doc, code);
+      const plan = orderPlanner(doc);
       const items = (exact.length > 0 ? exact : listItems(doc, { q: code, kind: "all" })).map((item) => {
-        const shown = presentItem(item, person, countsPerVendor(doc));
+        const shown = presentItem(item, person, countsPerVendor(doc), plan);
         return { ...shown, scannedLineId: exact.length > 0 ? scannedLine(shown.lines, code) : null };
       });
       return stockJson({ ok: true, items, exact: exact.length > 0 });

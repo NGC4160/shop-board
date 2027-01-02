@@ -1215,6 +1215,26 @@ body:has(.stock-app) {
   }
 }
 
+/* Ordering */
+
+.stock-why,
+.stock-wide {
+  flex-basis: 100%;
+}
+
+.stock-why {
+  padding: var(--ngc-space-1) var(--ngc-space-2);
+  border-left: 3px solid var(--ngc-navy-border);
+  color: var(--ngc-slate);
+  font-size: var(--ngc-text-sm);
+}
+
+.stock-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--ngc-space-3);
+}
+
 /* People */
 
 .stock-segment-3 {

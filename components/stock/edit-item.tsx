@@ -6,6 +6,7 @@ import { newIdempotencyKey } from "@/components/stock/stock-shell";
 import { ErrorNotice } from "@/components/stock/stock-ui";
 import { categoryProblem, cleanCategory } from "@/lib/stock/category-list";
 import { costText, readCost, readQty } from "@/lib/stock/import-draft";
+import { DEFAULT_LEAD_DAYS, isDays, MAX_DAYS } from "@/lib/stock/ordering";
 import { LOCATION_MAX, NAME_MAX, NOTE_MAX } from "@/lib/stock/schema";
 
 export type EditableItem = {
@@ -17,9 +18,11 @@ export type EditableItem = {
   minOnHand?: number | null;
   minOrderQty?: number | null;
   unitCostCents?: number | null;
+  leadTimeDays?: number | null;
+  orderUpTo?: number | null;
 };
 
-type Form = { name: string; location: string; category: string; reorderAt: string; minOrder: string; cost: string; note: string };
+type Form = { name: string; location: string; category: string; reorderAt: string; minOrder: string; cost: string; note: string; leadTime: string; orderUpTo: string };
 
 const text = (value: number | null | undefined) => (value == null ? "" : String(value));
 
@@ -32,6 +35,8 @@ export function itemForm(item: EditableItem): Form {
     minOrder: text(item.minOrderQty),
     cost: costText(item.unitCostCents ?? null),
     note: item.note,
+    leadTime: text(item.leadTimeDays),
+    orderUpTo: text(item.orderUpTo),
   };
 }
 
@@ -47,11 +52,18 @@ export function itemPatch(before: Form, after: Form): { ok: true; patch: Record<
     ["reorderAt", "minOnHand", readQty(after.reorderAt, "Reorder at")],
     ["minOrder", "minOrderQty", readQty(after.minOrder, "Min order")],
     ["cost", "unitCostCents", readCost(after.cost)],
+    ["orderUpTo", "orderUpTo", readQty(after.orderUpTo, "Order up to")],
   ] as const;
   for (const [field, key, parsed] of numbers) {
     if (!changed(field)) continue;
     if (!parsed.ok) return parsed;
     patch[key] = parsed.value;
+  }
+  if (changed("leadTime")) {
+    const raw = after.leadTime.trim();
+    const days = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (raw && !isDays(days)) return { ok: false, error: `Lead time must be a whole number of days, 0 to ${MAX_DAYS}.` };
+    patch.leadTimeDays = raw ? days : null;
   }
   return { ok: true, patch };
 }
@@ -60,12 +72,14 @@ export function EditItemForm({
   item,
   categories,
   showCost,
+  defaultLead = DEFAULT_LEAD_DAYS,
   onSaved,
   onCancel,
 }: {
   item: EditableItem;
   categories: string[];
   showCost: boolean;
+  defaultLead?: number;
   onSaved: (changed: boolean) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -111,10 +125,10 @@ export function EditItemForm({
     }
   }
 
-  const field = (key: keyof Form, label: string, extra: { numeric?: boolean; max?: number } = {}) => (
+  const field = (key: keyof Form, label: string, extra: { numeric?: boolean; max?: number; hint?: string } = {}) => (
     <label className="stock-field">
       <span className="stock-label">{label}</span>
-      <input className="stock-input" value={form[key]} onChange={(event) => set(key, event.target.value)} inputMode={extra.numeric ? "decimal" : undefined} maxLength={extra.max ?? 20} autoComplete="off" />
+      <input className="stock-input" value={form[key]} onChange={(event) => set(key, event.target.value)} inputMode={extra.numeric ? "decimal" : undefined} maxLength={extra.max ?? 20} placeholder={extra.hint} autoComplete="off" />
     </label>
   );
 
@@ -134,6 +148,13 @@ export function EditItemForm({
       <div className="stock-pair stock-pair-fields">
         {field("reorderAt", "Reorder at", { numeric: true })}
         {field("minOrder", "Min order", { numeric: true })}
+      </div>
+      <div className="stock-stack-tight">
+        <div className="stock-pair stock-pair-fields">
+          {field("leadTime", "Lead time (days)", { numeric: true, hint: String(defaultLead) })}
+          {field("orderUpTo", "Order up to", { numeric: true, hint: "Auto" })}
+        </div>
+        <p className="stock-muted">Leave blank to use the shop lead time of {defaultLead} days and work out orders from recent use.</p>
       </div>
       {showCost ? field("cost", "Unit cost ($)", { numeric: true }) : null}
       <label className="stock-field">

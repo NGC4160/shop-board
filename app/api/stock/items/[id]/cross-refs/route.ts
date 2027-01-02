@@ -1,3 +1,4 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { addCrossRef, editCrossRef, removeCrossRef } from "@/lib/stock/catalog";
 import { actorFrom, presentItem, presentMovement, readJson, requireStockPermission, withStockMutation } from "@/lib/stock/http";
@@ -36,7 +37,7 @@ export async function POST(request: Request, ctx: Ctx) {
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person, countsPerVendor(doc)),
+          item: presentItem(result.value.item, person, countsPerVendor(doc), orderPlanner(doc)),
           crossRef: result.value.crossRef,
           movement: presentMovement(result.value.movement, person),
           revision: result.doc.revision,

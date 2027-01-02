@@ -78,6 +78,10 @@ export type StockItem = {
   qtyOnHand: number;
   minOnHand: number | null;
   minOrderQty: number | null;
+  /** Days a delivery takes. Missing uses the shop default. */
+  leadTimeDays?: number | null;
+  /** Fixed stock level to order back up to. Missing works it out from use. */
+  orderUpTo?: number | null;
   /** Integer cents. Null when cost is unknown. Never a float dollar amount. */
   unitCostCents: number | null;
   photoUrl: string;
@@ -132,6 +136,9 @@ export type StockSettings = {
   recountPctDiff: number;
   /** Count each vendor line separately. Off shows one combined count and keeps the line data. */
   perVendorCounts?: boolean;
+  /** Shop defaults for ordering. */
+  leadTimeDays?: number;
+  coverDays?: number;
 };
 
 export type CountSessionStatus = "open" | "paused" | "finished";

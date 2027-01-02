@@ -119,6 +119,11 @@ export function StockShell({
               Import a starting list
             </Link>
           ) : null}
+          {allowed.changeSettings ? (
+            <Link href="/stock/settings" className="stock-link">
+              Settings
+            </Link>
+          ) : null}
           {allowed.managePeople ? (
             <Link href="/stock/people" className="stock-link">
               People
