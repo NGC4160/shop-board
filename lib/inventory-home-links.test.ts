@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
@@ -59,5 +59,14 @@ describe("home screen install", () => {
     assert.equal(afterSignIn("/stock/low"), "/stock/low");
     for (const bad of [null, "", "https://example.com", "//example.com", "/\\example.com"]) assert.equal(afterSignIn(bad), "/tech");
     assert.match(render(h(PasteInvite, { next: "/stock" })), /for="invite-link">Invite link</);
+  });
+});
+
+describe("home screen icon", () => {
+  it("is served only for NGC Inventory", () => {
+    const manifest = JSON.parse(readFileSync("public/ngc-inventory.webmanifest", "utf8"));
+    assert.deepEqual(manifest.icons.map((icon: { sizes: string; purpose: string }) => `${icon.sizes} ${icon.purpose}`), ["192x192 any", "512x512 any", "512x512 maskable"]);
+    const users = (readdirSync("app", { recursive: true }) as string[]).filter((file) => /\.tsx?$/.test(file) && /STOCK_INSTALL|apple-touch-icon|apple:/.test(readFileSync(path.join("app", file), "utf8")));
+    assert.deepEqual(users, [path.join("stock", "layout.tsx")]);
   });
 });
