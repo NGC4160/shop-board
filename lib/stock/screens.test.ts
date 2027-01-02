@@ -9,6 +9,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import TechLoginPage from "../../app/tech/login/page";
 import StockError from "../../app/stock/error";
 import StockOfflinePage from "../../app/stock/offline/page";
+import TechInvitePage from "../../app/tech/invite/page";
+import { CountCard, CountList, CountProgress, countStatus, type CountRow } from "../../components/stock/count-card";
+import { CrossRefList, CrossRefs } from "../../components/stock/cross-refs";
+import { TechFrame } from "../../components/tech/tech-frame";
 import { CountReview } from "../../components/stock/count-review";
 import { MonthlyCountHome } from "../../components/stock/monthly-count";
 import { MonthlyCountSession } from "../../components/stock/monthly-session";
@@ -17,7 +21,7 @@ import { PickItem } from "../../components/stock/pick-item";
 import { QtyPad } from "../../components/stock/qty-pad";
 import { StockHistory } from "../../components/stock/stock-history";
 import { StockHome } from "../../components/stock/stock-home";
-import { StockImport } from "../../components/stock/stock-import";
+import { ImportPreviewRows, StockImport } from "../../components/stock/stock-import";
 import { StockItemPage } from "../../components/stock/stock-item";
 import { StockList } from "../../components/stock/stock-list";
 import { LowStockSections, StockLow, type LowRow } from "../../components/stock/stock-low";
@@ -26,9 +30,11 @@ import { StockScan } from "../../components/stock/stock-scan";
 import { Difference, Empty, ErrorNotice, Figures, ItemRow, Notice, Progress, Reason, ReasonChips, StatusChip } from "../../components/stock/stock-ui";
 import { lowStockRows } from "./catalog.ts";
 import { importStatus, isStockPath, lowStockHint, movementLabel, plainReason, progressPercent, reasonParts, signedQty, stockStatus } from "./display.ts";
+import { parseInventoryCsv, previewImport } from "./import.ts";
+import { presentSession, recordMonthlyCount, startMonthlyCount } from "./monthly.ts";
 import { formatCents } from "./money.ts";
 import { presentItem } from "./present.ts";
-import { sampleStockDocument } from "./sample.ts";
+import { SAMPLE_IMPORT_CSV, sampleStockDocument } from "./sample.ts";
 import { MOVEMENT_TYPES } from "./schema.ts";
 
 const noop = () => undefined;
@@ -133,6 +139,93 @@ describe("stock screens", () => {
   });
 });
 
+describe("monthly count card", () => {
+  const actor = { id: "ryan-white", name: "Ryan White", role: "admin" };
+  const started = startMonthlyCount(sampleStockDocument(0), actor, { monthKey: "2027-01" }, 10);
+  if (!started.ok) throw new Error(started.error);
+  const saved = recordMonthlyCount(started.doc, started.value.id, "sample-fuse-10a", 4, actor, 11);
+  if (!saved.ok) throw new Error(saved.error);
+  const before = presentSession(started.value, "admin", false);
+  const after = presentSession(saved.value.session, "admin", false);
+  const order = (html: string) => [...html.matchAll(/data-item="([^"]+)"/g)].map((m) => m[1]);
+  const card = (line: CountRow, extra = {}) =>
+    render(h(CountCard, { line, qty: "3", busy: false, status: countStatus(line, "", ""), conflict: null, focusKey: "k", onChange: noop, onSave: noop, onUseTheirs: noop, ...extra }));
+
+  it("marks a counted item in place", () => {
+    const first = render(h(CountList, { lines: before.lines, activeId: "sample-fuse-10a", onPick: noop }));
+    const second = render(h(CountList, { lines: after.lines, activeId: "sample-obrien-cable", onPick: noop }));
+    assert.equal(order(first).length, 6);
+    assert.deepEqual(order(second), order(first));
+    assert.match(second, /Counted 4/);
+    assert.equal(second.match(/<li/g)?.length, first.match(/<li/g)?.length);
+  });
+
+  it("keeps one status line below the controls in every state", () => {
+    const line = after.lines[1];
+    const states = [
+      card(line),
+      card(line, { status: countStatus(line, "", "Saved 4 for SAMPLE 10A fuse.") }),
+      card(line, { status: countStatus(line, "Enter the number you counted", "") }),
+      card({ ...line, recountNeeded: true }, { status: countStatus({ ...line, recountNeeded: true }, "", "") }),
+      card(line, { conflict: { itemId: line.itemId, name: "Marlon", qty: 2, mine: "3" } }),
+    ];
+    for (const html of states) {
+      assert.equal(html.match(/stock-count-status/g)?.length, 1);
+      assert.ok(html.indexOf("stock-count-status") > html.indexOf("monthly-qty"));
+      assert.doesNotMatch(html, /stock-notice/);
+    }
+    assert.match(states[4], /Keep mine/);
+    matchesSnapshot(
+      "count-card",
+      render(h(CountProgress, { progress: after.progress, blind: true })) + states[1] + render(h(CountList, { lines: after.lines.slice(0, 2), activeId: line.itemId, onPick: noop })),
+    );
+  });
+});
+
+describe("NGC and vendor numbers on screen", () => {
+  const fuse = presentItem(sampleStockDocument(0).items[0], "tech");
+
+  it("lists vendor numbers with edit and remove", () => {
+    const html = render(h(CrossRefs, { itemId: fuse.id, refs: fuse.crossRefs, onSaved: async () => undefined }));
+    assert.match(html, /aria-label="Edit EX-4410"/);
+    assert.match(html, /aria-label="Remove EX-4410"/);
+    assert.match(html, /Add vendor number/);
+    matchesSnapshot("cross-refs", html);
+    const list = (refs: typeof fuse.crossRefs) => render(h(CrossRefList, { refs, confirming: refs[0]?.id, onEdit: noop, onAskRemove: noop, onRemove: noop }));
+    assert.match(list([{ ...fuse.crossRefs[0], vendor: "" }]), /Unknown vendor[\s\S]*Yes, remove/);
+    assert.match(list([]), /No vendor numbers yet/);
+  });
+
+  it("shows the vendor number a search matched", () => {
+    const html = render(h(ItemRow, { href: "/x", name: fuse.name, numbers: fuse, query: "4410", detail: "A", qty: 4 }));
+    assert.match(html, /<span class="stock-ngc">NGC-P-00001<\/span>/);
+    assert.match(html, /EX-4410<\/span> \+1 more/);
+  });
+
+  it("previews assigned numbers on import", () => {
+    const parsed = parseInventoryCsv(SAMPLE_IMPORT_CSV, "part");
+    if (!parsed.ok) throw new Error(parsed.error);
+    const html = render(h(ImportPreviewRows, { rows: previewImport(sampleStockDocument(0), parsed.parsed) }));
+    assert.match(html, /NGC-P-00005/);
+    assert.match(html, /Adds vendor number <span class="stock-code">SMP-BRK-1<\/span> · Sample Brakes/);
+    matchesSnapshot("import-preview", html);
+  });
+});
+
+describe("sign-in pages", () => {
+  it("use the house style", () => {
+    const frame = (path: string) => render(h(TechFrame, { techClass: "tech-app", houseClass: "ngc-theme stock-app", children: "x" }), path);
+    assert.match(frame("/tech/login"), /ngc-theme stock-app/);
+    assert.match(frame("/tech/invite"), /ngc-theme stock-app/);
+    assert.match(frame("/tech/parts"), /tech-app/);
+    const html = render(h(TechLoginPage), "/tech/login", "next=%2Fstock");
+    assert.match(html, /Private app\. Each person uses their own invite from Ryan or Christine\. No shared PIN\./);
+    assert.match(html, /stock-btn-primary[^>]*>Continue</);
+    matchesSnapshot("sign-in", html);
+    assert.match(render(h(TechInvitePage), "/tech/invite"), /Invite token is missing\./);
+  });
+});
+
 describe("low stock sections", () => {
   const sample: LowRow[] = lowStockRows(sampleStockDocument(0), "all").map((row) => ({ ...row, item: presentItem(row.item, "admin") }));
   const sections = (rows: LowRow[]) => render(h(LowStockSections, { rows })).split("<section").slice(1);
@@ -196,7 +289,7 @@ describe("count reasons", () => {
 describe("stock building blocks", () => {
   const line = { itemId: "a", name: "Fuse", currentQty: 9, countedQty: 7, adjustedQty: 9, difference: 0, stockChanged: true, changeNote: "Stock changed during count (+2 received at 2:14 PM by Ryan White)" };
   const review = (differences: (typeof line)[]) =>
-    render(h(CountReview, { differences, partNumbers: { a: "SMP-FUSE-10" }, busy: false, onRecount: noop, onApply: noop, onBack: noop }));
+    render(h(CountReview, { differences, partNumbers: { a: { ngcNumber: "NGC-P-00001", partNumber: "SMP-FUSE-10" } }, busy: false, onRecount: noop, onApply: noop, onBack: noop }));
 
   it("review shows movements and a green apply button", () => {
     const html = review([line, { ...line, itemId: "b", name: "Cable", currentQty: 3, countedQty: 2, adjustedQty: 2, difference: -1, stockChanged: false, changeNote: null as never }]);
@@ -216,8 +309,8 @@ describe("stock building blocks", () => {
       h(
         "div",
         null,
-        h(ItemRow, { href: "/stock/items/a", name: "Fuse", partNumber: "SMP-FUSE-10", detail: "Aisle 1", qty: 4 }, h(StatusChip, { qty: 4, low: true })),
-        h(ItemRow, { href: "/stock/items/b", name: "Towels", partNumber: "", detail: "Closet", qty: 0, qtyLabel: "on hand" }),
+        h(ItemRow, { href: "/stock/items/a", name: "Fuse", numbers: { ngcNumber: "NGC-P-00001", partNumber: "SMP-FUSE-10" }, detail: "Aisle 1", qty: 4 }, h(StatusChip, { qty: 4, low: true })),
+        h(ItemRow, { href: "/stock/items/b", name: "Towels", numbers: { ngcNumber: "NGC-S-00001", partNumber: "" }, detail: "Closet", qty: 0, qtyLabel: "on hand" }),
         h(ErrorNotice, { onRetry: noop, children: "Could not load inventory." }),
         h(Notice, { tone: "ok", children: "Sent 2 changes" }),
         h(Empty, { title: "No parts match.", children: "Try Scan." }),

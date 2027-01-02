@@ -67,7 +67,7 @@ export async function POST(request: Request, ctx: Ctx) {
       if (action === "pause" || action === "resume") {
         const result = setSessionStatus(doc, sessionId, action === "pause" ? "paused" : "open");
         if (!result.ok) return result;
-        return { ok: true, doc: result.doc, body: { ok: true, session: presentSession(result.value, person.role, false) } };
+        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) } };
       }
       if (action === "claim") {
         const result = claimLocation(doc, sessionId, String(parsed.body.location ?? ""), actorFrom(person));
@@ -75,7 +75,7 @@ export async function POST(request: Request, ctx: Ctx) {
         return {
           ok: true,
           doc: result.doc,
-          body: { ok: true, session: presentSession(result.value, person.role, false), locations: locationsForSession(result.value) },
+          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false), locations: locationsForSession(result.value) },
         };
       }
       if (action === "count") {
@@ -94,6 +94,7 @@ export async function POST(request: Request, ctx: Ctx) {
           doc: result.doc,
           body: {
             ok: true,
+            revision: result.doc.revision,
             line: presentSession(result.value.session, person.role, false).lines.find((row) => row.itemId === result.value.line.itemId),
             session: presentSession(result.value.session, person.role, false),
           },
@@ -105,14 +106,14 @@ export async function POST(request: Request, ctx: Ctx) {
         return {
           ok: true,
           doc: result.doc,
-          body: { ok: true, session: presentSession(result.value, person.role, false) },
+          body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) },
         };
       }
       if (action === "skip-supplies") {
         if (person.role !== "admin") return { ok: false, error: "Admin only", status: 403 };
         const result = skipSupplySection(doc, sessionId);
         if (!result.ok) return result;
-        return { ok: true, doc: result.doc, body: { ok: true, session: presentSession(result.value, person.role, false) } };
+        return { ok: true, doc: result.doc, body: { ok: true, revision: result.doc.revision, session: presentSession(result.value, person.role, false) } };
       }
       return { ok: false, error: "Unknown count action", status: 400 };
     },

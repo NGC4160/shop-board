@@ -1,3 +1,4 @@
+import { assignNgcNumbers } from "@/lib/stock/numbers";
 import {
   STOCK_SCHEMA_VERSION,
   emptyQboSync,
@@ -54,6 +55,14 @@ export const STOCK_MIGRATIONS: Migration[] = [
       return { ...(rest as StockDocument), version: 1, settings: emptyStockSettings(), countSessions: [], snapshots: [] };
     },
   },
+  {
+    version: 3,
+    name: "ngc-numbers-and-cross-refs",
+    up: (doc) => ({ ...assignNgcNumbers(doc), version: 3 }),
+    // partNumber already mirrors the first cross-reference. The NGC fields stay
+    // in the document, ignored by version 2, so numbers survive a rollback.
+    down: (doc) => ({ ...doc, version: 2 }),
+  },
 ];
 
 export function migrateStockDocument(
@@ -76,6 +85,10 @@ export function migrateStockDocument(
     applied.push(migration.name);
   }
   doc.version = target;
+  // Repairs a version 3 document that arrived without numbers, such as a hand-built import.
+  if (target >= 3 && Array.isArray(doc.items) && doc.items.some((item) => !item.ngcNumber || !Array.isArray(item.crossRefs))) {
+    doc = assignNgcNumbers(doc);
+  }
   return { ok: true, doc, applied };
 }
 

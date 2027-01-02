@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
-import { Difference, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber } from "@/components/stock/stock-ui";
+import { Difference, Empty, ErrorNotice, Figures, ItemNumbers, Loading, Notice } from "@/components/stock/stock-ui";
 
 type Snap = {
   title: string;
@@ -17,6 +17,7 @@ type Snap = {
   lines: {
     itemId: string;
     name: string;
+    ngcNumber?: string;
     partNumber?: string;
     expectedQty: number;
     countedQty: number;
@@ -93,11 +94,7 @@ export function MonthlySummary({ id }: { id: string }) {
                       <div className="stock-entry-head">
                         <div className="stock-row-main">
                           <p className="stock-strong">{line.name}</p>
-                          {line.partNumber ? (
-                            <p className="stock-muted">
-                              <PartNumber value={line.partNumber} />
-                            </p>
-                          ) : null}
+                          <ItemNumbers item={line} />
                         </div>
                         <Difference value={line.difference} />
                       </div>

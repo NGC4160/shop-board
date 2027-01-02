@@ -1,7 +1,8 @@
 import { createItem, type ItemDraft } from "@/lib/stock/catalog";
 import { migrateStockDocument } from "@/lib/stock/migrations";
 import { sampleStockDocument } from "@/lib/stock/sample";
-import { emptyStockDocument, type StockDocument, type StockKind } from "@/lib/stock/schema";
+import { ngcCounters } from "@/lib/stock/numbers";
+import { emptyStockDocument, type NgcCounters, type StockDocument, type StockKind } from "@/lib/stock/schema";
 import { DOC_KEYS, openTarget, storedDoc, writeOrFail, type Doc, type Log } from "@/lib/supabase/cli";
 import { countDoc, verifyStored } from "@/lib/supabase/import";
 import { docChecksum } from "@/lib/supabase/json";
@@ -30,8 +31,8 @@ const actor = { id: "seed-test-stock", name: "TEST seed script", role: "admin" }
 const number = (index: number) => String(index + 1).padStart(2, "0");
 
 /** Fifteen made-up items. Every name, part number, barcode, and bin says TEST. */
-export function testStockDocument(now = Date.now(), startRevision = 0): StockDocument {
-  let doc: StockDocument = { ...emptyStockDocument(now), revision: startRevision };
+export function testStockDocument(now = Date.now(), startRevision = 0, counters: NgcCounters = { part: 0, supply: 0 }): StockDocument {
+  let doc: StockDocument = { ...emptyStockDocument(now), revision: startRevision, ngcCounters: counters };
   ROWS.forEach(([kind, name, category, location, qtyOnHand, minOnHand, minOrderQty, unitCostCents], index) => {
     const id = `test-item-${number(index)}`;
     const draft: ItemDraft = {
@@ -42,6 +43,8 @@ export function testStockDocument(now = Date.now(), startRevision = 0): StockDoc
       location,
       category,
       vendor: "TEST Vendor",
+      // The first part and the first supply carry a second vendor number.
+      crossRefs: index === 0 || index === 10 ? [{ vendor: "TEST Alternate Vendor", partNumber: `TEST-ALT-${number(index)}`, note: "Aftermarket" }] : [],
       qtyOnHand,
       minOnHand,
       minOrderQty,
@@ -52,7 +55,9 @@ export function testStockDocument(now = Date.now(), startRevision = 0): StockDoc
     if (!created.ok) throw new Error(created.error);
     doc = {
       ...created.doc,
-      items: created.doc.items.map((item) => (item.id === created.value.id ? { ...item, id } : item)),
+      items: created.doc.items.map((item) =>
+        item.id === created.value.id ? { ...item, id, crossRefs: item.crossRefs.map((ref, n) => ({ ...ref, id: `${id}-ref-${n + 1}` })) } : item,
+      ),
       movements: created.doc.movements.map((row) => (row.itemId === created.value.id ? { ...row, id: `test-move-${number(index)}`, itemId: id } : row)),
     };
   });
@@ -82,6 +87,7 @@ export async function seedTestStock(
   const current = await store.read(key);
   const stored = storedDoc(current);
   let revision = 0;
+  let counters: NgcCounters | undefined;
   if (stored) {
     const migrated = migrateStockDocument(stored);
     if (!migrated.ok) throw new Error(`${key}: ${migrated.error}`);
@@ -89,8 +95,10 @@ export async function seedTestStock(
     if (!reset && !isDisposable(migrated.doc)) {
       throw new Error(`${key} holds items that are not TEST or sample items. Pass --reset to replace them`);
     }
+    // Replacing other items continues the numbering. Reseeding TEST items repeats theirs.
+    if (!isDisposable(migrated.doc)) counters = ngcCounters(migrated.doc);
   }
-  const doc = testStockDocument(Date.now(), revision);
+  const doc = testStockDocument(Date.now(), revision, counters);
   if (dryRun) {
     log(`Dry run: would seed ${doc.items.length} TEST items into ${key} on ${store.ref}`);
     return doc;

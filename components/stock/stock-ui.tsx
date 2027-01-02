@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleAlert, Inbox, Info, type LucideIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
+import { rowVendorNumber, type NumberedItem } from "@/lib/stock/numbers";
 import { progressPercent, QUICK_REASONS, reasonParts, signedQty, stockStatus, type Tone } from "@/lib/stock/display";
 
 const TONE_ICONS: Record<Tone, LucideIcon> = { ok: CheckCircle2, warn: AlertTriangle, err: CircleAlert, info: Info };
@@ -23,8 +24,26 @@ export function Code({ children }: { children: ReactNode }) {
   return <span className="stock-code">{children}</span>;
 }
 
-export function PartNumber({ value }: { value?: string | null }) {
-  return value ? <Code>{value}</Code> : <span>No part number</span>;
+export function NgcNumber({ value, large = false }: { value?: string | null; large?: boolean }) {
+  if (!value) return null;
+  return <span className={large ? "stock-ngc stock-ngc-lg" : "stock-ngc"}>{value}</span>;
+}
+
+/** NGC number first, then one vendor number. */
+export function ItemNumbers({ item, query }: { item: NumberedItem; query?: string }) {
+  const vendor = rowVendorNumber(item, query);
+  if (!item.ngcNumber && !vendor.partNumber) return null;
+  return (
+    <span className="stock-numbers">
+      <NgcNumber value={item.ngcNumber} />
+      {vendor.partNumber ? (
+        <span className="stock-muted">
+          <Code>{vendor.partNumber}</Code>
+          {vendor.more > 0 ? ` +${vendor.more} more` : ""}
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 export function Reason({ reason, jobNumber }: { reason: string; jobNumber?: string | null }) {
@@ -158,7 +177,8 @@ export function Progress({ counted, total }: { counted: number; total: number })
 export function ItemRow({
   href,
   name,
-  partNumber,
+  numbers,
+  query,
   detail,
   qty,
   qtyLabel,
@@ -166,7 +186,8 @@ export function ItemRow({
 }: {
   href: string;
   name: string;
-  partNumber?: string;
+  numbers?: NumberedItem;
+  query?: string;
   detail: string;
   qty: number;
   qtyLabel?: string;
@@ -176,11 +197,7 @@ export function ItemRow({
     <Link href={href} className="stock-row">
       <span className="stock-row-main">
         <span className="stock-strong">{name}</span>
-        {partNumber !== undefined ? (
-          <span className="stock-muted">
-            <PartNumber value={partNumber} />
-          </span>
-        ) : null}
+        {numbers ? <ItemNumbers item={numbers} query={query} /> : null}
         <span className="stock-muted">{detail}</span>
         {children ? <span className="stock-row-extra">{children}</span> : null}
       </span>

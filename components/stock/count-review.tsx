@@ -1,5 +1,5 @@
 import { CheckCircle2 } from "lucide-react";
-import { Difference, Empty, Figures, Notice, PartNumber } from "@/components/stock/stock-ui";
+import { Difference, Empty, Figures, ItemNumbers, Notice } from "@/components/stock/stock-ui";
 
 export type ReviewLine = {
   itemId: string;
@@ -21,7 +21,7 @@ export function CountReview({
   onBack,
 }: {
   differences: ReviewLine[];
-  partNumbers: Record<string, string>;
+  partNumbers: Record<string, { ngcNumber?: string; partNumber: string }>;
   busy: boolean;
   onRecount: (itemId: string) => void;
   onApply: () => void;
@@ -44,11 +44,7 @@ export function CountReview({
               <div className="stock-entry-head">
                 <div className="stock-row-main">
                   <p className="stock-strong">{line.name}</p>
-                  {partNumbers[line.itemId] ? (
-                    <p className="stock-muted">
-                      <PartNumber value={partNumbers[line.itemId]} />
-                    </p>
-                  ) : null}
+                  {partNumbers[line.itemId] ? <ItemNumbers item={partNumbers[line.itemId]!} /> : null}
                 </div>
                 {line.difference !== 0 ? <Difference value={line.difference} /> : null}
               </div>

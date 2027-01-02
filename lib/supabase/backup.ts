@@ -1,4 +1,6 @@
 import { partIsSoftDeleted } from "@/lib/inventory";
+import { mergeNgcCounters, ngcCounters } from "@/lib/stock/numbers";
+import type { StockDocument } from "@/lib/stock/schema";
 import type { SupabaseEnvironment } from "@/lib/storage-mode";
 import { mergeInvites } from "@/lib/supabase/backfill";
 import { DOC_KEYS, isDoc, storedDoc, writeOrFail, type Doc, type Log } from "@/lib/supabase/cli";
@@ -105,6 +107,8 @@ export async function downloadPhotos(store: SupabaseStore, files: PhotoRow[], sa
   return problems;
 }
 
+const isCatalog = (doc: Doc): doc is Doc & StockDocument => Array.isArray(doc.items) && Array.isArray(doc.movements);
+
 export type RestoreOptions = {
   /** Restore only this document. */
   key?: string;
@@ -156,9 +160,16 @@ export async function runRestore(store: SupabaseStore, backup: ExportFile, optio
         continue;
       }
       doc = merged.doc;
-    } else if (stored && typeof stored.revision === "number" && typeof doc.revision === "number" && doc.revision <= stored.revision) {
-      // Counters only move forward, so open screens and ETags see the change.
-      doc = { ...doc, revision: Math.max(stored.revision, current.revision ?? 0) + 1 };
+    } else if (stored) {
+      if (typeof stored.revision === "number" && typeof doc.revision === "number" && doc.revision <= stored.revision) {
+        // Counters only move forward, so open screens and ETags see the change.
+        doc = { ...doc, revision: Math.max(stored.revision, current.revision ?? 0) + 1 };
+      }
+      if (isCatalog(stored) && isCatalog(doc)) {
+        // NGC numbers handed out after this backup are not handed out again.
+        const counters = mergeNgcCounters(ngcCounters(stored), ngcCounters(doc));
+        if (counters.part + counters.supply > 0) doc = { ...doc, ngcCounters: counters };
+      }
     }
     plan.push({ key: row.key, doc, expected: current.revision, remove });
   }

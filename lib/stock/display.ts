@@ -30,6 +30,7 @@ const MOVEMENT_LABELS: Record<string, string> = {
   return: "Returned",
   create: "Added",
   edit: "Edited",
+  crossref: "Vendor number",
   delete: "Removed",
   undo: "Undo",
   import: "Imported",

@@ -2,12 +2,13 @@
 
 import { Camera, SearchX } from "lucide-react";
 import { Empty, ErrorNotice, ItemRow, Loading } from "@/components/stock/stock-ui";
+import type { NumberedItem } from "@/lib/stock/numbers";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
 
-type Item = { id: string; name: string; partNumber: string; qtyOnHand: number; location: string };
+type Item = NumberedItem & { id: string; name: string; partNumber: string; qtyOnHand: number; location: string };
 
 export function StockScan() {
   const router = useRouter();
@@ -136,7 +137,7 @@ export function StockScan() {
           }}
         >
           <label htmlFor="scan-code" className="stock-label">
-            Barcode or part number
+            Barcode, NGC or vendor number
           </label>
           <div className="stock-inline">
             <input
@@ -164,7 +165,7 @@ export function StockScan() {
               </Link>
             }
           >
-            Search by name, or add the barcode on the item.
+            Search by name, or add this as a vendor number on the item.
           </Empty>
         ) : null}
         {items.length > 0 && !looking ? (
@@ -174,7 +175,7 @@ export function StockScan() {
                 key={item.id}
                 href={next ? `/stock/items/${item.id}?do=${next}` : `/stock/items/${item.id}`}
                 name={item.name}
-                partNumber={item.partNumber}
+                numbers={item} query={code}
                 detail={item.location || "No shelf listed"}
                 qty={item.qtyOnHand}
               />

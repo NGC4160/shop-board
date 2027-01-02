@@ -2,6 +2,7 @@
 
 import { CheckCircle2 } from "lucide-react";
 import { Chip, Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
+import type { NumberedItem } from "@/lib/stock/numbers";
 import { lowStockGroups } from "@/lib/stock/display";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
@@ -9,7 +10,7 @@ import { useStockPoll } from "@/components/stock/use-stock-poll";
 
 export type LowRow = {
   suggestedOrderQty: number;
-  item: { id: string; name: string; partNumber: string; qtyOnHand: number; location: string; lowStock: boolean; kind: string };
+  item: NumberedItem & { id: string; name: string; partNumber: string; qtyOnHand: number; location: string; lowStock: boolean; kind: string };
 };
 
 export function LowStockSections({ rows }: { rows: LowRow[] }) {
@@ -30,7 +31,7 @@ export function LowStockSections({ rows }: { rows: LowRow[] }) {
                   key={row.item.id}
                   href={`/stock/items/${row.item.id}`}
                   name={row.item.name}
-                  partNumber={row.item.partNumber}
+                  numbers={row.item}
                   detail={row.item.location || "No shelf listed"}
                   qty={row.item.qtyOnHand}
                   qtyLabel="on hand"

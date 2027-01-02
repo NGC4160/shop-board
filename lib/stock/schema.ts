@@ -15,7 +15,7 @@
  * - qboSync cursor fields on the document
  */
 
-export const STOCK_SCHEMA_VERSION = 2;
+export const STOCK_SCHEMA_VERSION = 3;
 
 export const STOCK_KINDS = ["part", "supply"] as const;
 export type StockKind = (typeof STOCK_KINDS)[number];
@@ -28,17 +28,37 @@ export const MOVEMENT_TYPES = [
   "import",
   "create",
   "edit",
+  "crossref",
   "delete",
   "undo",
 ] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
+/** A vendor's number for an item. Removed entries keep a deletedAt. */
+export type CrossRef = {
+  id: string;
+  /** Empty when the vendor is unknown. */
+  vendor: string;
+  partNumber: string;
+  note: string;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+};
+
+/** The last NGC number handed out for each kind. Only ever goes up. */
+export type NgcCounters = Record<StockKind, number>;
+
 export type StockItem = {
   /** Stable id. Never reused. Later QBO sync keys off this. */
   id: string;
+  /** NGC internal number, such as NGC-P-00001. Assigned once and never changed. */
+  ngcNumber: string;
   kind: StockKind;
   name: string;
+  /** Mirrors the first active cross-reference for older readers. */
   partNumber: string;
+  crossRefs: CrossRef[];
   barcode: string;
   location: string;
   category: string;
@@ -103,6 +123,7 @@ export type CountLine = {
   kind: StockKind;
   name: string;
   location: string;
+  ngcNumber?: string;
   partNumber: string;
   barcode: string;
   expectedQty: number;
@@ -142,6 +163,7 @@ export type SnapshotLine = {
   itemId: string;
   kind: StockKind;
   name: string;
+  ngcNumber?: string;
   partNumber: string;
   location: string;
   expectedQty: number;
@@ -184,6 +206,7 @@ export type StockDocument = {
   version: number;
   revision: number;
   updatedAt: number;
+  ngcCounters: NgcCounters;
   items: StockItem[];
   movements: StockMovement[];
   idempotency: IdempotencyRecord[];
@@ -208,6 +231,7 @@ export const VENDOR_MAX = 80;
 export const NOTE_MAX = 400;
 export const PHOTO_MAX = 500;
 export const REASON_MAX = 200;
+export const CROSS_REF_NOTE_MAX = 120;
 export const JOB_MAX = 32;
 export const IDEMPOTENCY_MAX = 200;
 export const MOVEMENT_KEEP = 20_000;
@@ -229,6 +253,7 @@ export function emptyStockDocument(now = Date.now()): StockDocument {
     version: STOCK_SCHEMA_VERSION,
     revision: 0,
     updatedAt: now,
+    ngcCounters: { part: 0, supply: 0 },
     items: [],
     movements: [],
     idempotency: [],

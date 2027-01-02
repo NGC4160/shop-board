@@ -118,7 +118,7 @@ describe("house style tokens", () => {
 });
 
 describe("house style scope", () => {
-  const screens = [...list("components/stock", /\.tsx$/), ...list("app/stock", /\.tsx$/)];
+  const screens = [...list("components/stock", /\.tsx$/), ...list("app/stock", /\.tsx$/), "app/tech/login/page.tsx", "app/tech/invite/page.tsx"];
 
   it("applies only inside .ngc-theme", () => {
     const selectors = [...theme.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{/g)].map((match) => match[1].trim());
@@ -151,12 +151,23 @@ describe("house style scope", () => {
     }
   });
 
+  it("uses only house style classes on every screen", () => {
+    for (const file of screens) {
+      if (file.endsWith("layout.tsx")) continue;
+      for (const attr of read(file).matchAll(/className="([^"]*)"/g)) {
+        for (const name of attr[1].split(/\s+/)) assert.match(name, /^(stock-|num$|hidden$)/, `${file}: ${name}`);
+      }
+    }
+    assert.match(read("app/tech/layout.tsx"), /ngc-theme stock-app \$\{ngcFontVariables\}/);
+    assert.match(stockCss, /\.stock-ngc \{[^}]*font-family: var\(--ngc-font-mono\)/);
+  });
+
   it("calls the app NGC Inventory", () => {
     assert.match(worker, /<p class="kicker">NGC Inventory<\/p>/);
     assert.match(worker, /NGC Inventory cannot load/);
     assert.match(read("app/stock/layout.tsx"), /title: STOCK_APP_NAME,/);
     const copy = [...screens, "lib/stock/display.ts"].map(read).concat(worker).join("\n");
-    assert.doesNotMatch(copy, /NGC Stock|Shop stock|stock app\b|Stock cannot load|load stock/i);
+    assert.doesNotMatch(copy, /(?<!-)NGC Stock|Shop stock|stock app\b|Stock cannot load|load stock/i);
   });
 
   it("gives the offline page the same tokens, font, and footer", () => {

@@ -9,6 +9,7 @@ import {
   type StockKind,
 } from "@/lib/stock/schema";
 import { createItem, editItem, countStock } from "@/lib/stock/catalog";
+import { activeCrossRefs, nextNgcNumber, ngcCounters, parseNgcNumber, samePartNumber } from "@/lib/stock/numbers";
 
 export type ImportRow = {
   kind: StockKind;
@@ -17,6 +18,9 @@ export type ImportRow = {
   qtyOnHand: number;
   minOrderQty: number | null;
   minOnHand: number | null;
+  /** Only for matching an existing item. New items always get the next number. */
+  ngcNumber: string;
+  /** Becomes a vendor cross-reference. */
   partNumber: string;
   vendor: string;
   unitCostCents: number | null;
@@ -30,6 +34,9 @@ export type ImportDiffRow = {
   reason: string;
   incoming: ImportRow;
   existingId: string | null;
+  /** The existing item's number, or the one this row will get. */
+  ngcNumber: string;
+  crossRef: { vendor: string; partNumber: string; isNew: boolean } | null;
   changes: string[];
   errors: string[];
 };
@@ -41,7 +48,12 @@ export type ImportParse = {
   valid: boolean;
 };
 
+const PART_HEADERS = ["part number", "part_number", "partnumber", "part #", "part no", "vendor part number", "vendor part #", "vendor part no"];
+const NGC_HEADERS = ["ngc number", "ngc part number", "ngc #", "ngc part #", "ngc internal part number", "internal part number"];
+
 const KNOWN_HEADERS = new Set([
+  ...PART_HEADERS,
+  ...NGC_HEADERS,
   "location",
   "item description",
   "name",
@@ -52,9 +64,6 @@ const KNOWN_HEADERS = new Set([
   "min order",
   "min on-hand",
   "min on hand",
-  "part number",
-  "part_number",
-  "partnumber",
   "vendor",
   "unit landed cost",
   "cost",
@@ -86,6 +95,11 @@ function splitCsvLine(line: string): string[] {
   }
   cells.push(current);
   return cells;
+}
+
+function firstCell(row: Record<string, string>, headers: string[]): string {
+  for (const header of headers) if (row[header]?.trim()) return clipText(row[header], 80);
+  return "";
 }
 
 function headerKey(value: string): string {
@@ -140,6 +154,15 @@ export function parseInventoryCsv(
     if (!qty.ok) errors.push(qty.error);
     const location = clipText(row.location || "", 80);
     if (!location) errors.push("Location is missing");
+    let ngcNumber = firstCell(row, NGC_HEADERS);
+    let partNumber = firstCell(row, PART_HEADERS);
+    // An NGC number typed into the part number column still identifies the item.
+    if (!ngcNumber && parseNgcNumber(partNumber)) {
+      ngcNumber = partNumber;
+      partNumber = "";
+    }
+    if (ngcNumber && !parseNgcNumber(ngcNumber)) errors.push(`"${ngcNumber}" is not an NGC number`);
+    if (parseNgcNumber(partNumber)) errors.push("Put the NGC number in its own NGC Number column");
     const incoming: ImportRow = {
       kind,
       name,
@@ -147,7 +170,8 @@ export function parseInventoryCsv(
       qtyOnHand: qty.ok ? qty.value : 0,
       minOrderQty: optionalNumber(row["min order"], "Min order", errors),
       minOnHand: optionalNumber(row["min on-hand"] || row["min on hand"], "Min on-hand", errors),
-      partNumber: clipText(row["part number"] || row.part_number || row.partnumber || "", 80),
+      ngcNumber: parseNgcNumber(ngcNumber)?.number ?? ngcNumber,
+      partNumber,
       vendor: clipText(row.vendor || "", 80),
       unitCostCents: dollarsToCents(row["unit landed cost"] || row.cost || ""),
       note: clipText(row.notes || row.note || "", 400),
@@ -170,10 +194,15 @@ export function parseInventoryCsv(
   };
 }
 
+function hasCrossRef(item: StockItem, partNumber: string): boolean {
+  return activeCrossRefs(item).some((ref) => samePartNumber(ref.partNumber, partNumber));
+}
+
 function matchExisting(items: StockItem[], row: ImportRow): StockItem | undefined {
   const live = items.filter((item) => item.deletedAt == null && item.kind === row.kind);
+  if (row.ngcNumber) return live.find((item) => item.ngcNumber === row.ngcNumber);
   if (row.partNumber) {
-    const byNumber = live.find((item) => item.partNumber.trim().toLowerCase() === row.partNumber.trim().toLowerCase());
+    const byNumber = live.find((item) => hasCrossRef(item, row.partNumber));
     if (byNumber) return byNumber;
   }
   return live.find(
@@ -184,22 +213,34 @@ function matchExisting(items: StockItem[], row: ImportRow): StockItem | undefine
 }
 
 export function previewImport(doc: StockDocument, parsed: ImportParse): ImportDiffRow[] {
+  let counters = ngcCounters(doc);
+  const invalid = (incoming: ImportRow, errors: string[]): ImportDiffRow => ({
+    action: "invalid",
+    reason: errors.join(". "),
+    incoming,
+    existingId: null,
+    ngcNumber: "",
+    crossRef: null,
+    changes: [],
+    errors,
+  });
   return parsed.previewSeed.map(({ incoming, errors }) => {
-    if (errors.length > 0) {
-      return {
-        action: "invalid",
-        reason: errors.join(". "),
-        incoming,
-        existingId: null,
-        changes: [],
-        errors,
-      };
-    }
+    if (errors.length > 0) return invalid(incoming, errors);
     const existing = matchExisting(doc.items, incoming);
-    if (!existing) {
-      return { action: "add", reason: "New item", incoming, existingId: null, changes: ["create"], errors: [] };
+    if (!existing && incoming.ngcNumber) {
+      return invalid(incoming, [`No ${incoming.kind === "supply" ? "shop supply" : "part"} has ${incoming.ngcNumber}. Clear it to add a new item`]);
     }
+    const crossRef = incoming.partNumber
+      ? { vendor: incoming.vendor, partNumber: incoming.partNumber, isNew: !existing || !hasCrossRef(existing, incoming.partNumber) }
+      : null;
+    if (!existing) {
+      const next = nextNgcNumber(counters, incoming.kind);
+      counters = next.counters;
+      return { action: "add", reason: "New item", incoming, existingId: null, ngcNumber: next.ngcNumber, crossRef, changes: ["create"], errors: [] };
+    }
+    const known = { incoming, existingId: existing.id, ngcNumber: existing.ngcNumber, crossRef };
     const changes: string[] = [];
+    if (crossRef?.isNew) changes.push("new vendor number");
     if (existing.qtyOnHand !== incoming.qtyOnHand) changes.push(`qty ${existing.qtyOnHand} → ${incoming.qtyOnHand}`);
     if (existing.location !== incoming.location) changes.push("location");
     if (existing.vendor !== incoming.vendor) changes.push("vendor");
@@ -208,9 +249,9 @@ export function previewImport(doc: StockDocument, parsed: ImportParse): ImportDi
     if (existing.unitCostCents !== incoming.unitCostCents) changes.push("cost");
     if (existing.note !== incoming.note) changes.push("note");
     if (changes.length === 0) {
-      return { action: "unchanged", reason: "Already matches", incoming, existingId: existing.id, changes, errors: [] };
+      return { action: "unchanged", reason: "Already matches", ...known, changes, errors: [] };
     }
-    return { action: "update", reason: "Fields differ", incoming, existingId: existing.id, changes, errors: [] };
+    return { action: "update", reason: "Fields differ", ...known, changes, errors: [] };
   });
 }
 
@@ -231,6 +272,8 @@ export function commitImport(
     unknownHeaders: [],
     valid: true,
   });
+  const bad = preview.find((diff) => diff.action === "invalid");
+  if (bad) return { ok: false, error: bad.reason };
   for (const [index, diff] of preview.entries()) {
     const key = `${idempotencyKey}:${index}`;
     if (diff.action === "unchanged") {
@@ -238,7 +281,7 @@ export function commitImport(
       continue;
     }
     if (diff.action === "add") {
-      const created = createItem(next, { ...diff.incoming, qtyOnHand: 0 }, actor, `${key}:create`, now);
+      const created = createItem(next, { ...diff.incoming, ngcNumber: undefined, qtyOnHand: 0 }, actor, `${key}:create`, now);
       if (!created.ok) return created;
       next = created.doc;
       if (diff.incoming.qtyOnHand > 0) {

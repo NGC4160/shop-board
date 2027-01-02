@@ -1,7 +1,8 @@
 "use client";
 
 import { Undo2 } from "lucide-react";
-import { Chip, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber, Reason, ReasonChips } from "@/components/stock/stock-ui";
+import { CrossRefs } from "@/components/stock/cross-refs";
+import { Chip, Empty, ErrorNotice, Figures, Loading, NgcNumber, Notice, Reason, ReasonChips } from "@/components/stock/stock-ui";
 import { movementLabel, stockStatus } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -17,11 +18,14 @@ import {
 } from "@/components/stock/stock-queue";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 import { isStaleResponse, projectOnHand } from "@/lib/stock/offline-queue";
+import type { ShownRef } from "@/lib/stock/numbers";
 import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
 
 type Item = {
   id: string;
   name: string;
+  ngcNumber?: string;
+  crossRefs?: ShownRef[];
   partNumber: string;
   barcode: string;
   location: string;
@@ -297,6 +301,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
         <>
           <div className={action ? "stock-split stock-split-open" : "stock-split"}>
             <div className="stock-card stock-kpi">
+              <NgcNumber value={item.ngcNumber} large />
               <div className="stock-kpi-head">
                 <div>
                   <p className="stock-big">{shownQty}</p>
@@ -317,7 +322,6 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
               <Figures
                 rows={[
                   { label: "Shelf", value: item.location || "No shelf listed" },
-                  { label: "Part number", value: <PartNumber value={item.partNumber} /> },
                   { label: "Category", value: item.category || "No category" },
                   ...(item.unitCostLabel ? [{ label: "Cost", value: item.unitCostLabel }] : []),
                 ]}
@@ -371,6 +375,7 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
             ) : null}
             {actions}
           </div>
+          <CrossRefs itemId={item.id} refs={item.crossRefs ?? []} onSaved={load} />
           <section className="stock-section">
             <h2 className="stock-h2 stock-h2-rule">History</h2>
             {history.length === 0 ? <Empty title="No changes yet.">Receive, use, or count this item to start the history.</Empty> : null}
@@ -381,9 +386,11 @@ export function StockItemPage({ id, startAction }: { id: string; startAction?: "
                     <p className="stock-strong">
                       {movementLabel(row.type)} · {row.actorName}
                     </p>
-                    <p className="stock-change">
-                      {row.qtyBefore} → {row.qtyAfter}
-                    </p>
+                    {row.type === "crossref" ? null : (
+                      <p className="stock-change">
+                        {row.qtyBefore} → {row.qtyAfter}
+                      </p>
+                    )}
                   </div>
                   <Reason reason={row.reason} jobNumber={row.jobNumber} />
                   <p className="stock-muted">{row.createdAtLabel}</p>

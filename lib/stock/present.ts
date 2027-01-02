@@ -1,4 +1,5 @@
 import { canSeeCosts, type StockItem, type StockMovement } from "@/lib/stock/schema";
+import { activeCrossRefs } from "@/lib/stock/numbers";
 import { formatCents, lineValueCents } from "@/lib/stock/money";
 import { formatChicago } from "@/lib/stock/time";
 
@@ -42,6 +43,7 @@ export function presentItem(item: StockItem, role: string | undefined): PublicSt
   const showCost = canSeeCosts(role);
   return {
     ...item,
+    crossRefs: activeCrossRefs(item),
     unitCostCents: showCost ? item.unitCostCents : null,
     unitCostLabel: showCost ? formatCents(item.unitCostCents) : "",
     lineValueCents: showCost ? lineValueCents(item.qtyOnHand, item.unitCostCents) : null,

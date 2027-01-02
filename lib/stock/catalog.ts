@@ -1,6 +1,7 @@
 import {
   BARCODE_MAX,
   CATEGORY_MAX,
+  CROSS_REF_NOTE_MAX,
   JOB_MAX,
   LOCATION_MAX,
   MOVEMENT_KEEP,
@@ -16,6 +17,7 @@ import {
   parseOptionalQty,
   parseQty,
   stockIdError,
+  type CrossRef,
   type MovementType,
   type StockActor,
   type StockDocument,
@@ -24,6 +26,7 @@ import {
   type StockMovement,
 } from "@/lib/stock/schema";
 import { parseCostCents } from "@/lib/stock/money";
+import { activeCrossRefs, crossRefLabel, nextNgcNumber, ngcCounters, parseNgcNumber, samePartNumber, withCrossRefs } from "@/lib/stock/numbers";
 import { isLowStock, suggestedOrderQty } from "@/lib/stock/present";
 
 export type CatalogResult<T> = { ok: true; doc: StockDocument; value: T } | { ok: false; error: string; status?: number };
@@ -81,7 +84,12 @@ function movement(input: {
   };
 }
 
+export type CrossRefDraft = { vendor?: unknown; partNumber?: unknown; note?: unknown };
+
 export type ItemDraft = {
+  /** Only accepted when it equals the item's current number. */
+  ngcNumber?: unknown;
+  crossRefs?: unknown;
   kind?: unknown;
   name?: unknown;
   partNumber?: unknown;
@@ -148,11 +156,16 @@ export function createItem(
   idempotencyKey: string,
   now = Date.now(),
 ): CatalogResult<StockItem> {
+  if (draft.ngcNumber !== undefined && draft.ngcNumber !== "") {
+    return { ok: false, error: "NGC numbers are assigned automatically", status: 400 };
+  }
   const blank: StockItem = {
     id: createStockId(),
+    ngcNumber: "",
     kind: "part",
     name: "",
     partNumber: "",
+    crossRefs: [],
     barcode: "",
     location: "",
     category: "",
@@ -170,14 +183,26 @@ export function createItem(
   };
   const applied = applyDraft(blank, { ...draft, qtyOnHand: draft.qtyOnHand ?? 0 }, now);
   if (!applied.ok) return applied;
+  const { ngcNumber, counters } = nextNgcNumber(ngcCounters(doc), applied.item.kind);
+  const seeds: unknown[] = [
+    ...(applied.item.partNumber ? [{ vendor: applied.item.vendor, partNumber: applied.item.partNumber }] : []),
+    ...(Array.isArray(draft.crossRefs) ? draft.crossRefs : []),
+  ];
+  const refs: CrossRef[] = [];
+  for (const seed of seeds) {
+    const fields = readCrossRef(seed && typeof seed === "object" ? (seed as CrossRefDraft) : {}, null, refs);
+    if (!fields.ok) return fields;
+    refs.push({ id: createStockId(), ...fields.value, createdAt: now, updatedAt: now, deletedAt: null });
+  }
+  const item = withCrossRefs({ ...applied.item, ngcNumber }, refs);
   const nextDoc = bump(
     appendMovement(
-      { ...doc, items: [...doc.items, applied.item] },
+      { ...doc, ngcCounters: counters, items: [...doc.items, item] },
       movement({
-        item: applied.item,
+        item,
         type: "create",
         qtyBefore: 0,
-        qtyAfter: applied.item.qtyOnHand,
+        qtyAfter: item.qtyOnHand,
         actor,
         reason: "Created item",
         idempotencyKey,
@@ -186,7 +211,7 @@ export function createItem(
     ),
     now,
   );
-  return { ok: true, doc: nextDoc, value: applied.item };
+  return { ok: true, doc: nextDoc, value: item };
 }
 
 export function editItem(
@@ -201,15 +226,28 @@ export function editItem(
   if (idError) return { ok: false, error: idError, status: 400 };
   const current = liveItem(doc, id);
   if (!current) return { ok: false, error: "Item not found", status: 404 };
-  const { qtyOnHand: _ignored, ...safe } = draft;
+  if (draft.ngcNumber !== undefined && draft.ngcNumber !== current.ngcNumber) {
+    return { ok: false, error: "An NGC number cannot be changed", status: 400 };
+  }
+  const { qtyOnHand: _ignored, partNumber, ...safe } = draft;
   void _ignored;
   const applied = applyDraft(current, safe, now);
   if (!applied.ok) return applied;
+  // The legacy field can add a vendor number. It never replaces or removes one.
+  const legacy = clipText(partNumber, PART_NUMBER_MAX);
+  let base = doc;
+  let item = applied.item;
+  if (legacy && !activeCrossRefs(current).some((ref) => samePartNumber(ref.partNumber, legacy))) {
+    const added = addCrossRef(replaceItem(doc, item), id, { vendor: item.vendor, partNumber: legacy }, actor, idempotencyKey, now);
+    if (!added.ok) return added;
+    base = { ...added.doc, revision: doc.revision };
+    item = added.value.item;
+  }
   const nextDoc = bump(
     appendMovement(
-      replaceItem(doc, applied.item),
+      replaceItem(base, item),
       movement({
-        item: applied.item,
+        item,
         type: "edit",
         qtyBefore: current.qtyOnHand,
         qtyAfter: current.qtyOnHand,
@@ -221,7 +259,83 @@ export function editItem(
     ),
     now,
   );
-  return { ok: true, doc: nextDoc, value: applied.item };
+  return { ok: true, doc: nextDoc, value: item };
+}
+
+type CrossRefFields = Pick<CrossRef, "vendor" | "partNumber" | "note">;
+type CrossRefResult = CatalogResult<{ item: StockItem; crossRef: CrossRef; movement: StockMovement }>;
+
+function readCrossRef(
+  draft: CrossRefDraft,
+  current: CrossRef | null,
+  others: CrossRef[],
+): { ok: true; value: CrossRefFields } | { ok: false; error: string; status: number } {
+  const pick = (field: keyof CrossRefFields, max: number) => (draft[field] !== undefined ? clipText(draft[field], max) : (current?.[field] ?? ""));
+  const value = { vendor: pick("vendor", VENDOR_MAX), partNumber: pick("partNumber", PART_NUMBER_MAX), note: pick("note", CROSS_REF_NOTE_MAX) };
+  if (!value.partNumber) return { ok: false, error: "Enter the vendor part number", status: 400 };
+  if (parseNgcNumber(value.partNumber)) return { ok: false, error: "That is an NGC number. Enter the vendor's part number.", status: 400 };
+  const clash = others.some(
+    (ref) => ref.deletedAt == null && ref.id !== current?.id && samePartNumber(ref.partNumber, value.partNumber) && samePartNumber(ref.vendor, value.vendor),
+  );
+  if (clash) return { ok: false, error: "This item already has that vendor part number", status: 409 };
+  return { ok: true, value };
+}
+
+function saveCrossRef(
+  doc: StockDocument,
+  item: StockItem,
+  crossRef: CrossRef,
+  reason: string,
+  actor: StockActor,
+  idempotencyKey: string,
+  now: number,
+): CrossRefResult {
+  const refs = item.crossRefs ?? [];
+  const next = refs.some((ref) => ref.id === crossRef.id) ? refs.map((ref) => (ref.id === crossRef.id ? crossRef : ref)) : [...refs, crossRef];
+  const updated = { ...withCrossRefs(item, next), updatedAt: now };
+  const row = movement({ item: updated, type: "crossref", qtyBefore: item.qtyOnHand, qtyAfter: item.qtyOnHand, actor, reason, idempotencyKey, now });
+  return { ok: true, doc: bump(appendMovement(replaceItem(doc, updated), row), now), value: { item: updated, crossRef, movement: row } };
+}
+
+export function addCrossRef(doc: StockDocument, id: string, draft: CrossRefDraft, actor: StockActor, idempotencyKey: string, now = Date.now()): CrossRefResult {
+  const item = liveItem(doc, id);
+  if (!item) return { ok: false, error: "Item not found", status: 404 };
+  const fields = readCrossRef(draft, null, item.crossRefs ?? []);
+  if (!fields.ok) return fields;
+  const ref: CrossRef = { id: createStockId(), ...fields.value, createdAt: now, updatedAt: now, deletedAt: null };
+  return saveCrossRef(doc, item, ref, `Added vendor number ${crossRefLabel(ref)}`, actor, idempotencyKey, now);
+}
+
+export function editCrossRef(
+  doc: StockDocument,
+  id: string,
+  refId: string,
+  draft: CrossRefDraft,
+  actor: StockActor,
+  idempotencyKey: string,
+  now = Date.now(),
+): CrossRefResult {
+  const item = liveItem(doc, id);
+  if (!item) return { ok: false, error: "Item not found", status: 404 };
+  const current = activeCrossRefs(item).find((ref) => ref.id === refId);
+  if (!current) return { ok: false, error: "That vendor number was removed", status: 404 };
+  const fields = readCrossRef(draft, current, item.crossRefs);
+  if (!fields.ok) return fields;
+  const { vendor, partNumber, note } = fields.value;
+  if (vendor === current.vendor && partNumber === current.partNumber && note === current.note) {
+    return { ok: false, error: "Nothing changed", status: 400 };
+  }
+  const ref: CrossRef = { ...current, ...fields.value, updatedAt: now };
+  return saveCrossRef(doc, item, ref, `Changed vendor number ${crossRefLabel(current)} to ${crossRefLabel(ref)}`, actor, idempotencyKey, now);
+}
+
+/** Soft delete. The entry stays in the document and in history. */
+export function removeCrossRef(doc: StockDocument, id: string, refId: string, actor: StockActor, idempotencyKey: string, now = Date.now()): CrossRefResult {
+  const item = liveItem(doc, id);
+  if (!item) return { ok: false, error: "Item not found", status: 404 };
+  const current = activeCrossRefs(item).find((ref) => ref.id === refId);
+  if (!current) return { ok: false, error: "That vendor number was already removed", status: 404 };
+  return saveCrossRef(doc, item, { ...current, updatedAt: now, deletedAt: now }, `Removed vendor number ${crossRefLabel(current)}`, actor, idempotencyKey, now);
 }
 
 export function softDeleteItem(
@@ -403,6 +517,7 @@ export function activeItems(doc: StockDocument): StockItem[] {
 
 export function listItems(doc: StockDocument, query: ListQuery = {}): StockItem[] {
   const needle = foldSearch(query.q ?? "");
+  const ngc = parseNgcNumber(needle);
   const location = (query.location ?? "").trim().toLowerCase();
   const category = (query.category ?? "").trim().toLowerCase();
   return activeItems(doc)
@@ -412,7 +527,9 @@ export function listItems(doc: StockDocument, query: ListQuery = {}): StockItem[
       if (category && item.category.trim().toLowerCase() !== category) return false;
       if (query.low && !isLowStock(item)) return false;
       if (!needle) return true;
-      return foldSearch([item.name, item.partNumber, item.barcode, item.location, item.vendor].join(" ")).includes(needle);
+      if (ngc && item.ngcNumber === ngc.number) return true;
+      const refs = activeCrossRefs(item).flatMap((ref) => [ref.partNumber, ref.vendor]);
+      return foldSearch([item.ngcNumber, item.name, item.partNumber, ...refs, item.barcode, item.location, item.vendor].join(" ")).includes(needle);
     })
     .sort((a, b) => {
       const loc = a.location.localeCompare(b.location, undefined, { sensitivity: "base" });
@@ -462,8 +579,16 @@ export function suggestItems(doc: StockDocument, query: string, kind?: StockKind
 export function findByBarcode(doc: StockDocument, barcode: string): StockItem[] {
   const needle = barcode.trim().toLowerCase();
   if (!needle) return [];
-  return activeItems(doc).filter(
-    (item) => item.barcode.trim().toLowerCase() === needle || item.partNumber.trim().toLowerCase() === needle,
+  const items = activeItems(doc);
+  // An NGC number names exactly one item.
+  const ngc = parseNgcNumber(needle);
+  const own = ngc ? items.filter((item) => item.ngcNumber === ngc.number) : [];
+  if (own.length > 0) return own;
+  return items.filter(
+    (item) =>
+      item.barcode.trim().toLowerCase() === needle ||
+      item.partNumber.trim().toLowerCase() === needle ||
+      activeCrossRefs(item).some((ref) => ref.partNumber.trim().toLowerCase() === needle),
   );
 }
 

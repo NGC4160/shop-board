@@ -1,21 +1,25 @@
+import { assignNgcNumbers, withCrossRefs } from "@/lib/stock/numbers";
 import {
   createStockId,
   emptyStockDocument,
+  type CrossRef,
   type StockDocument,
   type StockItem,
 } from "@/lib/stock/schema";
 
 function item(
-  partial: Omit<StockItem, "id" | "createdAt" | "updatedAt" | "deletedAt" | "qboItemId" | "photoUrl"> & {
+  partial: Omit<StockItem, "id" | "ngcNumber" | "crossRefs" | "createdAt" | "updatedAt" | "deletedAt" | "qboItemId" | "photoUrl"> & {
     id?: string;
   },
   now: number,
 ): StockItem {
   return {
     id: partial.id ?? createStockId(),
+    ngcNumber: "",
     kind: partial.kind,
     name: partial.name,
     partNumber: partial.partNumber,
+    crossRefs: [],
     barcode: partial.barcode,
     location: partial.location,
     category: partial.category,
@@ -32,6 +36,21 @@ function item(
     deletedAt: null,
   };
 }
+
+/** Made-up vendor numbers: [vendor, part number, note]. */
+const SAMPLE_REFS: Record<string, [string, string, string][]> = {
+  "sample-fuse-10a": [
+    ["Sample Electric", "SMP-FUSE-10", "OEM"],
+    ["Example Parts Co", "EX-4410", "Aftermarket"],
+  ],
+  "sample-obrien-cable": [["O'Brien Supply", "OB-48-CBL", ""]],
+  "sample-jose-filter": [["Sample Motors", "JS-AIR-1", ""]],
+  "sample-zero-solenoid": [
+    ["Sample Electric", "SMP-SOL-1", "OEM"],
+    ["Sample Electric", "SMP-SOL-0", "Superseded"],
+  ],
+  "sample-degreaser": [["Sample Warehouse", "SMP-DEG-1", ""]],
+};
 
 /** SAMPLE rows only. Never real shop counts. Used on local, preview, and tests. */
 export function sampleStockDocument(now = Date.now()): StockDocument {
@@ -145,12 +164,19 @@ export function sampleStockDocument(now = Date.now()): StockDocument {
       now,
     ),
   ];
-  return {
+  return assignNgcNumbers({
     ...emptyStockDocument(now),
     revision: 1,
-    items,
+    items: items.map((row) =>
+      withCrossRefs(
+        row,
+        (SAMPLE_REFS[row.id] ?? []).map(
+          ([vendor, partNumber, note], index): CrossRef => ({ id: `${row.id}-ref-${index + 1}`, vendor, partNumber, note, createdAt: now, updatedAt: now, deletedAt: null }),
+        ),
+      ),
+    ),
     settings: { blindCount: true, recountAbsDiff: 3, recountPctDiff: 0.25 },
-  };
+  });
 }
 
 export const SAMPLE_IMPORT_CSV = `Location,Item Description,Original Qty,New Count,Min Order,Min On-hand,Part Number,Vendor,Unit Landed Cost,Notes

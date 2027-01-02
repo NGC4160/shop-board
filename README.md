@@ -237,6 +237,8 @@ Phone and computer parts list for the shop. This is separate from `/inventory` a
 - Parts and shop supplies are separate lists. Anyone signed in can receive, use, count, and scan.
 - Costs show for admin, office, and service manager. Techs do not see costs.
 - Monthly count walks shelf by shelf, hides the expected number by default, and writes a dated snapshot. Parts value on that snapshot is the Phase 2 QuickBooks Inventory Asset comparison total. The app does not write to QuickBooks.
+- Every item gets a permanent NGC number when it is created or imported: `NGC-P-00001` for parts and `NGC-S-00001` for shop supplies. The counters live in the catalog document, so the compare-and-set write keeps them unique. Numbers are never changed or reused.
+- An item can carry any number of vendor part numbers. Anyone signed in can add, edit, or remove them, and each change is logged in history. Search and scan match the NGC number and every vendor number. Import reads the Part Number column as a vendor number and can match on an optional NGC Number column.
 - Admin import is preview-then-commit. Use SAMPLE CSV on preview. Do not import the live year-end sheet until Ryan says to.
 
 Storage is a **separate** Blob object from the parts board:
@@ -249,7 +251,7 @@ Never write stock test data to `ngc-parts-board.json`. Schema changes use forwar
 
 Local run: `npm install`, `npm run dev`, open [http://localhost:3000/stock](http://localhost:3000/stock). Tests: `npm test`.
 
-House style tokens live in `styles/ngc-theme.css` and the fonts in `styles/ngc-fonts.ts`. Only `/stock` uses them so far. Another tool adopts them by adding the `ngc-theme` class and `ngcFontVariables` to its root element. `lib/stock/screens.test.ts` compares rendered markup with `lib/stock/snapshots/`. After an intended change, run `UPDATE_SNAPSHOTS=1 npm test`.
+House style tokens live in `styles/ngc-theme.css` and the fonts in `styles/ngc-fonts.ts`. `/stock`, `/tech/login`, and `/tech/invite` use them so far. Another tool adopts them by adding the `ngc-theme` class and `ngcFontVariables` to its root element. `lib/stock/screens.test.ts` compares rendered markup with `lib/stock/snapshots/`. After an intended change, run `UPDATE_SNAPSHOTS=1 npm test`.
 
 ### Polling and storage limits
 

@@ -1,13 +1,14 @@
 "use client";
 
 import { Plus, Search, SearchX } from "lucide-react";
-import { Code, Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
+import { Code, Empty, ErrorNotice, ItemRow, Loading, NgcNumber, StatusChip } from "@/components/stock/stock-ui";
+import { rowVendorNumber, type NumberedItem } from "@/lib/stock/numbers";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
-type Item = {
+type Item = NumberedItem & {
   id: string;
   name: string;
   partNumber: string;
@@ -69,7 +70,7 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
     <StockShell title={title}>
       <div className="stock-filters">
         <label className="stock-field stock-filter-search">
-          <span className="stock-label">Search name or part number</span>
+          <span className="stock-label">Search name, NGC or vendor number</span>
           <span className="stock-search">
             <Search className="stock-search-icon" size={20} aria-hidden />
             <input
@@ -145,7 +146,8 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
               <thead>
                 <tr>
                   <th scope="col">Name</th>
-                  <th scope="col">Part #</th>
+                  <th scope="col">NGC #</th>
+                  <th scope="col">Vendor #</th>
                   <th scope="col">Location</th>
                   <th scope="col" className="num">
                     On hand
@@ -157,28 +159,37 @@ export function StockList({ kind, title }: { kind: "part" | "supply"; title: str
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <Link href={`/stock/items/${item.id}`} className="stock-link">
-                        {item.name}
-                      </Link>
-                    </td>
-                    <td>{item.partNumber ? <Code>{item.partNumber}</Code> : "—"}</td>
-                    <td>{item.location || "—"}</td>
-                    <td className="num stock-strong">{item.qtyOnHand}</td>
-                    <td>
-                      <StatusChip qty={item.qtyOnHand} low={item.lowStock} />
-                    </td>
-                    <td className="num">{item.unitCostLabel || "—"}</td>
-                  </tr>
-                ))}
+                {items.map((item) => {
+                  const vendor = rowVendorNumber(item, q);
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <Link href={`/stock/items/${item.id}`} className="stock-link">
+                          {item.name}
+                        </Link>
+                      </td>
+                      <td>
+                        <NgcNumber value={item.ngcNumber} />
+                      </td>
+                      <td>
+                        {vendor.partNumber ? <Code>{vendor.partNumber}</Code> : "—"}
+                        {vendor.more > 0 ? <span className="stock-muted">+{vendor.more} more</span> : null}
+                      </td>
+                      <td>{item.location || "—"}</td>
+                      <td className="num stock-strong">{item.qtyOnHand}</td>
+                      <td>
+                        <StatusChip qty={item.qtyOnHand} low={item.lowStock} />
+                      </td>
+                      <td className="num">{item.unitCostLabel || "—"}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className="stock-rows stock-rows-phone">
             {items.map((item) => (
-              <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} partNumber={item.partNumber} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
+              <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} numbers={item} query={q} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
                 <StatusChip qty={item.qtyOnHand} low={item.lowStock} extra={item.lowStock ? `order ${item.suggestedOrderQty}` : undefined} />
               </ItemRow>
             ))}

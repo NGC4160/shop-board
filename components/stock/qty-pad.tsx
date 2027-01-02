@@ -1,7 +1,13 @@
 "use client";
 
 import { Minus, Plus } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { focusInPlace } from "@/lib/stock/count-flow";
+
+/** Keeps focus, and so the phone keyboard, in the number field when a button is tapped. */
+export function keepFocus(event: MouseEvent) {
+  event.preventDefault();
+}
 
 export function QtyPad({
   value,
@@ -10,6 +16,7 @@ export function QtyPad({
   inputId,
   onEnter,
   focusKey,
+  steady = false,
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -17,6 +24,8 @@ export function QtyPad({
   inputId: string;
   onEnter?: () => void;
   focusKey?: string | number;
+  /** Never move the page on focus unless the field is offscreen. */
+  steady?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const current = Number(value);
@@ -24,10 +33,17 @@ export function QtyPad({
 
   useEffect(() => {
     const input = inputRef.current;
-    if (!input) return;
+    if (!input || steady) return;
     input.focus();
     input.select();
-  }, [focusKey, inputId]);
+  }, [focusKey, inputId, steady]);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (input && steady) focusInPlace(input, window, document.activeElement, input.closest("form"));
+  }, [focusKey, inputId, steady]);
+
+  const hold = steady ? keepFocus : undefined;
 
   return (
     <div className="stock-field">
@@ -35,7 +51,7 @@ export function QtyPad({
         {label}
       </label>
       <div className="stock-qty">
-        <button type="button" aria-label="Decrease quantity" className="stock-step" onClick={() => onChange(String(Math.max(0, safe - 1)))}>
+        <button type="button" aria-label="Decrease quantity" className="stock-step" onMouseDown={hold} onClick={() => onChange(String(Math.max(0, safe - 1)))}>
           <Minus size={24} strokeWidth={2.5} aria-hidden />
         </button>
         <input
@@ -43,6 +59,7 @@ export function QtyPad({
           id={inputId}
           inputMode="numeric"
           autoComplete="off"
+          enterKeyHint={steady ? "next" : undefined}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
@@ -53,7 +70,7 @@ export function QtyPad({
           }}
           className="stock-input stock-qty-input"
         />
-        <button type="button" aria-label="Increase quantity" className="stock-step" onClick={() => onChange(String(safe + 1))}>
+        <button type="button" aria-label="Increase quantity" className="stock-step" onMouseDown={hold} onClick={() => onChange(String(safe + 1))}>
           <Plus size={24} strokeWidth={2.5} aria-hidden />
         </button>
       </div>

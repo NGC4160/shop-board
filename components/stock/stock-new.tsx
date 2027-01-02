@@ -12,6 +12,7 @@ function NewForm() {
   const kind = params.get("kind") === "supply" ? "supply" : "part";
   const [name, setName] = useState("");
   const [partNumber, setPartNumber] = useState("");
+  const [vendor, setVendor] = useState("");
   const [location, setLocation] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,7 +26,7 @@ function NewForm() {
       const response = await fetch("/api/stock", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
-        body: JSON.stringify({ kind, name, partNumber, location, qtyOnHand: 0 }),
+        body: JSON.stringify({ kind, name, partNumber, vendor, location, qtyOnHand: 0 }),
       });
       const body = await response.json();
       if (!response.ok) {
@@ -47,9 +48,14 @@ function NewForm() {
           <span className="stock-label">Name</span>
           <input value={name} onChange={(event) => setName(event.target.value)} className="stock-input" autoComplete="off" />
         </label>
+        <p className="stock-muted">The next NGC number ({kind === "supply" ? "NGC-S-" : "NGC-P-"}…) is assigned when you save.</p>
         <label className="stock-field">
-          <span className="stock-label">Part number</span>
+          <span className="stock-label">Vendor part number (optional)</span>
           <input value={partNumber} onChange={(event) => setPartNumber(event.target.value)} className="stock-input stock-code-input" autoComplete="off" />
+        </label>
+        <label className="stock-field">
+          <span className="stock-label">Vendor (optional)</span>
+          <input value={vendor} onChange={(event) => setVendor(event.target.value)} className="stock-input" autoComplete="off" />
         </label>
         <label className="stock-field">
           <span className="stock-label">Shelf</span>

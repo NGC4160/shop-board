@@ -2,13 +2,14 @@
 
 import { ClipboardCheck, Hash, PackageMinus, PackagePlus, ScanBarcode, Search, SearchX, TriangleAlert } from "lucide-react";
 import { Empty, ErrorNotice, ItemRow, Loading, StatusChip } from "@/components/stock/stock-ui";
+import type { NumberedItem } from "@/lib/stock/numbers";
 import { lowStockHint, STOCK_APP_NAME } from "@/lib/stock/display";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StockShell } from "@/components/stock/stock-shell";
 import { useStockPoll } from "@/components/stock/use-stock-poll";
 
-type Item = {
+type Item = NumberedItem & {
   id: string;
   name: string;
   partNumber: string;
@@ -90,10 +91,10 @@ export function StockHome() {
         ))}
       </div>
       <label className="stock-field">
-        <span className="stock-label">Find by name or part number</span>
+        <span className="stock-label">Find by name, NGC or vendor number</span>
         <span className="stock-search">
           <Search className="stock-search-icon" size={20} aria-hidden />
-          <input type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Fuse, cable, José…" />
+          <input type="search" value={q} onChange={(event) => setQ(event.target.value)} className="stock-input" placeholder="Fuse, NGC-P-00001…" />
         </span>
       </label>
       {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
@@ -120,7 +121,7 @@ export function StockHome() {
       {items.length > 0 ? (
         <div className="stock-rows stock-rows-2">
           {items.map((item) => (
-            <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} partNumber={item.partNumber} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
+            <ItemRow key={item.id} href={`/stock/items/${item.id}`} name={item.name} numbers={item} query={q} detail={item.location || "No shelf listed"} qty={item.qtyOnHand}>
               <StatusChip qty={item.qtyOnHand} low={item.lowStock} />
             </ItemRow>
           ))}

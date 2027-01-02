@@ -1,19 +1,73 @@
 "use client";
 
-import { Chip, Empty, ErrorNotice, Figures, Loading, Notice, PartNumber } from "@/components/stock/stock-ui";
+import { Chip, Code, Empty, ErrorNotice, Figures, Loading, NgcNumber, Notice } from "@/components/stock/stock-ui";
 import { importStatus } from "@/lib/stock/display";
+import { UNKNOWN_VENDOR } from "@/lib/stock/numbers";
 import { formatCents } from "@/lib/stock/money";
 import { useState } from "react";
 import { StockShell, newIdempotencyKey } from "@/components/stock/stock-shell";
 import { SAMPLE_IMPORT_CSV, SAMPLE_SUPPLY_CSV } from "@/lib/stock/sample";
 
-type Diff = {
+export type Diff = {
+  ngcNumber?: string;
+  crossRef?: { vendor: string; partNumber: string; isNew: boolean } | null;
   action: string;
   reason: string;
   incoming: { name: string; qtyOnHand: number; location: string; partNumber?: string; unitCostCents?: number | null };
   changes: string[];
   errors?: string[];
 };
+
+export function ImportPreviewRows({ rows }: { rows: Diff[] }) {
+  return (
+    <>
+      <p className="stock-text">Each new item gets the next NGC number. The Part Number column is saved as a vendor number.</p>
+      <div className="stock-rows">
+        {rows.map((row, index) => {
+          const status = importStatus(row.action);
+          const changes = row.changes.filter((change) => change !== "create");
+          return (
+            <div key={`${row.incoming.name}-${index}`} className={`stock-card stock-entry${row.action === "invalid" ? " stock-card-err" : ""}`}>
+              <div className="stock-entry-head">
+                <p className="stock-strong">{row.incoming.name || `Row ${index + 1}`}</p>
+                <Chip tone={status.tone}>{status.label}</Chip>
+              </div>
+              {row.ngcNumber ? (
+                <p className="stock-numbers">
+                  <NgcNumber value={row.ngcNumber} />
+                  {row.action === "add" ? <span className="stock-muted">New NGC number</span> : null}
+                </p>
+              ) : null}
+              <p className="stock-muted">
+                {row.crossRef ? (
+                  <>
+                    {row.crossRef.isNew ? "Adds vendor number " : "Vendor number "}
+                    <Code>{row.crossRef.partNumber}</Code>
+                    {row.crossRef.isNew ? ` · ${row.crossRef.vendor || UNKNOWN_VENDOR}` : ""}
+                  </>
+                ) : row.incoming.partNumber ? (
+                  <Code>{row.incoming.partNumber}</Code>
+                ) : (
+                  "No vendor number"
+                )}
+              </p>
+              <p className="stock-muted">{row.incoming.location || "No location"}</p>
+              <Figures
+                across
+                rows={[
+                  { label: "Quantity", value: row.incoming.qtyOnHand },
+                  ...(row.incoming.unitCostCents != null ? [{ label: "Unit cost", value: formatCents(row.incoming.unitCostCents) }] : []),
+                ]}
+              />
+              {row.errors?.length ? <p className="stock-text stock-text-err">{row.errors.join(". ")}</p> : null}
+              {changes.length ? <p className="stock-text">Changes: {changes.join(", ")}</p> : null}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 export function StockImport() {
   const [kind, setKind] = useState<"part" | "supply">("part");
@@ -130,32 +184,7 @@ export function StockImport() {
         {preview && preview.length > 0 ? (
           <section className="stock-stack">
             <h2 className="stock-h2">Preview</h2>
-            <div className="stock-rows">
-              {preview.map((row, index) => {
-                const status = importStatus(row.action);
-                const changes = row.changes.filter((change) => change !== "create");
-                return (
-                  <div key={`${row.incoming.name}-${index}`} className={`stock-card stock-entry${row.action === "invalid" ? " stock-card-err" : ""}`}>
-                    <div className="stock-entry-head">
-                      <p className="stock-strong">{row.incoming.name || `Row ${index + 1}`}</p>
-                      <Chip tone={status.tone}>{status.label}</Chip>
-                    </div>
-                    <p className="stock-muted">
-                      <PartNumber value={row.incoming.partNumber} /> · {row.incoming.location || "No location"}
-                    </p>
-                    <Figures
-                      across
-                      rows={[
-                        { label: "Quantity", value: row.incoming.qtyOnHand },
-                        ...(row.incoming.unitCostCents != null ? [{ label: "Unit cost", value: formatCents(row.incoming.unitCostCents) }] : []),
-                      ]}
-                    />
-                    {row.errors?.length ? <p className="stock-text stock-text-err">{row.errors.join(". ")}</p> : null}
-                    {changes.length ? <p className="stock-text">Changes: {changes.join(", ")}</p> : null}
-                  </div>
-                );
-              })}
-            </div>
+            <ImportPreviewRows rows={preview} />
             <button type="button" disabled={busy || !valid} onClick={() => void commit()} className="stock-btn stock-btn-apply stock-btn-lg">
               {busy ? "Saving…" : valid ? "Commit this preview" : "Fix the red rows before commit"}
             </button>

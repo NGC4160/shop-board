@@ -1,0 +1,47 @@
+import { addCrossRef, editCrossRef, removeCrossRef } from "@/lib/stock/catalog";
+import { actorFrom, presentItem, presentMovement, readJson, requireStockPerson, withStockMutation } from "@/lib/stock/http";
+import { normalizeStockId } from "@/lib/stock/schema";
+
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+/** Anyone signed in may add, edit, or remove a vendor number. Each change is logged. */
+export async function POST(request: Request, ctx: Ctx) {
+  const person = requireStockPerson(request);
+  if (person instanceof Response) return person;
+  const id = normalizeStockId((await ctx.params).id);
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const { action, vendor, partNumber, note } = parsed.body;
+  const refId = normalizeStockId(parsed.body.refId);
+  return withStockMutation(
+    request,
+    person,
+    (doc, key) => {
+      const actor = actorFrom(person);
+      const draft = { vendor, partNumber, note };
+      const result =
+        action === "add"
+          ? addCrossRef(doc, id, draft, actor, key)
+          : action === "edit"
+            ? editCrossRef(doc, id, refId, draft, actor, key)
+            : action === "remove"
+              ? removeCrossRef(doc, id, refId, actor, key)
+              : ({ ok: false, error: "Unknown action", status: 400 } as const);
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        doc: result.doc,
+        body: {
+          ok: true,
+          item: presentItem(result.value.item, person.role),
+          crossRef: result.value.crossRef,
+          movement: presentMovement(result.value.movement, person.role),
+          revision: result.doc.revision,
+        },
+      };
+    },
+    parsed.body,
+  );
+}

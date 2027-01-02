@@ -64,14 +64,15 @@ export async function POST(request: Request) {
     const parsedCsv = parseInventoryCsv(csv, kind);
     if (!parsedCsv.ok) return stockJson({ ok: false, error: parsedCsv.error }, 400);
     const doc = await readStockForRequest(request);
+    const preview = previewImport(doc, parsedCsv.parsed);
     return stockJson({
       ok: true,
       source,
       kind,
       revision: doc.revision,
-      preview: previewImport(doc, parsedCsv.parsed),
+      preview,
       rowCount: parsedCsv.parsed.previewSeed.length,
-      valid: parsedCsv.parsed.valid,
+      valid: parsedCsv.parsed.valid && preview.every((row) => row.action !== "invalid"),
       unknownHeaders: parsedCsv.parsed.unknownHeaders,
     });
   } catch (error) {

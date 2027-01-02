@@ -1,7 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Image from "next/image";
+import { PlainPage } from "@/components/stock/plain-page";
+import { ErrorNotice, Loading } from "@/components/stock/stock-ui";
 import { useRouter, useSearchParams } from "next/navigation";
 
 function InviteAccept() {
@@ -45,24 +46,21 @@ function InviteAccept() {
   }, [token, router]);
 
   return (
-    <div className="grid gap-3">
-      <Image
-        src="/brand/logo-color-transparent.png"
-        alt="Neighborhood Golf Carts"
-        width={80}
-        height={80}
-        className="h-20 w-20 object-contain"
-        priority
-      />
-      <h1 className="font-display text-3xl">Opening invite</h1>
-      <p className="mt-2 text-sm text-muted">{error || "Signing you in…"}</p>
-    </div>
+    <PlainPage title="Opening invite">
+      {error ? <ErrorNotice>{error}</ErrorNotice> : <Loading label="Signing you in…" rows={1} />}
+    </PlainPage>
   );
 }
 
 export default function TechInvitePage() {
   return (
-    <Suspense fallback={<p className="text-muted">Opening invite…</p>}>
+    <Suspense
+      fallback={
+        <div className="stock-frame stock-body stock-plain">
+          <Loading label="Opening invite…" rows={1} />
+        </div>
+      }
+    >
       <InviteAccept />
     </Suspense>
   );
