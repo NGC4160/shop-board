@@ -67,7 +67,7 @@ export type ThreadDocument = {
   threads: ManagerThread[];
 };
 
-export const GUARDRAIL_NOTE = "Customer sends, pricing and approvals still go through Ryan.";
+export const GUARDRAIL_NOTE = "Customer sends, pricing and approvals still go through management.";
 export const FRONT_DESK_TYPING_TTL_MS = 90_000;
 export const FRONT_DESK_TYPING_LABEL = "Front Desk is typing…";
 

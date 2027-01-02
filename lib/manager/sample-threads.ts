@@ -22,7 +22,7 @@ export function sampleThreadDocument(): ThreadDocument {
     messages: [
       {
         id: "sample-msg-1",
-        body: "SAMPLE: pack looks original. Can Front Desk confirm whether the customer wants the estimate conversation held until Ryan reviews?",
+        body: "SAMPLE: pack looks original. Can Front Desk confirm whether the customer wants the estimate conversation held until management reviews?",
         authorKind: "service_manager",
         authorName: "Service Manager",
         authorPersonId: "service-manager",
@@ -31,7 +31,7 @@ export function sampleThreadDocument(): ThreadDocument {
       },
       {
         id: "sample-msg-2",
-        body: "SAMPLE: Front Desk bot drafted a hold note. Office staff still needs Ryan before any customer send.",
+        body: "SAMPLE: Front Desk bot drafted a hold note. Office staff still needs management before any customer send.",
         authorKind: "front_desk_bot",
         authorName: "Front Desk bot",
         authorPersonId: null,
@@ -40,7 +40,7 @@ export function sampleThreadDocument(): ThreadDocument {
       },
       {
         id: "sample-msg-3",
-        body: "SAMPLE: Christine here. Holding the customer send. Please add the battery DOM photo when you have it.",
+        body: "SAMPLE: Holding the customer send. Please add the battery DOM photo when you have it.",
         authorKind: "office_staff",
         authorName: "Christine White",
         authorPersonId: "christine-white",
@@ -73,7 +73,7 @@ export function sampleThreadDocument(): ThreadDocument {
       },
       {
         id: "sample-msg-5",
-        body: "SAMPLE: Front Desk bot needs the service manager to confirm which option the shop recommends. Approvals stay with Ryan.",
+        body: "SAMPLE: Front Desk bot needs the service manager to confirm which option the shop recommends. Approvals stay with management.",
         authorKind: "front_desk_bot",
         authorName: "Front Desk bot",
         authorPersonId: null,

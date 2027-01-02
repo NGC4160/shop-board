@@ -69,7 +69,7 @@ function LoginForm() {
         />
         <h1 className="font-display mt-3 text-4xl leading-none text-white">Service sign-in</h1>
         <p className="mt-2 text-sm text-white">
-          Same invite sign-in as the tech app. Ryan or Christine issues a one-time link. No shared PIN.
+          Same invite sign-in as the tech app. Management issues a one-time link. No shared passwords.
         </p>
       </div>
       <form onSubmit={(event) => void requestLink(event)} className="flex flex-col gap-3">

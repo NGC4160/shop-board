@@ -143,7 +143,7 @@ export function StockImport() {
   return (
     <StockShell title="Import">
       <div className="stock-form stock-stack">
-        <p className="stock-intro">Preview first. Use SAMPLE rows on this preview. Do not paste the live year-end sheet until Ryan says to.</p>
+        <p className="stock-intro">Preview first. Use SAMPLE rows on this preview. Do not paste the live year-end sheet until management says to.</p>
         <div className="stock-segment" role="group" aria-label="Kind of list">
           <button type="button" aria-pressed={kind === "part"} className="stock-nav-link" onClick={() => choose("part")}>
             Parts

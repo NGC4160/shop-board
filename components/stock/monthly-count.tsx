@@ -141,7 +141,7 @@ export function MonthlyCountHome() {
           </div>
         ) : (
           <Empty title="No count is open." icon={ClipboardCheck}>
-            Ask Ryan or Christine to start this month’s count.
+            Ask an admin to start this month’s count.
           </Empty>
         )}
         <Link href="/stock/shelf-count" className="stock-link">

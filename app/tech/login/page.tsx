@@ -76,7 +76,7 @@ function LoginForm() {
   return (
     <PlainPage
       title={isStockPath(params.get("next")) ? `${STOCK_APP_NAME} sign-in` : "Tech sign-in"}
-      intro="Private app. Each person uses their own invite from Ryan or Christine. No shared PIN."
+      intro="Private app. Each person signs in with their own invite from management. No shared passwords."
     >
       <form onSubmit={(event) => void requestLink(event)} className="stock-card stock-stack">
         <div className="stock-field">

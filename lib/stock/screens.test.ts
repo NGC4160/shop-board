@@ -235,7 +235,7 @@ describe("sign-in pages", () => {
     assert.match(frame("/tech/invite"), /ngc-theme stock-app/);
     assert.match(frame("/tech/parts"), /tech-app/);
     const html = render(h(TechLoginPage), "/tech/login", "next=%2Fstock");
-    assert.match(html, /Private app\. Each person uses their own invite from Ryan or Christine\. No shared PIN\./);
+    assert.match(html, /Private app\. Each person signs in with their own invite from management\. No shared passwords\./);
     assert.match(html, /stock-btn-primary[^>]*>Continue</);
     matchesSnapshot("sign-in", html);
     assert.match(render(h(TechInvitePage), "/tech/invite"), /Invite token is missing\./);

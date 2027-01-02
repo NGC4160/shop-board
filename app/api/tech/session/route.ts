@@ -75,12 +75,12 @@ export async function POST(request: Request) {
       return Response.json({
         ok: true,
         sent: false,
-        message: "Ask Ryan or Christine for a one-time invite link. This deployment does not send email.",
+        message: "Ask management for a one-time invite link. This deployment does not send email.",
       });
     }
     const person = findPersonByEmail(body.email);
     if (!person) {
-      return Response.json({ ok: true, sent: false, message: "If that email is on the roster, ask Ryan for a fresh invite link." });
+      return Response.json({ ok: true, sent: false, message: "If that email is on the roster, ask management for a fresh invite link." });
     }
     const readOnly = readOnlyGuard();
     if (readOnly) return readOnly;
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     return Response.json({
       ok: true,
       sent: false,
-      message: "Invite created. This deployment does not send email yet — Ryan copies the link to the person.",
+      message: "Invite created. This deployment does not send email yet — an admin copies the link to the person.",
       link,
     });
   }
