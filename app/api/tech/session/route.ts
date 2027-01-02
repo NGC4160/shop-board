@@ -1,7 +1,8 @@
-import { findPersonByEmail, findPersonById, techRoster } from "@/lib/tech/roster";
+import { activePeople, findActive, findActiveByEmail, type PeopleDocument } from "@/lib/people/people";
+import { readPeople } from "@/lib/people/store";
 import { readOnlyGuard } from "@/lib/storage-mode";
 import { consumeInvite, issueInvite } from "@/lib/tech/invites";
-import { personFromRequest } from "@/lib/tech/request-auth";
+import { accessUnavailable, personFromRequest } from "@/lib/tech/request-auth";
 import {
   clearSessionCookieHeader,
   encodeTechSession,
@@ -16,7 +17,12 @@ function secureCookie(request: Request): boolean {
 }
 
 export async function GET(request: Request) {
-  const person = personFromRequest(request);
+  let person;
+  try {
+    person = await personFromRequest(request);
+  } catch (error) {
+    return accessUnavailable(error);
+  }
   const mock =
     process.env.TECH_APP_MOCK === "1" ||
     process.env.VERCEL_ENV === "preview" ||
@@ -24,13 +30,21 @@ export async function GET(request: Request) {
   return Response.json({
     ok: true,
     person: person
-      ? { id: person.id, name: person.name, role: person.role, hcpName: person.hcpName }
+      ? { id: person.id, name: person.name, role: person.role, hcpName: person.hcpName, permissions: person.permissions }
       : null,
     mock,
     roster: mock
-      ? techRoster().map((row) => ({ id: row.id, name: row.name, role: row.role, emailSet: Boolean(row.email) }))
+      ? activePeople(await readPeople()).map((row) => ({ id: row.id, name: row.name, role: row.role, emailSet: Boolean(row.email) }))
       : [],
   });
+}
+
+async function people(): Promise<PeopleDocument | Response> {
+  try {
+    return await readPeople();
+  } catch (error) {
+    return accessUnavailable(error);
+  }
 }
 
 export async function POST(request: Request) {
@@ -44,11 +58,14 @@ export async function POST(request: Request) {
   if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
 
   if (body.invite) {
+    // Read first, so a storage hiccup does not use up the link.
+    const doc = await people();
+    if (doc instanceof Response) return doc;
     const invite = await consumeInvite(body.invite);
     if (!invite) return Response.json({ ok: false, error: "This invite link has expired or was already used. Ask management for a new one." }, { status: 401 });
-    const person = findPersonById(invite.personId);
+    const person = findActive(doc, invite.personId);
     if (!person) return Response.json({ ok: false, error: "That person is not on the staff list." }, { status: 401 });
-    const token = encodeTechSession(person.id);
+    const token = encodeTechSession(person.id, Date.now(), process.env, person.sessionVersion);
     return new Response(JSON.stringify({ ok: true, person: { id: person.id, name: person.name, role: person.role } }), {
       status: 200,
       headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookieHeader(token, secureCookie(request)) },
@@ -61,9 +78,11 @@ export async function POST(request: Request) {
       process.env.VERCEL_ENV === "preview" ||
       (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "production"));
   if (allowMock && body.personId) {
-    const person = findPersonById(body.personId);
+    const doc = await people();
+    if (doc instanceof Response) return doc;
+    const person = findActive(doc, body.personId);
     if (!person) return Response.json({ ok: false, error: "That person is not on the staff list." }, { status: 401 });
-    const token = encodeTechSession(person.id);
+    const token = encodeTechSession(person.id, Date.now(), process.env, person.sessionVersion);
     return new Response(JSON.stringify({ ok: true, person: { id: person.id, name: person.name, role: person.role } }), {
       status: 200,
       headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookieHeader(token, secureCookie(request)) },
@@ -79,7 +98,9 @@ export async function POST(request: Request) {
         message: "Ask management for a one-time invite link. This app does not send email.",
       });
     }
-    const person = findPersonByEmail(body.email);
+    const doc = await people();
+    if (doc instanceof Response) return doc;
+    const person = findActiveByEmail(doc, body.email);
     if (!person) {
       return Response.json({ ok: true, sent: false, message: "If that email is on the roster, ask management for a fresh invite link." });
     }

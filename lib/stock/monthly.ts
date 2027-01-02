@@ -1,6 +1,7 @@
 import { chicagoParts } from "@/lib/chicago";
 import { countLines, countStock, logCountEdit } from "@/lib/stock/catalog";
 import { countsPerVendor, ensureLines, lineLabel, roundQty, vendorLines } from "@/lib/stock/numbers";
+import { isDays, MAX_DAYS } from "@/lib/stock/ordering";
 import { inventoryValue, lineValueCents } from "@/lib/stock/money";
 import {
   clipText,
@@ -268,7 +269,7 @@ export function sessionProgress(session: CountSession) {
   };
 }
 
-export function presentSession(session: CountSession, role: string | undefined, revealExpected: boolean) {
+export function presentSession(session: CountSession, role: unknown, revealExpected: boolean) {
   const showExpected = revealExpected || !session.blindCount;
   void role;
   return {
@@ -526,13 +527,19 @@ export function finishMonthlyCount(
 
 export function updateStockSettings(
   doc: StockDocument,
-  patch: { blindCount?: unknown; recountAbsDiff?: unknown; recountPctDiff?: unknown; perVendorCounts?: unknown },
+  patch: { blindCount?: unknown; recountAbsDiff?: unknown; recountPctDiff?: unknown; perVendorCounts?: unknown; leadTimeDays?: unknown; coverDays?: unknown },
   now = Date.now(),
 ): MonthlyResult<StockDocument["settings"]> {
   const settings = { ...doc.settings };
   if (typeof patch.blindCount === "boolean") settings.blindCount = patch.blindCount;
   // An open count keeps the mode it started with.
   if (typeof patch.perVendorCounts === "boolean") settings.perVendorCounts = patch.perVendorCounts;
+  for (const [field, label] of [["leadTimeDays", "Lead time"], ["coverDays", "Days of cover"]] as const) {
+    const value = patch[field];
+    if (value === undefined) continue;
+    if (!isDays(value)) return { ok: false, error: `${label} must be a whole number of days, 0 to ${MAX_DAYS}`, status: 400 };
+    settings[field] = value;
+  }
   if (typeof patch.recountAbsDiff === "number" && patch.recountAbsDiff >= 0) settings.recountAbsDiff = patch.recountAbsDiff;
   if (typeof patch.recountPctDiff === "number" && patch.recountPctDiff >= 0) settings.recountPctDiff = patch.recountPctDiff;
   return { ok: true, doc: bump({ ...doc, settings }, now), value: settings };

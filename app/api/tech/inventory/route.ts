@@ -4,7 +4,7 @@ import { loadTechStock, searchStock } from "@/lib/tech/inventory";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return person;
   const query = new URL(request.url).searchParams.get("q") ?? "";
   const stock = await loadTechStock();

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { sentChangesLabel, takeSentNotice, waitingCount, watchWaitingSaves } from "@/components/stock/stock-queue";
 import { StockOfflineWatch } from "@/components/stock/stock-offline-watch";
 import { Notice, StockFooter } from "@/components/stock/stock-ui";
+import type { PermissionSet } from "@/lib/people/permissions";
 import { STOCK_APP_NAME } from "@/lib/stock/display";
 
 const LINKS = [
@@ -25,7 +26,7 @@ export function StockShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [admin, setAdmin] = useState(false);
+  const [allowed, setAllowed] = useState<Partial<PermissionSet>>({});
   const [name, setName] = useState("");
   const [waiting, setWaiting] = useState(0);
   const [sent, setSent] = useState<{ text: string } | null>(null);
@@ -34,7 +35,7 @@ export function StockShell({
     void fetch("/api/tech/session")
       .then((response) => response.json())
       .then((body) => {
-        setAdmin(body.person?.role === "admin");
+        setAllowed(body.person?.permissions ?? {});
         setName(body.person?.name ?? "");
       })
       .catch(() => undefined);
@@ -113,9 +114,19 @@ export function StockShell({
           <Link href="/stock/history" className="stock-link">
             All history
           </Link>
-          {admin ? (
+          {allowed.importStock ? (
             <Link href="/stock/import" className="stock-link">
               Import a starting list
+            </Link>
+          ) : null}
+          {allowed.changeSettings ? (
+            <Link href="/stock/settings" className="stock-link">
+              Settings
+            </Link>
+          ) : null}
+          {allowed.managePeople ? (
+            <Link href="/stock/people" className="stock-link">
+              People
             </Link>
           ) : null}
         </div>

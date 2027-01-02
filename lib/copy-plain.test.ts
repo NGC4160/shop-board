@@ -48,10 +48,10 @@ describe("plain wording", () => {
   it("keeps developer wording off every screen and out of the messages they show", () => {
     const screens = [...list("app"), ...list("components")].filter((file) => file.endsWith(".tsx"));
     // Routes that only other programs call keep their technical messages.
-    const routes = ["app/api/stock", "app/api/tech", "app/api/manager"].flatMap(list).filter((file) => !/bootstrap|front-desk/.test(file));
+    const routes = ["app/api/stock", "app/api/tech", "app/api/manager", "app/api/people"].flatMap(list).filter((file) => !/bootstrap|front-desk/.test(file));
     const helpers = [
       ...list("lib/stock").filter((file) => !/migrations|store\.ts|sample|offline-ping/.test(file)),
-      "lib/plain-copy.ts", "lib/hcp-client.ts", "lib/tech/hcp-adapter.ts", "lib/tech/approved-work.ts", "lib/tech/request-auth.ts",
+      "lib/plain-copy.ts", ...list("lib/people"), "lib/hcp-client.ts", "lib/tech/hcp-adapter.ts", "lib/tech/approved-work.ts", "lib/tech/request-auth.ts",
       "lib/manager/hcp-reads.ts", "lib/manager/request-auth.ts", "lib/manager/threads.ts", "lib/manager/thread-poll.ts",
     ];
     // A logged detail and an authorization scheme.

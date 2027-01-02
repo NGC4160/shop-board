@@ -1,7 +1,10 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { etagMatches } from "@/lib/doc-cache";
 import { readOnlyGuard } from "@/lib/storage-mode";
-import { requireAdmin, requirePerson } from "@/lib/tech/request-auth";
+import { can, type Permission } from "@/lib/people/permissions";
+import type { SignedIn } from "@/lib/people/people";
+import { requirePerson } from "@/lib/tech/request-auth";
 import { readCookie } from "@/lib/tech/session";
 import type { TechPerson } from "@/lib/tech/roster";
 import {
@@ -18,6 +21,7 @@ import {
 import { presentItem, presentMovement } from "@/lib/stock/present";
 import {
   canEditCatalog,
+  canSeeCosts,
   canImportStock,
   isStockKind,
   type StockActor,
@@ -108,12 +112,25 @@ export function actorFrom(person: TechPerson): StockActor {
   return { id: person.id, name: person.name, role: person.role };
 }
 
-export function requireStockPerson(request: Request): TechPerson | Response {
+export function requireStockPerson(request: Request): Promise<SignedIn | Response> {
   return requirePerson(request);
 }
 
-export function requireStockAdmin(request: Request): TechPerson | Response {
-  return requireAdmin(request);
+export const NOT_ALLOWED = "You do not have permission to do that. Ask an admin.";
+
+export async function requireStockPermission(request: Request, permission: Permission): Promise<SignedIn | Response> {
+  const person = await requirePerson(request);
+  if (person instanceof Response) return person;
+  return can(person, permission) ? person : stockJson({ ok: false, error: NOT_ALLOWED }, 403);
+}
+
+/** Drops cost fields sent by someone who cannot see costs. */
+export function allowedItemFields(person: SignedIn, body: Record<string, unknown>): Record<string, unknown> {
+  if (canSeeCosts(person)) return body;
+  const { unitCostCents: _cents, unitCost: _cost, ...rest } = body;
+  void _cents;
+  void _cost;
+  return rest;
 }
 
 export function storeUnavailable(): Response | null {
@@ -147,11 +164,12 @@ export async function readJson(request: Request): Promise<{ ok: true; body: Reco
 }
 
 export function listPayload(doc: StockDocument, person: TechPerson, query: ListQuery) {
-  const items = listItems(doc, query).map((item) => presentItem(item, person.role, countsPerVendor(doc)));
+  const plan = orderPlanner(doc);
+  const items = listItems(doc, query).map((item) => presentItem(item, person, countsPerVendor(doc), plan));
   const facets = catalogFacets(doc, query.kind);
   const suggestions =
     items.length === 0 && query.q
-      ? suggestItems(doc, query.q, query.kind).map((item) => presentItem(item, person.role, countsPerVendor(doc)))
+      ? suggestItems(doc, query.q, query.kind).map((item) => presentItem(item, person, countsPerVendor(doc), plan))
       : [];
   return {
     ok: true,
@@ -161,9 +179,9 @@ export function listPayload(doc: StockDocument, person: TechPerson, query: ListQ
     suggestions,
     locations: facets.locations,
     categories: facets.categories,
-    canSeeCosts: person.role === "admin" || person.role === "office" || person.role === "service_manager",
-    canImport: canImportStock(person.role),
-    canEditCatalog: canEditCatalog(person.role),
+    canSeeCosts: canSeeCosts(person),
+    canImport: canImportStock(person),
+    canEditCatalog: canEditCatalog(person),
     person: { id: person.id, name: person.name, role: person.role },
   };
 }

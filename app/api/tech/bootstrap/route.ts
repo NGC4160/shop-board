@@ -1,4 +1,6 @@
 import { authorizeTechBootstrap, bootstrapAdminForEmail, bootstrapSecrets } from "@/lib/tech/bootstrap";
+import { findActive } from "@/lib/people/people";
+import { readPeople } from "@/lib/people/store";
 import { readOnlyGuard } from "@/lib/storage-mode";
 import { issueFirstAdminInvite } from "@/lib/tech/invites";
 import { isTechSessionConfigured } from "@/lib/tech/session";
@@ -33,6 +35,11 @@ export async function POST(request: Request) {
       { ok: false, error: "Bootstrap is limited to an admin email" },
       { status: 403 },
     );
+  }
+
+  // Someone whose admin access was taken away cannot come back this way.
+  if (findActive(await readPeople(), person.id)?.role !== "admin") {
+    return Response.json({ ok: false, error: "Bootstrap is limited to an admin email" }, { status: 403 });
   }
 
   const issued = await issueFirstAdminInvite(person.id);

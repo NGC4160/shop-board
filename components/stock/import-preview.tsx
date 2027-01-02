@@ -2,7 +2,9 @@
 
 import { Pencil, Search, Undo2 } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CategoryPicker } from "@/components/stock/category-picker";
 import { Chip, Code, Empty, ErrorNotice, Figures, NgcNumber, Notice } from "@/components/stock/stock-ui";
+import { findCategory, type CategoryLists } from "@/lib/stock/category-list";
 import { importStatus } from "@/lib/stock/display";
 import {
   draftOrder,
@@ -21,6 +23,7 @@ import {
   type DraftFilter,
   type EditRow,
   type ImportTotals,
+  type NewCategory,
 } from "@/lib/stock/import-draft";
 import { formatCents } from "@/lib/stock/money";
 import { UNKNOWN_VENDOR } from "@/lib/stock/numbers";
@@ -83,7 +86,9 @@ function Mark({ field, row, checked, children }: { field: DraftField; row: EditR
   );
 }
 
-type CardProps = { row: EditRow; checked: CheckedRow; editing: boolean; handlers: RowHandlers };
+type CardProps = { row: EditRow; checked: CheckedRow; editing: boolean; handlers: RowHandlers; categories?: CategoryLists };
+
+const NO_LISTS: CategoryLists = { part: [], supply: [] };
 
 function ImportField({ field, row, checked, handlers, numeric, code, area }: Omit<CardProps, "editing"> & { field: Exclude<DraftField, "kind">; numeric?: boolean; code?: boolean; area?: boolean }) {
   const id = `imp-${row.id}-${field}`;
@@ -123,9 +128,38 @@ function ImportField({ field, row, checked, handlers, numeric, code, area }: Omi
   );
 }
 
-const SHOWN_FIELDS: DraftField[] = ["name", "location", "qty", "cost", "reorderAt", "minOrder", "vendor", "partNumber", "note"];
+const SHOWN_FIELDS: DraftField[] = ["name", "location", "qty", "cost", "reorderAt", "minOrder", "vendor", "partNumber", "note", "category"];
 
-function Card({ row, checked, editing, handlers }: CardProps) {
+function CategoryField({ row, checked, handlers, categories = NO_LISTS }: Omit<CardProps, "editing">) {
+  const id = `imp-${row.id}-category`;
+  const problem = checked.problems.find((entry) => entry.field === "category");
+  const change = checked.changes.find((entry) => entry.field === "category");
+  const edited = row.fields.category.trim() !== row.original.category.trim();
+  const onFile = checked.existing?.category ?? "";
+  const hint = problem?.message ?? (change ? `On file: ${change.before}` : edited ? `Edited. Was ${row.original.category.trim() || "blank"}` : "");
+  return (
+    <div className="stock-field">
+      <CategoryPicker
+        key={row.fields.kind}
+        id={id}
+        options={categories[row.fields.kind]}
+        value={row.fields.category}
+        onChange={(category) => handlers.onChange(row.id, { category })}
+        blankLabel={onFile ? `Keep ${onFile}` : undefined}
+        changed={Boolean(change) || edited}
+        describedBy={hint ? `${id}-help` : undefined}
+        saveWord="import"
+      />
+      {hint ? (
+        <p id={`${id}-help`} className={problem ? "stock-muted stock-text-err" : "stock-muted stock-hint-changed"}>
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Card({ row, checked, editing, handlers, categories = NO_LISTS }: CardProps) {
   const f = row.fields;
   const title = f.name.trim() || `Row ${row.row}`;
   const mark = (field: DraftField, children: ReactNode) => (
@@ -191,6 +225,7 @@ function Card({ row, checked, editing, handlers }: CardProps) {
         </div>
         {f.ngcNumber || row.original.ngcNumber ? field("ngcNumber", { code: true }) : null}
         {field("location")}
+        <CategoryField row={row} checked={checked} handlers={handlers} categories={categories} />
         <div className="stock-pair stock-pair-fields">
           {field("qty", { numeric: true })}
           {field("cost", { numeric: true })}
@@ -202,7 +237,6 @@ function Card({ row, checked, editing, handlers }: CardProps) {
         ) : null}
         {field("vendor")}
         {field("partNumber", { code: true })}
-        {f.category || row.original.category ? field("category") : null}
         {f.barcode || row.original.barcode ? field("barcode", { code: true }) : null}
         {field("note", { area: true })}
         <div className="stock-buttons">
@@ -230,6 +264,7 @@ function Card({ row, checked, editing, handlers }: CardProps) {
   const vendor = v?.vendor ?? f.vendor.trim();
   const location = v?.location ?? f.location.trim();
   const note = v?.note ?? f.note.trim();
+  const category = v?.category ?? f.category.trim();
   const extra = checked.changes.filter((change) => !SHOWN_FIELDS.includes(change.field));
   const figure = (field: DraftField, label: string, value: ReactNode) => {
     const change = checked.changes.find((entry) => entry.field === field);
@@ -276,6 +311,7 @@ function Card({ row, checked, editing, handlers }: CardProps) {
               )}
             </p>
             <p className="stock-muted">{mark("location", location || "No shelf")}</p>
+            {category ? <p className="stock-muted">Category: {mark("category", findCategory(categories[f.kind], category) ? category : `${category} (new)`)}</p> : null}
             <dl className="stock-import-figures">
               {figure("qty", "Quantity", num(v?.qty, f.qty))}
               {figure("cost", "Unit cost", cost)}
@@ -320,6 +356,7 @@ export const ImportCard = memo(
     a.row === b.row &&
     a.editing === b.editing &&
     a.handlers === b.handlers &&
+    a.categories === b.categories &&
     a.checked.existing === b.checked.existing &&
     JSON.stringify({ ...a.checked, existing: null }) === JSON.stringify({ ...b.checked, existing: null }),
 );
@@ -360,6 +397,31 @@ export function noCostNote(count: number): string {
   return count === 0 ? "" : `${plural(count, "row has", "rows have")} no unit cost and ${count === 1 ? "counts" : "count"} as $0.00.`;
 }
 
+export function NewCategories({ found, onDrop }: { found: NewCategory[]; onDrop: (category: NewCategory) => void }) {
+  if (found.length === 0) return null;
+  return (
+    <Notice tone="info" role="note">
+      <p className="stock-strong">{found.length === 1 ? "1 new category" : `${found.length} new categories`}</p>
+      <p>{found.length === 1 ? "It" : "They"} will be added to your category list when you import.</p>
+      <ul className="stock-stack-tight">
+        {found.map((entry) => (
+          <li key={`${entry.kind}-${entry.name}`} className="stock-new-category">
+            <span className="stock-row-main">
+              <span className="stock-strong">{entry.name}</span>
+              <span className="stock-num">
+                {entry.kind === "supply" ? "Shop supplies" : "Parts"} · {plural(entry.rows, "row")}
+              </span>
+            </span>
+            <button type="button" className="stock-btn stock-btn-secondary" aria-label={`Leave out ${entry.name}`} onClick={() => onDrop(entry)}>
+              Leave out
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  );
+}
+
 export function ImportPreview({
   rows,
   checked,
@@ -373,7 +435,13 @@ export function ImportPreview({
   onChange,
   onSkip,
   onRemove,
+  categories,
+  found = [],
+  onDropCategory,
 }: {
+  categories?: CategoryLists;
+  found?: NewCategory[];
+  onDropCategory?: (category: NewCategory) => void;
   rows: EditRow[];
   checked: CheckedRow[];
   totals: ImportTotals;
@@ -454,6 +522,7 @@ export function ImportPreview({
       </h2>
       <p className="stock-text">Tap a row to change it before importing. Each new item gets the next NGC number.</p>
       <FixBanner count={totals.invalid} onShow={filter === "invalid" && !query ? undefined : () => show("invalid", "")} />
+      {onDropCategory ? <NewCategories found={found} onDrop={onDropCategory} /> : null}
       <div className="stock-field">
         <label className="stock-label" htmlFor="import-search">
           Search this preview
@@ -501,7 +570,7 @@ export function ImportPreview({
         <div className="stock-rows stock-rows-2 stock-import-rows">
           {visible.slice(0, limit).map((id) => {
             const at = index.get(id)!;
-            return <ImportCard key={id} row={rows[at]!} checked={checked[at]!} editing={open?.id === id} handlers={handlers} />;
+            return <ImportCard key={id} row={rows[at]!} checked={checked[at]!} editing={open?.id === id} handlers={handlers} categories={categories} />;
           })}
         </div>
       )}

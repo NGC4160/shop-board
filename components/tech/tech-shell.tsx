@@ -62,7 +62,7 @@ export function TechShell({
           { href: "/tech/parts", label: "Parts" },
           { href: "/tech/sops", label: "SOPs" },
           { href: "/tech/training", label: "Training" },
-          ...(admin ? [{ href: "/tech/admin", label: "Admin" }] : []),
+          ...(admin ? [{ href: "/stock/people", label: "People" }] : []),
         ].map((link) => {
           const active = pathname === link.href || (link.href !== "/tech" && pathname.startsWith(`${link.href}/`));
           return (

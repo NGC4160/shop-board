@@ -1,4 +1,4 @@
-import { addCrossRef, countStock, createItem, editCrossRef, editItem } from "@/lib/stock/catalog";
+import { addCrossRef, countStock, createItem, editCrossRef, editItem, ensureCategory, settleCategories } from "@/lib/stock/catalog";
 import { DRAFT_HEADERS } from "@/lib/stock/import";
 import {
   checkDraft,
@@ -172,10 +172,14 @@ export function commitDraft(doc: StockDocument, rows: SentRow[], actor: StockAct
   if (totals.add + totals.update === 0) return { ok: false, status: 400, error: "There is nothing new to import." };
 
   let next = doc;
+  // Save today's lists first, so the suggested ones stay when an import adds to them.
+  for (const row of checked) if (row.values?.category && row.action !== "unchanged") next = settleCategories(next, row.values.kind, now);
   for (const [i, row] of checked.entries()) {
-    const v = row.values;
-    if (!v || row.action === "unchanged") continue;
+    if (!row.values || row.action === "unchanged") continue;
     const key = `${idempotencyKey}:${i}`;
+    const category = ensureCategory(next, row.values.kind, row.values.category, actor, `${key}:category`, now);
+    next = category.doc;
+    const v = { ...row.values, category: category.name };
     const details = {
       name: v.name,
       location: v.location,

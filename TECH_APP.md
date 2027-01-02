@@ -1,6 +1,6 @@
 # NGC Tech — Phase 1 through Phase 3
 
-Private phone app for Neighborhood Golf Carts technicians. It lives in this repo at **`/tech`** on the existing shop-board deploy (`ngc-shop-board.vercel.app`). That keeps one Vercel project, one Blob store, and a server-side path onto the secured `/api/parts` board. The public shop boards at `/`, `/parts`, `/inventory`, and `/wall` are unchanged.
+Private phone app for Neighborhood Golf Carts technicians. It lives in this repo at **`/tech`** on the existing shop-board deploy (`ngc-shop-board.vercel.app`). That keeps one Vercel project, one Blob store, and a server-side path onto the secured `/api/parts` board. The public shop boards at `/`, `/parts`, and `/wall` are unchanged.
 
 Housecall Pro stays the system of record. All HCP calls go through `lib/tech/hcp-adapter.ts` so a later Shopmaster backend can swap in.
 
@@ -45,7 +45,7 @@ To cut someone off, stop issuing invites and rotate `TECH_APP_SESSION_SECRET`.
 
 ## What Phase 1 does
 
-- **My jobs today** — assigned HCP jobs, complaint, Fred Tomaro notes, checklist view.
+- **My jobs today** — assigned HCP jobs, complaint, Fred Tomaro notes, checklist view. An **NGC Inventory** link opens `/stock`.
 - **Battery test** — pack and battery voltages, SG, IR, DOM. Flags 12-month DOM, 0.5 mΩ IR matched pack, and Handout thresholds. Writes a price-free note to the HCP job.
 - **Parts** — Actual Inventory name, bin, qty. **Pull from stock** when qty on hand is greater than 0 and the job's work or estimate is approved. Otherwise the button stays visible and disabled with a short reason. **Needs ordering** when the part is out of stock or not stocked, and only on jobs with approved work. Job card shows board ETAs.
 
@@ -150,7 +150,7 @@ Without HCP or Sheets keys, `/tech` runs on mock data so the screens can be test
 
 ## Phone install
 
-Open `/tech` in Safari or Chrome, sign in, then **Add to Home Screen**.
+Open `/tech` in Safari or Chrome, sign in, then **Add to Home Screen**. The home screen app keeps its own sign-in. When that runs out, copy a new invite link without opening it and paste it on the sign-in screen inside the app.
 
 ## Tests
 

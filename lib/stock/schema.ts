@@ -1,3 +1,5 @@
+import { can, type Viewer } from "@/lib/people/permissions";
+
 /**
  * Shop stock catalog — Phase 1 document schema.
  *
@@ -30,6 +32,7 @@ export const MOVEMENT_TYPES = [
   "edit",
   "crossref",
   "countedit",
+  "category",
   "delete",
   "undo",
 ] as const;
@@ -75,6 +78,10 @@ export type StockItem = {
   qtyOnHand: number;
   minOnHand: number | null;
   minOrderQty: number | null;
+  /** Days a delivery takes. Missing uses the shop default. */
+  leadTimeDays?: number | null;
+  /** Fixed stock level to order back up to. Missing works it out from use. */
+  orderUpTo?: number | null;
   /** Integer cents. Null when cost is unknown. Never a float dollar amount. */
   unitCostCents: number | null;
   photoUrl: string;
@@ -95,6 +102,8 @@ export type StockMovement = {
   qtyAfter: number;
   /** Vendor lines touched. qtyBefore and qtyAfter stay item totals. Missing on older entries. */
   lineChanges?: LineChange[];
+  /** Part of a change to many items. All history shows the one summary entry. */
+  grouped?: boolean;
   unitCostCents: number | null;
   jobNumber: string | null;
   reason: string;
@@ -127,6 +136,9 @@ export type StockSettings = {
   recountPctDiff: number;
   /** Count each vendor line separately. Off shows one combined count and keeps the line data. */
   perVendorCounts?: boolean;
+  /** Shop defaults for ordering. */
+  leadTimeDays?: number;
+  coverDays?: number;
 };
 
 export type CountSessionStatus = "open" | "paused" | "finished";
@@ -234,6 +246,9 @@ export type MonthSnapshot = {
   };
 };
 
+/** A category in the parts or shop supplies list. Removed entries keep a deletedAt. */
+export type StockCategory = { id: string; kind: StockKind; name: string; createdAt: number; updatedAt: number; deletedAt: number | null };
+
 export type StockDocument = {
   version: number;
   revision: number;
@@ -246,6 +261,8 @@ export type StockDocument = {
   settings: StockSettings;
   countSessions: CountSession[];
   snapshots: MonthSnapshot[];
+  /** Missing until the first category change. Categories on items count either way. */
+  categories?: StockCategory[];
 };
 
 export type StockActor = {
@@ -351,16 +368,16 @@ export function stockIdError(value: unknown): string | null {
   return null;
 }
 
-export function canSeeCosts(role: string | undefined): boolean {
-  return role === "admin" || role === "office" || role === "service_manager";
+export function canSeeCosts(viewer: Viewer): boolean {
+  return can(viewer, "seeCosts");
 }
 
-export function canImportStock(role: string | undefined): boolean {
-  return role === "admin";
+export function canImportStock(viewer: Viewer): boolean {
+  return can(viewer, "importStock");
 }
 
-export function canEditCatalog(role: string | undefined): boolean {
-  return role === "admin";
+export function canEditCatalog(viewer: Viewer): boolean {
+  return can(viewer, "editItems");
 }
 
 /** Anyone signed in may receive, use, count, search, and scan. */

@@ -1,0 +1,29 @@
+<div class="stock-field">
+<label class="stock-label" for="c" id="c-label">Category</label>
+<button id="c" type="button" class="stock-input stock-chooser" aria-expanded="true" aria-controls="c-list" aria-labelledby="c-label c-value">
+<span id="c-value">Brakes</span>
+<svg class="lucide lucide-chevron-down"/>
+</button>
+<div id="c-list" class="stock-choices" role="group" aria-labelledby="c-label">
+<ul>
+<li>
+<button type="button" class="stock-choice" aria-pressed="false">
+<span>No category</span>
+</button>
+</li>
+<li>
+<button type="button" class="stock-choice" aria-pressed="true">
+<span>Brakes</span>
+<svg class="lucide lucide-check"/>
+</button>
+</li>
+<li>
+<button type="button" class="stock-choice" aria-pressed="false">
+<span>Electrical</span>
+</button>
+</li>
+</ul>
+<button type="button" class="stock-choice stock-choice-new">
+<svg class="lucide lucide-plus"/>New category</button>
+</div>
+</div>

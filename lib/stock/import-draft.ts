@@ -1,3 +1,4 @@
+import { categoryKey, categoryLists, cleanCategory, findCategory, NO_CATEGORY, type CategoryLists } from "@/lib/stock/category-list";
 import { formatCents, lineValueCents } from "@/lib/stock/money";
 import { MAX_STARTING_QTY } from "@/lib/stock/new-item";
 import { activeCrossRefs, nextNgcNumber, ngcCounters, parseNgcNumber, roundQty, vendorLines } from "@/lib/stock/numbers";
@@ -23,8 +24,6 @@ import {
 export const IMPORT_ROWS_MAX = 2000;
 const COST_MAX_CENTS = 100_000_000;
 const RAW_MAX = 1000;
-
-export const SUPPLY_CATEGORY = "Shop supplies";
 
 /** Everything stays text while it is being edited. */
 export type DraftFields = {
@@ -107,11 +106,12 @@ export type KnownItem = {
   category: string;
 };
 
-export type KnownCatalog = { items: KnownItem[]; counters: NgcCounters };
+export type KnownCatalog = { items: KnownItem[]; counters: NgcCounters; categories?: CategoryLists };
 
 export function knownCatalog(doc: StockDocument): KnownCatalog {
   return {
     counters: ngcCounters(doc),
+    categories: categoryLists(doc),
     items: doc.items
       .filter((item) => item.deletedAt == null)
       .map((item) => ({
@@ -152,7 +152,7 @@ function plainNumber(raw: string): string | null {
   return /^(\d+(\.\d*)?|\.\d+)$/.test(text) ? text : null;
 }
 
-function readQty(raw: string, label: string): Parsed<number | null> {
+export function readQty(raw: string, label: string): Parsed<number | null> {
   if (!raw.trim()) return { ok: true, value: null };
   const text = plainNumber(raw);
   if (text == null) return { ok: false, error: `${label} must be a number, 0 or more. "${raw.trim().slice(0, 30)}" is not.` };
@@ -161,7 +161,7 @@ function readQty(raw: string, label: string): Parsed<number | null> {
   return { ok: true, value };
 }
 
-function readCost(raw: string): Parsed<number | null> {
+export function readCost(raw: string): Parsed<number | null> {
   if (!raw.trim()) return { ok: true, value: null };
   const text = plainNumber(raw.trim().replace(/^\$\s*/, ""));
   if (text == null) return { ok: false, error: `Unit cost must be a dollar amount, like 12.50. "${raw.trim().slice(0, 30)}" is not.` };
@@ -216,13 +216,13 @@ export type ImportTotals = { add: number; update: number; unchanged: number; ski
 
 export type ImportSummary = { added: number; updated: number; unchanged: number; skipped: number; partsCents: number; suppliesCents: number; totalCents: number; noCost: number };
 
-type Index = { byNgc: Map<string, KnownItem>; byPart: Map<string, KnownItem[]>; byName: Map<string, KnownItem> };
+type Index = { categories: CategoryLists; byNgc: Map<string, KnownItem>; byPart: Map<string, KnownItem[]>; byName: Map<string, KnownItem> };
 
 const partKey = (kind: string, partNumber: string) => `${kind}\n${fold(partNumber)}`;
 const nameKey = (kind: string, name: string, location: string) => `${kind}\n${fold(name)}\n${fold(location)}`;
 
 function indexCatalog(catalog: KnownCatalog): Index {
-  const index: Index = { byNgc: new Map(), byPart: new Map(), byName: new Map() };
+  const index: Index = { categories: catalog.categories ?? { part: [], supply: [] }, byNgc: new Map(), byPart: new Map(), byName: new Map() };
   for (const item of catalog.items) {
     if (item.ngcNumber) index.byNgc.set(item.ngcNumber, item);
     for (const ref of item.refs) {
@@ -339,6 +339,10 @@ function checkRow(row: DraftRow, index: Index): CheckedRow {
   const partNumber = text("partNumber");
   if (parseNgcNumber(partNumber)) problem("partNumber", "That is an NGC number. Enter the vendor's part number.");
 
+  const typedCategory = cleanCategory(f.category);
+  const category = typedCategory ? (findCategory(index.categories[f.kind], typedCategory) ?? typedCategory) : "";
+  if (categoryKey(category) === categoryKey(NO_CATEGORY)) problem("category", "Pick a different category, or leave it blank.");
+
   // A blank cell on a matched item keeps what is on file.
   const values: ImportValues = {
     kind: f.kind,
@@ -352,7 +356,7 @@ function checkRow(row: DraftRow, index: Index): CheckedRow {
     partNumber,
     note: text("note") || (existing?.note ?? ""),
     barcode: text("barcode") || (existing?.barcode ?? ""),
-    category: text("category") || (existing ? existing.category : f.kind === "supply" ? SUPPLY_CATEGORY : ""),
+    category: category || (existing?.category ?? ""),
   };
 
   let vendorChange: VendorChange = null;
@@ -380,7 +384,7 @@ function checkRow(row: DraftRow, index: Index): CheckedRow {
     if (vendorChange?.type === "add") diff("partNumber", existing.refs.map((r) => r.partNumber).filter(Boolean).join(", ") || "blank", `adds ${partNumber}`, true);
     diff("note", shown(existing.note), shown(values.note));
     diff("barcode", shown(existing.barcode), shown(values.barcode));
-    diff("category", shown(existing.category), shown(values.category));
+    diff("category", shown(existing.category), shown(values.category), categoryKey(existing.category) !== categoryKey(values.category));
   }
 
   if (problems.length > 0) return { ...base, action: "invalid", problems };
@@ -458,6 +462,28 @@ export function shortHash(text: string): string {
     b = Math.imul(b, 33) ^ code;
   }
   return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}-${text.length}`;
+}
+
+export type NewCategory = { kind: StockKind; name: string; rows: number };
+
+/** Category names in the list that inventory does not have yet. */
+export function newCategories(rows: readonly CheckedRow[], catalog: KnownCatalog): NewCategory[] {
+  const found = new Map<string, NewCategory>();
+  for (const row of rows) {
+    if (!row.values?.category || row.action === "unchanged") continue;
+    const { kind, category } = row.values;
+    if (findCategory(catalog.categories?.[kind] ?? [], category)) continue;
+    const key = `${kind}\n${categoryKey(category)}`;
+    const entry = found.get(key) ?? { kind, name: category, rows: 0 };
+    entry.rows += 1;
+    found.set(key, entry);
+  }
+  return [...found.values()];
+}
+
+/** Clears one category from every row that uses it. */
+export function withoutCategory<T extends DraftRow>(rows: readonly T[], kind: StockKind, name: string): T[] {
+  return rows.map((row) => (row.fields.kind === kind && categoryKey(row.fields.category) === categoryKey(name) ? { ...row, fields: { ...row.fields, category: "" } } : row));
 }
 
 /** What the person saw for one row. The server refuses to save anything else. */

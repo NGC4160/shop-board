@@ -1,3 +1,6 @@
+import { orderPlanner, orderSettings } from "@/lib/stock/ordering";
+import { can } from "@/lib/people/permissions";
+import { categoryLists } from "@/lib/stock/category-list";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { editItem, itemHistory, knownVendors, movementCanUndo, movementUndone, softDeleteItem } from "@/lib/stock/catalog";
 import {
@@ -6,7 +9,8 @@ import {
   presentMovement,
   stockRead,
   readJson,
-  requireStockAdmin,
+  allowedItemFields,
+  requireStockPermission,
   requireStockPerson,
   stockJson,
   storeUnavailable,
@@ -19,7 +23,7 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, ctx: Ctx) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
@@ -31,18 +35,22 @@ export async function GET(request: Request, ctx: Ctx) {
     return await stockRead(request, (doc) => {
       const item = doc.items.find((row) => row.id === id && row.deletedAt == null);
       if (!item) return stockJson({ ok: false, error: "Item not found" }, 404);
+      const order = orderPlanner(doc)(item);
       return stockJson({
         ok: true,
         revision: doc.revision,
-        item: presentItem(item, person.role, countsPerVendor(doc)),
+        item: presentItem(item, person, countsPerVendor(doc), () => order),
+        order: { why: order.why, suggestedReorderAt: order.suggestedReorderAt, defaultLeadTimeDays: orderSettings(doc.settings).leadTimeDays },
         vendors: countsPerVendor(doc) ? knownVendors(doc) : [],
         history: itemHistory(doc, id).map((row) => ({
-          ...presentMovement(row, person.role),
+          ...presentMovement(row, person),
           undone: movementUndone(doc, row.id),
           canUndo: movementCanUndo(doc, row),
         })),
-        canSeeCosts: person.role === "admin" || person.role === "office" || person.role === "service_manager",
-        canEditCatalog: person.role === "admin",
+        canSeeCosts: can(person, "seeCosts"),
+        canEditCatalog: can(person, "editItems"),
+        canEditVendors: can(person, "editVendors"),
+        categories: can(person, "editItems") ? categoryLists(doc)[item.kind] : [],
         person: { id: person.id, name: person.name, role: person.role },
       });
     });
@@ -53,7 +61,7 @@ export async function GET(request: Request, ctx: Ctx) {
 }
 
 export async function PATCH(request: Request, ctx: Ctx) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "editItems");
   if (person instanceof Response) return person;
   const { id: rawId } = await ctx.params;
   const parsed = await readJson(request);
@@ -62,12 +70,12 @@ export async function PATCH(request: Request, ctx: Ctx) {
     request,
     person,
     (doc, key) => {
-      const edited = editItem(doc, normalizeStockId(rawId), parsed.body, actorFrom(person), key);
+      const edited = editItem(doc, normalizeStockId(rawId), allowedItemFields(person, parsed.body), actorFrom(person), key);
       if (!edited.ok) return edited;
       return {
         ok: true,
         doc: edited.doc,
-        body: { ok: true, item: presentItem(edited.value, person.role, countsPerVendor(doc)), revision: edited.doc.revision },
+        body: { ok: true, item: presentItem(edited.value, person, countsPerVendor(doc), orderPlanner(doc)), revision: edited.doc.revision },
       };
     },
     parsed.body,
@@ -75,7 +83,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
 }
 
 export async function DELETE(request: Request, ctx: Ctx) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "editItems");
   if (person instanceof Response) return person;
   const { id: rawId } = await ctx.params;
   const raw = await request.text();
@@ -97,7 +105,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
       return {
         ok: true,
         doc: removed.doc,
-        body: { ok: true, item: presentItem(removed.value, person.role, countsPerVendor(doc)), revision: removed.doc.revision },
+        body: { ok: true, item: presentItem(removed.value, person, countsPerVendor(doc), orderPlanner(doc)), revision: removed.doc.revision },
       };
     },
     body,

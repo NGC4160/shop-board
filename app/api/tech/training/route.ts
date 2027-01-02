@@ -1,4 +1,6 @@
-import { isAdmin, techRoster } from "@/lib/tech/roster";
+import { activePeople } from "@/lib/people/people";
+import { readPeople } from "@/lib/people/store";
+import { isAdmin } from "@/lib/tech/roster";
 import { requireAdmin, requirePerson } from "@/lib/tech/request-auth";
 import { readOnlyGuard } from "@/lib/storage-mode";
 import { addSignOff, readTraining, readTrainingFor } from "@/lib/tech/training-store";
@@ -7,13 +9,13 @@ import { CERTIFICATIONS, TRAINER_LESSONS, TRAINER_MODULES } from "@/lib/tech/tra
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return person;
   if (new URL(request.url).searchParams.get("matrix") === "1") {
     if (!isAdmin(person)) {
       return Response.json({ ok: false, error: "Admin only" }, { status: 403 });
     }
-    const techs = techRoster().filter((row) => row.role === "tech");
+    const techs = activePeople(await readPeople()).filter((row) => row.role === "tech");
     const training = await readTrainingFor(techs.map((row) => row.id));
     const people = techs.map((row, index) => ({ id: row.id, name: row.name, training: training[index] }));
     return Response.json({
@@ -34,7 +36,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const admin = requireAdmin(request);
+  const admin = await requireAdmin(request);
   if (admin instanceof Response) return admin;
   const readOnly = readOnlyGuard();
   if (readOnly) return readOnly;

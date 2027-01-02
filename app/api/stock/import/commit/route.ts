@@ -1,13 +1,13 @@
 import { commitImport, parseInventoryCsv } from "@/lib/stock/import";
 import { commitDraft } from "@/lib/stock/import-commit";
 import { readSentRows, type KnownCatalog } from "@/lib/stock/import-draft";
-import { actorFrom, readJson, requireStockAdmin, withStockMutation } from "@/lib/stock/http";
+import { actorFrom, readJson, requireStockPermission, withStockMutation } from "@/lib/stock/http";
 import { isStockKind, type StockKind } from "@/lib/stock/schema";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const person = requireStockAdmin(request);
+  const person = await requireStockPermission(request, "importStock");
   if (person instanceof Response) return person;
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;

@@ -1,3 +1,4 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { undoMovement } from "@/lib/stock/catalog";
 import {
@@ -12,7 +13,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed.response;
@@ -28,8 +29,8 @@ export async function POST(request: Request) {
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person.role, countsPerVendor(doc)),
-          movement: presentMovement(result.value.movement, person.role),
+          item: presentItem(result.value.item, person, countsPerVendor(doc), orderPlanner(doc)),
+          movement: presentMovement(result.value.movement, person),
           revision: result.doc.revision,
         },
       };

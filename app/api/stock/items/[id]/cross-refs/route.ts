@@ -1,15 +1,16 @@
+import { orderPlanner } from "@/lib/stock/ordering";
 import { countsPerVendor } from "@/lib/stock/numbers";
 import { addCrossRef, editCrossRef, removeCrossRef } from "@/lib/stock/catalog";
-import { actorFrom, presentItem, presentMovement, readJson, requireStockPerson, withStockMutation } from "@/lib/stock/http";
+import { actorFrom, presentItem, presentMovement, readJson, requireStockPermission, withStockMutation } from "@/lib/stock/http";
 import { normalizeStockId } from "@/lib/stock/schema";
 
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Anyone signed in may add, edit, or remove a vendor number. Each change is logged. */
+/** Adds, edits, or removes a vendor number. Each change is logged. */
 export async function POST(request: Request, ctx: Ctx) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPermission(request, "editVendors");
   if (person instanceof Response) return person;
   const id = normalizeStockId((await ctx.params).id);
   const parsed = await readJson(request);
@@ -36,9 +37,9 @@ export async function POST(request: Request, ctx: Ctx) {
         doc: result.doc,
         body: {
           ok: true,
-          item: presentItem(result.value.item, person.role, countsPerVendor(doc)),
+          item: presentItem(result.value.item, person, countsPerVendor(doc), orderPlanner(doc)),
           crossRef: result.value.crossRef,
-          movement: presentMovement(result.value.movement, person.role),
+          movement: presentMovement(result.value.movement, person),
           revision: result.doc.revision,
         },
       };

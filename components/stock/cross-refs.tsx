@@ -17,7 +17,9 @@ export function CrossRefList({
   onEdit,
   onAskRemove,
   onRemove,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   refs: ShownRef[];
   busy?: boolean;
   confirming?: string | null;
@@ -53,7 +55,7 @@ export function CrossRefList({
                 </div>
               ) : null}
             </div>
-            {ref.isDefault ? null : confirming === ref.id ? (
+            {ref.isDefault || readOnly ? null : confirming === ref.id ? (
               <>
                 <p className="stock-text stock-text-warn">
                   Remove this vendor number? {ref.qty ? `Its ${ref.qty} on hand will move to ${heir ? lineLabel(heir) : "No vendor listed"}. ` : ""}History keeps a record.
@@ -84,7 +86,7 @@ export function CrossRefList({
   );
 }
 
-export function CrossRefs({ itemId, refs, perVendor = false, onSaved }: { itemId: string; refs: ShownRef[]; perVendor?: boolean; onSaved: () => Promise<void> }) {
+export function CrossRefs({ itemId, refs, perVendor = false, readOnly = false, onSaved }: { itemId: string; refs: ShownRef[]; perVendor?: boolean; readOnly?: boolean; onSaved: () => Promise<void> }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -191,6 +193,7 @@ export function CrossRefs({ itemId, refs, perVendor = false, onSaved }: { itemId
           {error ? <ErrorNotice>{error}</ErrorNotice> : null}
           <CrossRefList
             refs={refs}
+            readOnly={readOnly}
             busy={busy}
             confirming={confirming}
             onEdit={(ref) => open({ refId: ref.id, vendor: ref.vendor, partNumber: ref.partNumber, note: ref.note })}
@@ -201,10 +204,12 @@ export function CrossRefs({ itemId, refs, perVendor = false, onSaved }: { itemId
             }}
             onRemove={(ref) => void send({ action: "remove", refId: ref.id }, "Vendor number removed.")}
           />
-          <button type="button" className="stock-btn stock-btn-secondary stock-btn-add" onClick={() => open({ refId: null, vendor: "", partNumber: "", note: "" })}>
-            <Plus size={20} aria-hidden />
-            Add vendor number
-          </button>
+          {readOnly ? null : (
+            <button type="button" className="stock-btn stock-btn-secondary stock-btn-add" onClick={() => open({ refId: null, vendor: "", partNumber: "", note: "" })}>
+              <Plus size={20} aria-hidden />
+              Add vendor number
+            </button>
+          )}
         </>
       )}
     </section>

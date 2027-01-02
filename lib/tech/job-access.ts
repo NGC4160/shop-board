@@ -6,7 +6,7 @@ export async function requireAssignedJob(
   request: Request,
   jobNumber: string,
 ): Promise<{ person: TechPerson; job: TechJobDetail } | Response> {
-  const person = requirePerson(request);
+  const person = await requirePerson(request);
   if (person instanceof Response) return person;
   const result = await getTechJob(jobNumber);
   if (!result.ok) return Response.json(result, { status: 502 });

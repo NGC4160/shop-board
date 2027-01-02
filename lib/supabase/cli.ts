@@ -10,6 +10,7 @@ export const DOC_KEYS = {
   jobs: "ngc-tech-jobs.json",
   training: "ngc-tech-training.json",
   invites: "ngc-tech-invites.json",
+  people: "ngc-people.json",
   stock: "ngc-stock-catalog.json",
   testStock: "ngc-stock-catalog.preview.json",
 } as const;

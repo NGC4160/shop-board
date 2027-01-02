@@ -4,7 +4,7 @@ import { requireThreadPerson } from "@/lib/manager/request-auth";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requireThreadPerson(request);
+  const person = await requireThreadPerson(request);
   if (person instanceof Response) return person;
   const result = await listManagerJobs();
   if (!result.ok) return Response.json(result, { status: 502 });

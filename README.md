@@ -24,7 +24,7 @@ One dense table on one page. Rows are jobs. Columns are these fields, in this or
 Every floor field edits **inline**. There is no fat top chrome (no Add cart button, toolbar, stats cards, search, or chip filters), no cart / bay / notes / phone columns, and no details drawer. The thin top bar has **Timeframe** (board-level date filter) and **Sync**. New carts normally arrive from Housecall Pro morning sync. Press `N` to add one locally — it asks for customer + job # first; the row appears on the sheet only after both are valid.
 
 - **Parts board** at `/parts` — incoming parts and where they are going (separate shared store from jobs)
-- **Inventory** at `/inventory` — on-hand stock stored in that same parts document
+- **NGC Inventory** at `/stock` — the parts and shop supplies app
 - **Tech app** at `/tech` — private phone app for techs. Phases 1 through 3. See `TECH_APP.md`.
 - **Service manager** at `/manager` — mobile threads for the service manager to discuss open jobs and estimates with Front Desk. Office staff use `/office`. See below.
 - **Wall display** at `/wall` for the shop TV (read-only grouping by stage — not an editing board)
@@ -156,7 +156,7 @@ Edits debounce ~350ms into `PUT /api/board` (last write wins). `localStorage` re
 3. Open the same URL in browser profile B (or another device). Refresh, or tap **Sync**.
 4. Profile B should show the same board-only edit. Housecall Pro jobs/status/schedule still update from Sync as before.
 
-The top of each sheet switches **Aging** (`/`), **Parts** (`/parts`), and **Inventory** (`/inventory`). `/` is still the aging-carts spreadsheet.
+The top of each sheet switches **Aging** (`/`) and **Parts** (`/parts`), and links to **NGC Inventory** (`/stock`). `/` is still the aging-carts spreadsheet.
 
 ## Parts board (`/parts`)
 
@@ -220,17 +220,19 @@ Local `next dev` uses `.data/ngc-parts-board.json` (gitignored), next to the job
 
 The document is version 2: `parts` plus `inventory`. A v1 file with only `parts` still loads. A parts PUT that omits `inventory` does not clear stock. Unknown keys on the document and on each line are kept.
 
-### Inventory (`/inventory`)
+### Inventory records (`/api/inventory`)
+
+The old `/inventory` page is retired and redirects to `/stock`. The records and `/api/inventory` below are unchanged.
 
 On-hand stock is an `inventory` array in the **same** `ngc-parts-board.json` file, so a destination change and its stock link are one write. `GET /api/inventory` is open. Shop-floor edits use `PUT /api/inventory` (open, same updatedAt merge as parts; send `If-Match` with the document `updatedAt` for a 409 when that revision is stale). `POST` and `DELETE /api/inventory` use `Authorization: Bearer $PARTS_WRITE_TOKEN`. DELETE sets `deletedAt`; it does not drop the row.
 
-On any parts write, each line with `destinationType` Inventory that is not soft-deleted gets one inventory row keyed by `sourcePartLineId`. A new row copies the part description, vendor, and note (or the description when the note is empty), and leaves qty at 0 and part number, min qty, min order qty, and unit value blank. Later parts writes refresh the name, supplier, and description only. Qty, mins, unit value, and part number stay as inventory left them. Changing the line off Inventory, removing it, or soft-deleting it soft-deletes that link. One line maps to one item — mixed orders are not split here. The balance on the inventory page is qty × unit value, treating a blank unit value as 0.
+On any parts write, each line with `destinationType` Inventory that is not soft-deleted gets one inventory row keyed by `sourcePartLineId`. A new row copies the part description, vendor, and note (or the description when the note is empty), and leaves qty at 0 and part number, min qty, min order qty, and unit value blank. Later parts writes refresh the name, supplier, and description only. Qty, mins, unit value, and part number stay as inventory left them. Changing the line off Inventory, removing it, or soft-deleting it soft-deletes that link. One line maps to one item — mixed orders are not split here.
 
 Do not seed inventory from this app. Adding the live Inventory lines is a data step after deploy.
 
 ### NGC Inventory (`/stock`)
 
-Phone and computer parts list for the shop. This is separate from `/inventory` and from `GET /api/parts`. It lives at `/stock` and uses the same invite login as `/tech`.
+Phone and computer parts list for the shop. This is separate from `/api/inventory` and `GET /api/parts`. It lives at `/stock` and uses the same invite login as `/tech`.
 
 - Sign in at `/tech/login?next=/stock`. Local `next dev` can use the roster buttons.
 - An NGC Inventory button on the `/manager`, `/office`, and `/tech` home screens and on `/parts` opens it.
@@ -244,6 +246,8 @@ Phone and computer parts list for the shop. This is separate from `/inventory` a
 - Adding an item by hand takes an optional starting count, saved as its own history entry, and an optional reorder point.
 - Each vendor line has its own on-hand quantity, and the item's on-hand is their total. Items with no vendor number get one "No vendor listed" line. Receive, Use, Count, and the monthly count work per line. Low stock compares the total with the reorder point.
 - Receive and Count offer "+ New vendor" at the end of the vendor list. Done adds the line and records the quantity in one write (`newVendor: { vendor, partNumber, note }` on the receive and count routes). The same vendor and part number selects the existing line. The new line starts empty, so stock already on "No vendor listed" stays there.
+- Parts and shop supplies each have their own category list, managed at `/stock/categories` and stored in the catalog document. Categories already on items are always included. An empty parts list starts with ten suggestions. Renaming or removing a category updates every item in it, and each change is logged in history.
+- Suggested orders come from use over the last 90 days (`lib/stock/ordering.ts`). The target is the item's Order up to, or else the larger of Reorder at and daily use × (lead time + days of cover). Lead time (7) and cover (14) defaults are at `/stock/settings`. Items with under 30 days of history or no use fall back to ordering back up to Reorder at. The suggested reorder point is use during the lead time plus half again, and applies only when someone taps Apply.
 - During a monthly count, Change on the confirmation line reopens the entry just saved, and the Counted list below reopens any earlier one. Each change is logged in history.
 - **Switching back to one combined count:** an admin unticks "Count each vendor separately everywhere" on the Monthly count screen, or sends `PATCH /api/stock/settings` with `{"perVendorCounts": false}`. Screens then show and change one total per item. Line quantities stay in the data: additions go to the first line and removals come off the lines in order. Ticking it again brings the lines back. A monthly count keeps the mode it started in.
 - Admin import is preview, edit, then import. Every preview row can be edited, skipped, or removed. `lib/stock/import-draft.ts` holds the checks that the browser and `POST /api/stock/import/commit` (`{ confirm: true, rows }`) share. Blank cells on a matched item keep what is on file, and the server refuses the import if a matched item changed after the preview. Unfinished edits stay in the browser's local storage. Tab-separated text copied from a spreadsheet works too. The older `{ csv, kind, confirm: true }` body still works. Use SAMPLE CSV on preview. Do not import the live year-end sheet until Ryan says to.
@@ -270,7 +274,7 @@ Every repeating check in the browser goes through `lib/poller.ts`. It never runs
 | Stock waiting-save retries | 30 seconds, and once on reconnect |
 | No signal page (`/ping.txt`, a static file) | 30 seconds, and once on reconnect |
 | Manager and office thread view | 30 seconds |
-| Parts and inventory boards | 90 seconds |
+| Parts board | 90 seconds |
 | Housecall Pro morning sync check | 60 seconds |
 
 Stock reads reuse a per-instance copy for 60 seconds, and chat polls for 30 seconds. After that the copy is refreshed through the Blob CDN cache, so a change from another device can take a couple of minutes to appear. Writes always read the latest copy, and the browser that saved sees its own change right away. The old `/api/stock?revisionOnly=1` poll is answered without touching storage.
@@ -523,7 +527,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) (Aging Carts). Parts board: [http://localhost:3000/parts](http://localhost:3000/parts). Inventory: [http://localhost:3000/inventory](http://localhost:3000/inventory). Wall display: [http://localhost:3000/wall](http://localhost:3000/wall).
+Open [http://localhost:3000](http://localhost:3000) (Aging Carts). Parts board: [http://localhost:3000/parts](http://localhost:3000/parts). NGC Inventory: [http://localhost:3000/stock](http://localhost:3000/stock). Wall display: [http://localhost:3000/wall](http://localhost:3000/wall).
 
 ```bash
 npm run build
@@ -551,3 +555,14 @@ A `.vercel` folder in this repo should never point at CartScope.
 - Tailwind CSS
 - Shared persistence: Vercel Blob or Supabase Postgres (`/api/board`) plus a `localStorage` cache
 - Local `next dev` without Blob: `.data/ngc-shop-board.json` (gitignored)
+
+## People and permissions
+
+Admins manage staff at `/stock/people`. People, role permissions, and a log of every change live in the `ngc-people.json` document in Supabase.
+
+- Until the first change, the six people in `lib/tech/roster.ts` and their `TECH_APP_EMAIL_*` addresses are used. An empty document, or one with no active admin, falls back to those admins.
+- Every signed-in request checks this document, so a new role, a changed permission, or turned-off access applies on the next request. Turning access off also ends that person's sessions for good and withdraws unused invites.
+- At least one active admin always remains, and admins cannot remove their own access. Managing people is fixed to admins.
+- Permission defaults match the earlier fixed rules. Importing needs See costs, and running the monthly count needs See expected numbers.
+- On the older Blob storage the fixed list stays in use and cannot be edited.
+- The shareable export leaves out staff email addresses.

@@ -357,7 +357,7 @@ describe("stock and chat caching on Supabase", () => {
     const etag = first.headers.get("etag")!;
     assert.equal(etag, '"stock-10"');
     assert.equal((await poll(etag)).status, 304);
-    assert.equal(fake.reads().length, 1);
+    assert.equal(fake.reads().filter((call) => call.args.p_key === DOC_KEYS.stock).length, 1);
     assert.equal((await receive()).status, 200);
     const next = await poll(etag);
     assert.equal(next.status, 200);

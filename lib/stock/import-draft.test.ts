@@ -145,7 +145,7 @@ describe("saving edited rows", () => {
     assert.deepEqual(summary, { added: 1, updated: 1, unchanged: 0, skipped: 1, partsCents: 600, suppliesCents: 3030, totalCents: 3630, noCost: 0 });
     assert.equal(doc.revision, base.revision + 1);
     const made = doc.items.at(-1)!;
-    assert.deepEqual([made.ngcNumber, made.name, made.location, made.qtyOnHand, made.unitCostCents, made.minOnHand, made.minOrderQty, made.vendor, made.partNumber, made.note, made.category], ["NGC-S-00003", "Brake pad", "Z", 3, 1010, 1, 2, "New Co", "N-1", "hi", "Shop supplies"]);
+    assert.deepEqual([made.ngcNumber, made.name, made.location, made.qtyOnHand, made.unitCostCents, made.minOnHand, made.minOrderQty, made.vendor, made.partNumber, made.note, made.category], ["NGC-S-00003", "Brake pad", "Z", 3, 1010, 1, 2, "New Co", "N-1", "hi", ""]);
     const fuse = item(doc);
     assert.deepEqual([fuse.name, fuse.qtyOnHand, fuse.unitCostCents, fuse.vendor, fuse.crossRefs[0].vendor, fuse.barcode], ["10A fuse", 6, 100, "Other Co", "Other Co", "012345678905"]);
     assert.equal(vendorLines(fuse).reduce((n, line) => n + line.qty, 0), 6);

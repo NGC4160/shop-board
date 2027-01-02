@@ -12,6 +12,7 @@ import { useStockPoll } from "@/components/stock/use-stock-poll";
 export type LowRow = {
   suggestedOrderQty: number;
   orderFrom?: string | null;
+  why?: string;
   item: NumberedItem & { lines?: ShownRef[]; id: string; name: string; partNumber: string; qtyOnHand: number; location: string; lowStock: boolean; kind: string };
 };
 
@@ -40,9 +41,11 @@ export function LowStockSections({ rows }: { rows: LowRow[] }) {
                 >
                   <StatusChip qty={row.item.qtyOnHand} low={row.item.lowStock} />
                   <span className="stock-strong stock-num">
-                    Order {row.suggestedOrderQty}
-                    {row.orderFrom ? ` from ${row.orderFrom}` : ""}
+                    {row.suggestedOrderQty > 0 || !row.why ? `Order ${row.suggestedOrderQty}` : "No order suggested"}
+                    {row.orderFrom && (row.suggestedOrderQty > 0 || !row.why) ? ` from ${row.orderFrom}` : ""}
                   </span>
+                  {row.why ? <span className="stock-why">{row.why}</span> : null}
+                  {row.why && row.orderFrom && row.suggestedOrderQty <= 0 ? <span className="stock-muted stock-wide">Last received from {row.orderFrom}</span> : null}
                   <VendorBreakdown lines={row.item.lines} />
                 </ItemRow>
               ))}
@@ -87,7 +90,7 @@ export function StockLow() {
 
   return (
     <StockShell title="Low stock">
-      <p className="stock-intro">These are at or below the shelf minimum. The order number is the suggested buy.</p>
+      <p className="stock-intro">These are at or below their reorder point. Suggested orders are based on how fast each item is used.</p>
       {error ? <ErrorNotice onRetry={() => void load()}>{error}</ErrorNotice> : null}
       {loading ? <Loading label="Checking the shelves…" /> : null}
       {rows && !(error && rows.length === 0) ? <LowStockSections rows={rows} /> : null}

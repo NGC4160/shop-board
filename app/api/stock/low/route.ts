@@ -6,7 +6,7 @@ import { isStockKind, type StockKind } from "@/lib/stock/schema";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
@@ -15,11 +15,12 @@ export async function GET(request: Request) {
   try {
     return await stockRead(request, (doc) => {
       const perVendor = countsPerVendor(doc);
-      const recent = perVendor ? lastReceivedLines(doc) : null;
+      const recent = lastReceivedLines(doc);
       const rows = lowStockRows(doc, kind).map((row) => ({
-        item: presentItem(row.item, person.role, perVendor),
+        item: { ...presentItem(row.item, person, perVendor), suggestedOrderQty: row.suggestedOrderQty },
         suggestedOrderQty: row.suggestedOrderQty,
-        orderFrom: recent?.get(row.item.id)?.vendor ?? null,
+        why: row.why,
+        orderFrom: recent.get(row.item.id)?.vendor ?? null,
       }));
       return stockJson({ ok: true, revision: doc.revision, rows });
     });

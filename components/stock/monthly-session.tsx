@@ -49,6 +49,9 @@ export function MonthlyCountSession({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [admin, setAdmin] = useState(false);
+  const [canPeek, setCanPeek] = useState(false);
+  const [peek, setPeek] = useState(false);
+  const peeking = useRef(false);
   const [meId, setMeId] = useState("");
   const [message, setMessage] = useState("");
   const [lastSaved, setLastSaved] = useState<string | null>(null);
@@ -95,13 +98,14 @@ export function MonthlyCountSession({ id }: { id: string }) {
   const load = useCallback(async () => {
     try {
       const [sessionRes, meRes] = await Promise.all([
-        fetch(`/api/stock/count/${id}`, { cache: "no-store" }),
+        fetch(`/api/stock/count/${id}${peeking.current ? "?reveal=1" : ""}`, { cache: "no-store" }),
         fetch("/api/tech/session"),
       ]);
       const body = await sessionRes.json();
       const me = await meRes.json();
       const who = (me.person?.id ?? "") as string;
-      setAdmin(me.person?.role === "admin");
+      setAdmin(Boolean(body.canFinish));
+      setCanPeek(Boolean(body.canSeeExpected));
       setMeId(who);
       if (!sessionRes.ok) {
         hold();
@@ -160,7 +164,7 @@ export function MonthlyCountSession({ id }: { id: string }) {
     setBusy(true);
     setError("");
     try {
-      const response = await stockWrite(`/api/stock/count/${id}`, body, newIdempotencyKey());
+      const response = await stockWrite(`/api/stock/count/${id}`, peeking.current ? { ...body, reveal: true } : body, newIdempotencyKey());
       const payload = await response.json();
       hold();
       if (!response.ok) {
@@ -392,6 +396,20 @@ export function MonthlyCountSession({ id }: { id: string }) {
               </button>
             ) : null}
           </div>
+          {canPeek && session.blindCount && !review ? (
+            <label className="stock-check">
+              <input
+                type="checkbox"
+                checked={peek}
+                onChange={(event) => {
+                  peeking.current = event.target.checked;
+                  setPeek(event.target.checked);
+                  void load();
+                }}
+              />
+              Show expected numbers
+            </label>
+          ) : null}
           {admin && session.includeSupplies ? (
             <button
               type="button"

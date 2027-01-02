@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, ctx: Ctx) {
-  const person = requireStockPerson(request);
+  const person = await requireStockPerson(request);
   if (person instanceof Response) return person;
   const unavailable = storeUnavailable();
   if (unavailable) return unavailable;
@@ -17,7 +17,7 @@ export async function GET(request: Request, ctx: Ctx) {
   return stockRead(request, (doc) => {
     const snap = doc.snapshots.find((row) => row.id === normalizeStockId(id));
     if (!snap) return stockJson({ ok: false, error: "That month-end summary was not found" }, 404);
-    const showCost = canSeeCosts(person.role);
+    const showCost = canSeeCosts(person);
     const value = inventoryValue(snap.partsValueCents, snap.suppliesValueCents);
     const hidden = (cents: number) => (showCost ? cents : 0);
     return stockJson({

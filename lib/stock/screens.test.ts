@@ -21,7 +21,14 @@ import { PickItem } from "../../components/stock/pick-item";
 import { QtyPad } from "../../components/stock/qty-pad";
 import { StockHistory } from "../../components/stock/stock-history";
 import { StockHome } from "../../components/stock/stock-home";
-import { FixBanner, ImportCard, ImportPreview } from "../../components/stock/import-preview";
+import { PermissionsTable, PersonCard, PersonForm, StockPeople } from "../../components/stock/stock-people";
+import { resolveTable } from "../people/permissions.ts";
+import { ReorderHint } from "../../components/stock/reorder-hint";
+import { SettingsForm, StockSettings } from "../../components/stock/stock-settings";
+import { CategoryPicker } from "../../components/stock/category-picker";
+import { EditItemForm } from "../../components/stock/edit-item";
+import { CategoryList, StockCategories } from "../../components/stock/stock-categories";
+import { FixBanner, ImportCard, ImportPreview, NewCategories } from "../../components/stock/import-preview";
 import { ImportDone, StockImport } from "../../components/stock/stock-import";
 import { StockItemPage } from "../../components/stock/stock-item";
 import { StockList } from "../../components/stock/stock-list";
@@ -94,6 +101,9 @@ const SCREENS: [string, ReactElement, RegExp][] = [
   ["scan", h(StockScan), /Type the barcode/],
   ["new", h(StockNew), /Leave Starting count blank to start at 0\./],
   ["import", h(StockImport), /Nothing to review yet/],
+  ["categories", h(StockCategories), /Loading categories/],
+  ["people", h(StockPeople), /Loading people/],
+  ["settings", h(StockSettings), /Loading settings/],
 ];
 
 describe("stock screens", () => {
@@ -381,6 +391,97 @@ describe("vendor lines on screen", () => {
     const done = finishMonthlyCount(doc, started.value.id, actor, "f", 30);
     if (!done.ok) throw new Error(done.error);
     assert.match(render(h(VendorLineSummary, { lines: done.value.snapshot.lines[0].vendorLines! })), /3 counted/);
+  });
+});
+
+describe("smart ordering on screen", () => {
+  const fuse = presentItem(sampleStockDocument(0).items[0], "tech");
+  const hint = (canApply: boolean, current: number | null = 4, suggested: number | null = 6) => render(h(ReorderHint, { itemId: "i", suggested, current, canApply, onApplied: async () => undefined }));
+
+  it("explains each suggested order", () => {
+    const why = "Uses about 3 a week. Lead time 7 days. Order 10 to cover 3 weeks.";
+    const html = render(h(LowStockSections, { rows: [{ item: fuse, suggestedOrderQty: 10, orderFrom: "Acme", why }] }));
+    assert.match(html, /Order 10 from Acme/);
+    assert.ok(html.includes(why));
+    assert.match(render(h(LowStockSections, { rows: [{ item: fuse, suggestedOrderQty: 0, orderFrom: "Acme", why: "Enough." }] })), /No order suggested[\s\S]*Last received from Acme/);
+  });
+
+  it("offers Apply only to people who can edit", () => {
+    assert.match(hint(true), /Suggested reorder point: 6[\s\S]*Now 4\.[\s\S]*>Apply</);
+    assert.doesNotMatch(hint(false), /Apply/);
+    assert.equal(hint(true, 6), "");
+    assert.equal(hint(true, 4, null), "");
+    matchesSnapshot("reorder-hint", hint(true));
+  });
+
+  it("has shop ordering settings", () => {
+    const html = render(h(SettingsForm, { start: { leadTimeDays: 7, coverDays: 14, blindCount: true, perVendorCounts: true }, onSave: async () => "" }));
+    assert.match(html, /Default lead time \(days\)[\s\S]*value="7"[\s\S]*Days of cover[\s\S]*value="14"/);
+  });
+});
+
+describe("people on screen", () => {
+  const person = { id: "p1", name: "Pat Example", email: "pat@example.test", role: "tech" as const, hcpName: "", active: true, lastSignIn: "", inviteUntil: "" };
+  const card = (extra = {}) => render(h(PersonCard, { person, isMe: false, busy: false, confirming: false, invite: null, error: "", onEdit: noop, onInvite: noop, onAsk: noop, onAccess: noop, ...extra }));
+
+  it("offers invites, editing, and access changes", () => {
+    assert.match(card(), />Invite<[\s\S]*Edit[\s\S]*Turn off/);
+    assert.doesNotMatch(card({ isMe: true }), /Turn off/);
+    assert.match(card({ person: { ...person, lastSignIn: "1/2/2027" } }), /Last signed in 1\/2\/2027[\s\S]*>Re-invite</);
+    assert.match(card({ confirming: true }), /signed out right away[\s\S]*Yes, turn off/);
+    assert.match(card({ person: { ...person, active: false } }), /Access off[\s\S]*Turn access back on/);
+    assert.match(card({ invite: { id: "p1", link: "https://x.test/i", until: "soon" } }), /works once[\s\S]*Copy link/);
+    matchesSnapshot("person-card", card());
+  });
+
+  it("asks for the details of a new person", () => {
+    const html = render(h(PersonForm, { start: { name: "", email: "", role: "tech", hcpName: "" }, isNew: true, busy: false, error: "", onSave: noop, onCancel: noop }));
+    assert.match(html, /Name[\s\S]*Work email[\s\S]*Service manager[\s\S]*Housecall Pro name \(optional\)/);
+    matchesSnapshot("person-form", html);
+  });
+
+  it("shows a switch per role and locks managing people", () => {
+    const html = render(h(PermissionsTable, { table: resolveTable(), onFlip: noop }));
+    assert.match(html, /<input type="checkbox"[^>]*disabled=""[^>]*aria-label="Manage people for Admin" checked=""/);
+    assert.match(html, /aria-label="See costs and inventory value for Office" checked=""/);
+    assert.equal(html.match(/<table[\s\S]*/)![0].match(/role="switch"/g)?.length, 32);
+  });
+});
+
+describe("categories on screen", () => {
+  const options = ["Brakes", "Electrical"];
+  const rows = [{ name: "Brakes", count: 0 }, { name: "Electrical", count: 2 }];
+  const list = (open: { name: string; mode: "rename" | "remove"; to: string } | null) => render(h(CategoryList, { rows, open, busy: false, error: "", onOpen: noop, onRename: noop, onRemove: noop }));
+
+  it("offers the list and a new category", () => {
+    const closed = render(h(CategoryPicker, { id: "c", options, value: "brakes", onChange: noop }));
+    assert.match(closed, /aria-expanded="false"[\s\S]*>Brakes</);
+    assert.doesNotMatch(closed, /New category/);
+    const html = render(h(CategoryPicker, { id: "c", options, value: "brakes", onChange: noop, startOpen: true }));
+    assert.match(html, />No category<[\s\S]*aria-pressed="true"><span>Brakes<[\s\S]*Electrical[\s\S]*New category<\/button>/);
+    matchesSnapshot("category-picker", html);
+    assert.match(render(h(CategoryPicker, { id: "c", options, value: "Winches", onChange: noop })), /Winches \(new\)/);
+    assert.match(render(h(StockNew), "/stock/new"), /Category \(optional\)/);
+  });
+
+  it("edits an item's details", () => {
+    const item = presentItem(sampleStockDocument(0).items[0], "admin");
+    const form = (showCost: boolean) => render(h(EditItemForm, { item, categories: options, showCost, onSaved: async () => undefined, onCancel: noop }));
+    assert.match(form(true), /Edit details[\s\S]*edit-category[\s\S]*Unit cost[\s\S]*value="0.85"/);
+    assert.doesNotMatch(form(false), /Unit cost/);
+  });
+
+  it("lists, renames, and confirms removal", () => {
+    assert.match(list(null), /Brakes<\/p><span[^>]*>0 items[\s\S]*aria-label="Rename Brakes"[\s\S]*2 items/);
+    assert.match(list({ name: "Electrical", mode: "rename", to: "Wiring" }), /This renames it on 2 items/);
+    const confirm = list({ name: "Electrical", mode: "remove", to: "" });
+    assert.match(confirm, /Remove Electrical\? 2 items will move to No category\./);
+    matchesSnapshot("category-list", confirm);
+    assert.match(render(h(CategoryList, { rows: [], open: null, busy: false, error: "", onOpen: noop, onRename: noop, onRemove: noop })), /No categories yet/);
+  });
+
+  it("offers new categories found on import", () => {
+    assert.match(render(h(NewCategories, { found: [{ kind: "part", name: "Winches", rows: 3 }], onDrop: noop })), /1 new category[\s\S]*Winches[\s\S]*Parts · 3 rows[\s\S]*Leave out/);
   });
 });
 
