@@ -1,5 +1,8 @@
+import { findIdempotent } from "@/lib/stock/catalog";
 import { parseInventoryCsv, previewImport } from "@/lib/stock/import";
-import { readJson, readStockForRequest, requireStockAdmin, stockJson, storeUnavailable } from "@/lib/stock/http";
+import { readDraftRows } from "@/lib/stock/import-commit";
+import { knownCatalog } from "@/lib/stock/import-draft";
+import { readJson, readStockDocument, readStockForRequest, requireStockAdmin, stockJson, storeUnavailable } from "@/lib/stock/http";
 import { isStockKind, type StockKind } from "@/lib/stock/schema";
 import { googleAccessToken } from "@/lib/tech/google-auth";
 
@@ -49,6 +52,11 @@ export async function POST(request: Request) {
   let csv = typeof parsed.body.csv === "string" ? parsed.body.csv : "";
   const source = parsed.body.source === "sheet" ? "sheet" : "csv";
   try {
+    if (parsed.body.catalogOnly === true) {
+      const doc = await readStockDocument();
+      const done = typeof parsed.body.attempt === "string" ? (findIdempotent(doc, parsed.body.attempt)?.body as { summary?: unknown } | undefined) : undefined;
+      return stockJson({ ok: true, catalog: knownCatalog(doc), summary: done?.summary });
+    }
     if (source === "sheet") {
       const tab = kind === "supply" ? "Expendables" : "Actual Inventory";
       const fetched = await sheetCsv(tab);
@@ -61,6 +69,12 @@ export async function POST(request: Request) {
       csv = fetched;
     }
     if (!csv.trim()) return stockJson({ ok: false, error: "Paste a list first" }, 400);
+    if (parsed.body.editable === true) {
+      const catalog = knownCatalog(await readStockDocument());
+      const read = readDraftRows(csv, kind, catalog);
+      if (!read.ok) return stockJson({ ok: false, error: read.error }, 400);
+      return stockJson({ ok: true, owner: person.id, rows: read.rows, unknownHeaders: read.unknownHeaders, catalog });
+    }
     const parsedCsv = parseInventoryCsv(csv, kind);
     if (!parsedCsv.ok) return stockJson({ ok: false, error: parsedCsv.error }, 400);
     const doc = await readStockForRequest(request);

@@ -73,6 +73,8 @@ const KNOWN_HEADERS = new Set([
   "category",
 ]);
 
+export const DRAFT_HEADERS = { part: PART_HEADERS, ngc: NGC_HEADERS, known: KNOWN_HEADERS };
+
 function splitCsvLine(line: string): string[] {
   const cells: string[] = [];
   let current = "";

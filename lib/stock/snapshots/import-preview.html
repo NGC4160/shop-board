@@ -1,17 +1,35 @@
-<p class="stock-text">Each new item gets the next NGC number. The Part Number column is saved as a vendor number.</p>
-<div class="stock-rows">
-<div class="stock-card stock-entry">
+<section class="stock-stack" aria-labelledby="import-preview-title">
+<h2 id="import-preview-title" class="stock-h2">Preview</h2>
+<p class="stock-text">Tap a row to change it before importing. Each new item gets the next NGC number.</p>
+<div class="stock-field">
+<label class="stock-label" for="import-search">Search this preview</label>
+<span class="stock-search">
+<svg class="lucide lucide-search stock-search-icon"/>
+<input id="import-search" type="search" class="stock-input" placeholder="Name, shelf, vendor, number" autoComplete="off" value=""/>
+</span>
+</div>
+<div class="stock-chips stock-import-filters" role="group" aria-label="Show rows">
+<button type="button" aria-pressed="true">All <span class="stock-num">2</span>
+</button>
+<button type="button" aria-pressed="false">New <span class="stock-num">2</span>
+</button>
+</div>
+<div class="stock-rows stock-rows-2 stock-import-rows">
+<article class="stock-card stock-import-card" data-row="r1" aria-label="Row 1: SAMPLE imported brake pad">
+<div class="stock-import-body">
 <div class="stock-entry-head">
-<p class="stock-strong">SAMPLE imported brake pad</p>
+<p class="stock-muted stock-num">Row 1 · Part</p>
 <span class="stock-chip stock-chip-ok">Add</span>
 </div>
+<p class="stock-strong">SAMPLE imported brake pad</p>
 <p class="stock-numbers">
 <span class="stock-ngc">NGC-P-00005</span>
 <span class="stock-muted">New NGC number</span>
 </p>
-<p class="stock-muted">Adds vendor number <span class="stock-code">SMP-BRK-1</span> · Sample Brakes</p>
+<p class="stock-muted">
+<span class="stock-code">SMP-BRK-1</span> · Sample Brakes</p>
 <p class="stock-muted">Aisle 3 / Bay A / Level 1</p>
-<dl class="stock-figures stock-figures-across">
+<dl class="stock-import-figures">
 <div>
 <dt>Quantity</dt>
 <dd>7</dd>
@@ -20,20 +38,39 @@
 <dt>Unit cost</dt>
 <dd>$6.50</dd>
 </div>
-</dl>
+<div>
+<dt>Reorder at</dt>
+<dd>2</dd>
 </div>
-<div class="stock-card stock-entry">
+<div>
+<dt>Min order</dt>
+<dd>4</dd>
+</div>
+</dl>
+<p class="stock-muted">Test import only</p>
+</div>
+<div class="stock-dock stock-import-actions">
+<button type="button" class="stock-btn stock-btn-secondary" aria-label="Edit SAMPLE imported brake pad">
+<svg class="lucide lucide-pencil"/>Edit</button>
+<button type="button" class="stock-btn stock-btn-secondary" aria-label="Skip SAMPLE imported brake pad">Skip</button>
+<button type="button" class="stock-btn stock-btn-secondary" aria-label="Remove SAMPLE imported brake pad">Remove</button>
+</div>
+</article>
+<article class="stock-card stock-import-card" data-row="r2" aria-label="Row 2: O&#x27;Brien SAMPLE clip">
+<div class="stock-import-body">
 <div class="stock-entry-head">
-<p class="stock-strong">O&#x27;Brien SAMPLE clip</p>
+<p class="stock-muted stock-num">Row 2 · Part</p>
 <span class="stock-chip stock-chip-ok">Add</span>
 </div>
+<p class="stock-strong">O&#x27;Brien SAMPLE clip</p>
 <p class="stock-numbers">
 <span class="stock-ngc">NGC-P-00006</span>
 <span class="stock-muted">New NGC number</span>
 </p>
-<p class="stock-muted">Adds vendor number <span class="stock-code">OB-CLIP</span> · O&#x27;Brien Supply</p>
+<p class="stock-muted">
+<span class="stock-code">OB-CLIP</span> · O&#x27;Brien Supply</p>
 <p class="stock-muted">Aisle 3 / Bay A / Level 1</p>
-<dl class="stock-figures stock-figures-across">
+<dl class="stock-import-figures">
 <div>
 <dt>Quantity</dt>
 <dd>12</dd>
@@ -42,6 +79,55 @@
 <dt>Unit cost</dt>
 <dd>$0.40</dd>
 </div>
+<div>
+<dt>Reorder at</dt>
+<dd>4</dd>
+</div>
+<div>
+<dt>Min order</dt>
+<dd>10</dd>
+</div>
 </dl>
+<p class="stock-muted">Unicode import</p>
 </div>
+<div class="stock-dock stock-import-actions">
+<button type="button" class="stock-btn stock-btn-secondary" aria-label="Edit O&#x27;Brien SAMPLE clip">
+<svg class="lucide lucide-pencil"/>Edit</button>
+<button type="button" class="stock-btn stock-btn-secondary" aria-label="Skip O&#x27;Brien SAMPLE clip">Skip</button>
+<button type="button" class="stock-btn stock-btn-secondary" aria-label="Remove O&#x27;Brien SAMPLE clip">Remove</button>
 </div>
+</article>
+</div>
+<div class="stock-card stock-kpi stock-form">
+<h3 class="stock-h2">Import totals</h3>
+<dl class="stock-figures">
+<div>
+<dt>New items</dt>
+<dd>2</dd>
+</div>
+<div>
+<dt>Updates</dt>
+<dd>0</dd>
+</div>
+<div>
+<dt>Skipped</dt>
+<dd>0</dd>
+</div>
+</dl>
+<dl class="stock-figures">
+<div>
+<dt>Parts</dt>
+<dd>$50.30</dd>
+</div>
+<div>
+<dt>Shop supplies</dt>
+<dd>$0.00</dd>
+</div>
+<div class="stock-figure-strong">
+<dt>Total value</dt>
+<dd>$50.30</dd>
+</div>
+</dl>
+<button type="button" class="stock-btn stock-btn-apply stock-btn-lg">Import 2 rows</button>
+</div>
+</section>

@@ -21,7 +21,8 @@ import { PickItem } from "../../components/stock/pick-item";
 import { QtyPad } from "../../components/stock/qty-pad";
 import { StockHistory } from "../../components/stock/stock-history";
 import { StockHome } from "../../components/stock/stock-home";
-import { ImportPreviewRows, StockImport } from "../../components/stock/stock-import";
+import { FixBanner, ImportCard, ImportPreview } from "../../components/stock/import-preview";
+import { ImportDone, StockImport } from "../../components/stock/stock-import";
 import { StockItemPage } from "../../components/stock/stock-item";
 import { StockList } from "../../components/stock/stock-list";
 import { LowStockSections, StockLow, type LowRow } from "../../components/stock/stock-low";
@@ -31,7 +32,8 @@ import { Difference, Empty, ErrorNotice, Figures, ItemRow, Notice, Progress, Rea
 import { MovementLines, VendorBreakdown, VendorPicker } from "../../components/stock/vendor-lines";
 import { lowStockRows } from "./catalog.ts";
 import { importStatus, isStockPath, lowStockHint, movementLabel, plainReason, progressPercent, reasonParts, signedQty, stockStatus } from "./display.ts";
-import { parseInventoryCsv, previewImport } from "./import.ts";
+import { readDraftRows } from "./import-commit.ts";
+import { checkDraft, knownCatalog } from "./import-draft.ts";
 import { finishMonthlyCount, presentSession, recordMonthlyCount, startMonthlyCount } from "./monthly.ts";
 import { formatCents } from "./money.ts";
 import { EMPTY_NEW_VENDOR } from "./new-vendor.ts";
@@ -235,12 +237,77 @@ describe("NGC and vendor numbers on screen", () => {
   });
 
   it("previews assigned numbers on import", () => {
-    const parsed = parseInventoryCsv(SAMPLE_IMPORT_CSV, "part");
-    if (!parsed.ok) throw new Error(parsed.error);
-    const html = render(h(ImportPreviewRows, { rows: previewImport(sampleStockDocument(0), parsed.parsed) }));
+    const catalog = knownCatalog(sampleStockDocument(0));
+    const read = readDraftRows(SAMPLE_IMPORT_CSV, "part", catalog);
+    if (!read.ok) throw new Error(read.error);
+    const { rows, totals } = checkDraft(read.rows, catalog);
+    const html = render(h(ImportPreview, { rows: read.rows, checked: rows, totals, busy: false, blocked: false, error: "", removed: "", onUndoRemove: noop, onImport: noop, onChange: noop, onSkip: noop, onRemove: noop }));
     assert.match(html, /NGC-P-00005/);
-    assert.match(html, /Adds vendor number <span class="stock-code">SMP-BRK-1<\/span> · Sample Brakes/);
+    assert.match(html, /<span class="stock-code">SMP-BRK-1<\/span> · Sample Brakes/);
+    assert.match(html, />Import 2 rows</);
+    assert.match(html, /<dt>Total value<\/dt><dd>\$50\.30<\/dd>/);
     matchesSnapshot("import-preview", html);
+  });
+});
+
+describe("editable import preview", () => {
+  const catalog = knownCatalog(sampleStockDocument(0));
+  const csv = "Location,Item Description,New Count,Part Number,Vendor,Cost\nA,Pad,abc,P-1,Acme,2\nAisle 1 / Bay A / Level 2,SAMPLE 10A fuse,9,SMP-FUSE-10,Sample Electric,1.00\nB,Clip,3,C-1,Acme,\n";
+  const read = readDraftRows(csv, "part", catalog);
+  if (!read.ok) throw new Error(read.error);
+  const handlers = { onEdit: noop, onChange: noop, onSkip: noop, onRemove: noop };
+  const view = (rows = read.rows) => {
+    const checked = checkDraft(rows, catalog);
+    return { checked, html: render(h(ImportPreview, { rows, checked: checked.rows, totals: checked.totals, busy: false, blocked: false, error: "", removed: "", onUndoRemove: noop, onImport: noop, ...handlers })) };
+  };
+
+  it("puts rows with problems first and holds the import", () => {
+    const { html } = view([read.rows[2], read.rows[1], read.rows[0]]);
+    assert.match(html, /1 row needs a fix/);
+    assert.ok(html.indexOf('data-row="r1"') < html.indexOf('data-row="r3"'));
+    assert.match(html, /<button type="button" disabled=""[^>]*>1 row needs a fix</);
+    assert.match(render(h(FixBanner, { count: 3 })), /3 rows need a fix/);
+    assert.equal(render(h(FixBanner, { count: 0 })), "");
+  });
+
+  it("highlights changes and offers edit, skip, and remove", () => {
+    const { html } = view();
+    assert.match(html, /stock-figure-changed"><dt>Quantity<\/dt><dd>9<\/dd><dd class="stock-mark-was">was 4</);
+    assert.match(html, /<dd>\$1\.00<\/dd><dd class="stock-mark-was">was \$0\.85</);
+    for (const label of ["Edit Pad", "Skip Pad", "Remove Pad"]) assert.ok(html.includes(`aria-label="${label}"`));
+    const skipped = view([{ ...read.rows[0], skip: true }, read.rows[1]]).html;
+    assert.match(skipped, /aria-label="Include Pad"/);
+    assert.match(skipped, />Import 1 row</);
+  });
+
+  it("edits every field in place", () => {
+    const { checked } = view();
+    const bad = render(h(ImportCard, { row: read.rows[0], checked: checked.rows[0], editing: true, handlers }));
+    for (const label of ["Name", "Shelf", "Quantity", "Unit cost", "Reorder at", "Min order", "Vendor", "Vendor part number", "Notes"]) assert.ok(bad.includes(`>${label}</label>`), label);
+    assert.match(bad, /aria-invalid="true"[^>]*value="abc"/);
+    assert.match(bad, /Quantity must be a number/);
+    assert.match(bad, />Shop supply<\/button>/);
+    assert.match(bad, /Remove row/);
+    assert.doesNotMatch(bad, /Update it/);
+    const row = { ...read.rows[1], fields: { ...read.rows[1].fields, note: "Checked" } };
+    const matched = render(h(ImportCard, { row, checked: checkDraft([row], catalog).rows[0], editing: true, handlers }));
+    assert.match(matched, /aria-pressed="true"[^>]*>Update it<\/button><button[^>]*>Skip it</);
+    assert.match(matched, /On file: 4/);
+    assert.match(matched, /Undo edits/);
+    matchesSnapshot("import-edit", matched);
+  });
+
+  it("shows 30 rows at a time", () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({ ...read.rows[2], id: `m${i}`, row: i + 1, fields: { ...read.rows[2].fields, name: `N${i}`, partNumber: `M-${i}` } }));
+    const { html } = view(many);
+    assert.equal(html.match(/<article/g)?.length, 30);
+    assert.match(html, /Show 30 more \(170 left\)/);
+  });
+
+  it("summarizes a finished import in dollars", () => {
+    const html = render(h(ImportDone, { summary: { added: 5, updated: 2, unchanged: 0, skipped: 1, partsCents: 123456, suppliesCents: 500, totalCents: 123956, noCost: 1 }, onAgain: noop }));
+    assert.match(html, /<dt>Added<\/dt><dd>5<\/dd>[\s\S]*<dt>Updated<\/dt><dd>2<\/dd>[\s\S]*<dt>Skipped<\/dt><dd>1<\/dd>[\s\S]*\$1,239\.56/);
+    assert.match(html, /1 row has no unit cost/);
   });
 });
 
