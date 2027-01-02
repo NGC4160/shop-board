@@ -112,6 +112,7 @@ export function InventoryTable({ items, onChange }: InventoryTableProps) {
               <td className="border-b border-border px-1 py-1">
                 <QtyField
                   label="Unit value"
+                  money
                   value={item.unitValue}
                   allowBlank
                   onCommit={(unitValue) => onChange(item.id, { unitValue })}
@@ -189,15 +190,18 @@ function QtyField({
   value,
   allowBlank = false,
   low = false,
+  money = false,
   onCommit,
 }: {
   label: string;
   value: number | null;
   allowBlank?: boolean;
   low?: boolean;
+  money?: boolean;
   onCommit: (next: number | null) => void;
 }) {
-  const shown = value == null ? "" : String(value);
+  const show = (amount: number) => (money ? formatInventoryMoney(amount) : String(amount));
+  const shown = value == null ? "" : show(value);
   const [draft, setDraft] = useState(shown);
   const [seen, setSeen] = useState(shown);
   if (shown !== seen) {
@@ -206,7 +210,9 @@ function QtyField({
   }
 
   const commit = (raw: string) => {
-    const trimmed = raw.trim();
+    // Leaving the field untouched never rewrites a stored value.
+    if (money && raw === shown) return;
+    const trimmed = money ? raw.replace(/[$,\s]/g, "") : raw.trim();
     if (!trimmed) {
       if (allowBlank) {
         setDraft("");
@@ -222,7 +228,7 @@ function QtyField({
       setDraft(shown);
       return;
     }
-    setDraft(String(parsed));
+    setDraft(show(parsed));
     if (parsed !== value) onCommit(parsed);
   };
 

@@ -308,7 +308,7 @@ export function ShopApp() {
                 <p className="mt-2 text-sm text-muted">
                   New carts come from Housecall Pro morning sync. Tap Sync (or pull down) to
                   refresh, or press{" "}
-                  <kbd className="rounded-sm border border-border px-1">N</kbd> to add one locally.
+                  <kbd className="rounded-sm border border-border px-1">N</kbd> to add one.
                 </p>
               </>
             )}

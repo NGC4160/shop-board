@@ -10,7 +10,7 @@ export default function OfficeHomePage() {
     <ManagerShell title="Front desk" area="office">
       <GuardrailBanner />
       <p className="text-sm text-muted">
-        Office staff can read every thread and join it. The Front Desk bot uses the API, not this screen.
+        Office staff can read every thread and join it. The Front Desk bot replies in these threads too.
       </p>
       <NewThreadForm area="office" />
       <ThreadList area="office" />

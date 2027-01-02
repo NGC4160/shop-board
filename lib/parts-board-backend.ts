@@ -1,3 +1,6 @@
+import { getBlobText, inWriteScope, putBlob, usesBlob, usesSupabase, withWriteRetry } from "@/lib/blob-store";
+import { canonicalJson } from "@/lib/supabase/json";
+import { assertWritableStorage, isReadOnlyStorage, resolveStorageMode } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -11,17 +14,19 @@ export const SHARED_PARTS_BLOB_PATH = "ngc-parts-board.json";
 /** Rolling copy of the document from before the latest save. One object, not a history. */
 export const SHARED_PARTS_PRIOR_BLOB_PATH = "ngc-parts-board.prior.json";
 
-function hasBlobToken() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
-}
-
 /** Local `next dev` / tests: one JSON file so two browser profiles can share. */
 function shouldUseFileStore() {
-  return !hasBlobToken() && process.env.VERCEL !== "1";
+  const { kind } = resolveStorageMode();
+  if (kind === "preview" || kind === "readonly") return false;
+  return !usesBlob() && process.env.VERCEL !== "1";
 }
 
+/** False on a preview with no separate store, so browsers stay on their local copy. */
 export function isPartsStoreConfigured() {
-  return hasBlobToken() || shouldUseFileStore() || process.env.VERCEL === "1";
+  const { kind } = resolveStorageMode();
+  if (kind === "readonly") return false;
+  if (kind === "preview") return true;
+  return usesBlob() || shouldUseFileStore() || process.env.VERCEL === "1";
 }
 
 function filePath() {
@@ -58,7 +63,8 @@ function contentKey(doc: SharedPartsDocument | null): string {
   if (!doc) return "";
   const { updatedAt: _ignored, ...rest } = doc;
   void _ignored;
-  return JSON.stringify(rest);
+  // jsonb reorders keys, so compare Supabase copies in a fixed order.
+  return usesSupabase() ? canonicalJson(rest) : JSON.stringify(rest);
 }
 
 /** Test helper. */
@@ -68,25 +74,13 @@ export function resetSharedPartsDocumentCacheForTests() {
 }
 
 async function readBlobStore(): Promise<SharedPartsDocument | null> {
-  const { get } = await import("@vercel/blob");
-  const result = await get(SHARED_PARTS_BLOB_PATH, {
-    access: "private",
-    useCache: false,
-  });
-  if (!result || result.statusCode !== 200 || !result.stream) return null;
-  const text = await new Response(result.stream).text();
-  if (!text.trim()) return null;
+  const text = await getBlobText(SHARED_PARTS_BLOB_PATH);
+  if (text == null) return null;
   return parseSharedPartsDocument(JSON.parse(text));
 }
 
 async function writeBlobStore(doc: SharedPartsDocument): Promise<void> {
-  const { put } = await import("@vercel/blob");
-  await put(SHARED_PARTS_BLOB_PATH, JSON.stringify(doc), {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-  });
+  await putBlob(SHARED_PARTS_BLOB_PATH, JSON.stringify(doc));
 }
 
 /**
@@ -95,6 +89,7 @@ async function writeBlobStore(doc: SharedPartsDocument): Promise<void> {
  * `ngc-parts-board.prior.json`. No-op when there is no prior document.
  */
 export async function backupPriorDocument(current: SharedPartsDocument | null): Promise<void> {
+  assertWritableStorage();
   if (!current) return;
   const body = JSON.stringify(current);
   if (shouldUseFileStore()) {
@@ -103,13 +98,9 @@ export async function backupPriorDocument(current: SharedPartsDocument | null): 
     await writeFile(dest, body, "utf8");
     return;
   }
-  const { put } = await import("@vercel/blob");
-  await put(SHARED_PARTS_PRIOR_BLOB_PATH, body, {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-  });
+  // Supabase keeps earlier versions in its history table.
+  if (usesSupabase()) return;
+  await putBlob(SHARED_PARTS_PRIOR_BLOB_PATH, body);
 }
 
 let mutationTail: Promise<void> = Promise.resolve();
@@ -117,10 +108,12 @@ let mutationTail: Promise<void> = Promise.resolve();
 /**
  * Serialize parts and inventory mutations in this instance. Both write
  * `ngc-parts-board.json`, so a qty edit and a destination edit must not
- * read-modify-write over each other.
+ * read-modify-write over each other. On Supabase a write that lost a race with
+ * another instance runs again on fresh data.
  */
 export function enqueuePartsMutation<T>(task: () => Promise<T>): Promise<T> {
-  const run = mutationTail.then(task, task);
+  const attempt = () => withWriteRetry(task);
+  const run = mutationTail.then(attempt, attempt);
   mutationTail = run.then(
     () => undefined,
     () => undefined,
@@ -129,7 +122,14 @@ export function enqueuePartsMutation<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export async function readSharedParts(): Promise<SharedPartsDocument | null> {
+  if (isReadOnlyStorage()) return null;
   if (shouldUseFileStore()) return readFileStore();
+  if (inWriteScope()) {
+    // A write must start from the stored revision, not a cached one.
+    const doc = await readBlobStore();
+    cached = { doc, at: Date.now() };
+    return doc;
+  }
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.doc;
   if (!inflightRead) {
     inflightRead = readBlobStore()
@@ -145,6 +145,7 @@ export async function readSharedParts(): Promise<SharedPartsDocument | null> {
 }
 
 export async function writeSharedParts(doc: SharedPartsDocument): Promise<void> {
+  assertWritableStorage();
   if (shouldUseFileStore()) {
     const prior = await readFileStore();
     if (prior && contentKey(prior) === contentKey(doc)) return;
@@ -160,6 +161,11 @@ export async function writeSharedParts(doc: SharedPartsDocument): Promise<void> 
     return;
   }
   await backupPriorDocument(prior);
-  await writeBlobStore(doc);
+  try {
+    await writeBlobStore(doc);
+  } catch (error) {
+    if (usesSupabase()) cached = null;
+    throw error;
+  }
   cached = { doc, at: Date.now() };
 }

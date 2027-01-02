@@ -5,7 +5,9 @@ import {
   whenSharedBoardReady,
 } from "@/lib/board-store";
 import type { HcpOpenJob } from "@/lib/hcp";
+import { plainSyncError, plainSyncSkip } from "@/lib/hcp-sync-status";
 import { shouldRunHcpClientFetch } from "@/lib/hcp-merge";
+import { HCP_SYNC_CHECK_INTERVAL_MS, startPoller } from "@/lib/poller";
 
 export type ClientHcpSyncResult = {
   ok: boolean;
@@ -49,7 +51,7 @@ async function runHcpClientSync(force: boolean): Promise<ClientHcpSyncResult> {
     return {
       ok: true,
       skipped: true,
-      reason: "Already synced after 7:00 AM America/Chicago today",
+      reason: "Already synced since 7:00 AM today",
       added: 0,
       updated: 0,
       removed: 0,
@@ -63,7 +65,7 @@ async function runHcpClientSync(force: boolean): Promise<ClientHcpSyncResult> {
     return {
       ok: false,
       skipped: false,
-      error: body?.error || `Housecall Pro sync failed (${response.status})`,
+      error: plainSyncError(body?.error),
       added: 0,
       updated: 0,
       removed: 0,
@@ -74,7 +76,7 @@ async function runHcpClientSync(force: boolean): Promise<ClientHcpSyncResult> {
     return {
       ok: true,
       skipped: true,
-      reason: body.reason || "Housecall Pro sync skipped",
+      reason: plainSyncSkip(body.reason),
       added: 0,
       updated: 0,
       removed: 0,
@@ -85,7 +87,7 @@ async function runHcpClientSync(force: boolean): Promise<ClientHcpSyncResult> {
     return {
       ok: false,
       skipped: false,
-      error: body.error || "Housecall Pro sync failed",
+      error: plainSyncError(body.error),
       added: 0,
       updated: 0,
       removed: 0,
@@ -137,23 +139,18 @@ export function startHcpMorningSync(
 ): () => void {
   let stopped = false;
 
-  const run = () => {
-    if (stopped) return;
-    void maybeSyncFromHcp().then((result) => {
+  const poller = startPoller({
+    intervalMs: HCP_SYNC_CHECK_INTERVAL_MS,
+    immediate: true,
+    run: async () => {
+      const result = await maybeSyncFromHcp();
       if (!stopped) onResult?.(result);
-    });
-  };
-
-  run();
-  const interval = window.setInterval(run, 60_000);
-  const onVis = () => {
-    if (document.visibilityState === "visible") run();
-  };
-  document.addEventListener("visibilitychange", onVis);
+      return result.ok;
+    },
+  });
 
   return () => {
     stopped = true;
-    window.clearInterval(interval);
-    document.removeEventListener("visibilitychange", onVis);
+    poller.stop();
   };
 }

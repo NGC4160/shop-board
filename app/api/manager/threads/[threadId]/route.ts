@@ -1,5 +1,7 @@
 import { requireThreadPerson } from "@/lib/manager/request-auth";
-import { readThreadDocument, updateThreadDocument } from "@/lib/manager/thread-store";
+import { readOnlyGuard, isReadOnlyStorage } from "@/lib/storage-mode";
+import { threadPollResponse } from "@/lib/manager/thread-poll";
+import { threadRevision, updateThreadDocument } from "@/lib/manager/thread-store";
 import {
   findThread,
   markThreadRead,
@@ -18,12 +20,8 @@ export async function GET(
   if (person instanceof Response) return person;
   const { threadId } = await context.params;
   const poll = new URL(request.url).searchParams.get("poll") === "1";
-  if (poll) {
-    const doc = await readThreadDocument();
-    const thread = findThread(doc, threadId);
-    if (!thread) return Response.json({ ok: false, error: "Thread not found" }, { status: 404 });
-    return Response.json({ ok: true, thread: publicThread(thread, person.id) });
-  }
+  // A read-only preview cannot record that the thread was read.
+  if (poll || isReadOnlyStorage()) return threadPollResponse(request, threadId, person.id);
   const marked = await updateThreadDocument((doc) => {
     const thread = findThread(doc, threadId);
     if (!thread) return "Thread not found";
@@ -31,7 +29,7 @@ export async function GET(
   });
   if (!marked.ok) return Response.json({ ok: false, error: marked.error }, { status: 404 });
   const thread = findThread(marked.doc, threadId);
-  return Response.json({ ok: true, thread: thread ? publicThread(thread, person.id) : null });
+  return Response.json({ ok: true, revision: threadRevision(marked.doc), thread: thread ? publicThread(thread, person.id) : null });
 }
 
 export async function PATCH(
@@ -41,8 +39,10 @@ export async function PATCH(
   const person = requireThreadPerson(request);
   if (person instanceof Response) return person;
   const { threadId } = await context.params;
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
   const body = (await request.json().catch(() => null)) as { status?: unknown } | null;
-  if (!body) return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+  if (!body) return Response.json({ ok: false, error: "That request could not be read. Reload the page and try again." }, { status: 400 });
   const updated = await updateThreadDocument((doc) => {
     const thread = findThread(doc, threadId);
     if (!thread) return "Thread not found";
@@ -57,5 +57,5 @@ export async function PATCH(
     );
   }
   const thread = findThread(updated.doc, threadId);
-  return Response.json({ ok: true, thread: thread ? publicThread(thread, person.id) : null });
+  return Response.json({ ok: true, revision: threadRevision(updated.doc), thread: thread ? publicThread(thread, person.id) : null });
 }

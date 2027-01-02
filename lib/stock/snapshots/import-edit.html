@@ -1,0 +1,83 @@
+<form class="stock-card stock-card-focus stock-stack" data-row="r2" aria-label="Edit row 2" noValidate="">
+<div class="stock-entry-head">
+<h3 class="stock-h3">Row 2</h3>
+<span class="stock-chip stock-chip-info">Update</span>
+</div>
+<div class="stock-subcard stock-stack-tight">
+<p class="stock-text">Already in inventory as <span class="stock-ngc">NGC-P-00001</span> SAMPLE 10A fuse</p>
+<div class="stock-segment" role="group" aria-label="What to do with this item">
+<button type="button" aria-pressed="true" class="stock-nav-link">Update it</button>
+<button type="button" aria-pressed="false" class="stock-nav-link">Skip it</button>
+</div>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-name">Name</label>
+<input id="imp-r2-name" class="stock-input" maxLength="200" autoComplete="off" value="SAMPLE 10A fuse"/>
+</div>
+<div class="stock-field">
+<p class="stock-label">Type</p>
+<div class="stock-segment" role="group" aria-label="Type">
+<button type="button" aria-pressed="true" class="stock-nav-link">Part</button>
+<button type="button" aria-pressed="false" class="stock-nav-link">Shop supply</button>
+</div>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-location">Shelf</label>
+<input id="imp-r2-location" class="stock-input" maxLength="80" autoComplete="off" value="Aisle 1 / Bay A / Level 2"/>
+</div>
+<div class="stock-pair stock-pair-fields">
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-qty">Quantity</label>
+<input id="imp-r2-qty" class="stock-input stock-input-changed" aria-describedby="imp-r2-qty-help" maxLength="40" autoComplete="off" inputMode="decimal" value="9"/>
+<div id="imp-r2-qty-help" aria-live="polite">
+<p class="stock-muted stock-hint-changed">On file: 4</p>
+</div>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-cost">Unit cost</label>
+<input id="imp-r2-cost" class="stock-input stock-input-changed" aria-describedby="imp-r2-cost-help" maxLength="40" autoComplete="off" inputMode="decimal" value="1.00"/>
+<div id="imp-r2-cost-help" aria-live="polite">
+<p class="stock-muted stock-hint-changed">On file: $0.85</p>
+</div>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-reorderAt">Reorder at</label>
+<input id="imp-r2-reorderAt" class="stock-input" maxLength="40" autoComplete="off" inputMode="decimal" value="6"/>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-minOrder">Min order</label>
+<input id="imp-r2-minOrder" class="stock-input" maxLength="40" autoComplete="off" inputMode="decimal" value="10"/>
+</div>
+</div>
+<p class="stock-muted">This item has 2 vendor lines. The quantity here is the total of all of them.</p>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-vendor">Vendor</label>
+<input id="imp-r2-vendor" class="stock-input" maxLength="80" autoComplete="off" value="Sample Electric"/>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-partNumber">Vendor part number</label>
+<input id="imp-r2-partNumber" class="stock-input stock-code-input" maxLength="80" autoComplete="off" value="SMP-FUSE-10"/>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-category">Category</label>
+<input id="imp-r2-category" class="stock-input" maxLength="80" autoComplete="off" value="Electrical"/>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-barcode">Barcode</label>
+<input id="imp-r2-barcode" class="stock-input stock-code-input" maxLength="80" autoComplete="off" value="012345678905"/>
+</div>
+<div class="stock-field">
+<label class="stock-label" for="imp-r2-note">Notes</label>
+<textarea id="imp-r2-note" class="stock-input stock-textarea stock-textarea-sm stock-input-changed" aria-describedby="imp-r2-note-help" maxLength="400" autoComplete="off" rows="2">Checked</textarea>
+<div id="imp-r2-note-help" aria-live="polite">
+<p class="stock-muted stock-hint-changed">On file: Test row — not a real count</p>
+</div>
+</div>
+<div class="stock-buttons">
+<button type="submit" class="stock-btn stock-btn-primary">Done</button>
+<div class="stock-pair">
+<button type="button" class="stock-btn stock-btn-secondary">Undo edits</button>
+<button type="button" class="stock-btn stock-btn-secondary">Remove row</button>
+</div>
+</div>
+</form>

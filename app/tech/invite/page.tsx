@@ -1,14 +1,15 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Image from "next/image";
+import { PlainPage } from "@/components/stock/plain-page";
+import { ErrorNotice, Loading } from "@/components/stock/stock-ui";
 import { useRouter, useSearchParams } from "next/navigation";
 
 function InviteAccept() {
   const params = useSearchParams();
   const router = useRouter();
   const token = params.get("token") ?? "";
-  const [error, setError] = useState(token ? "" : "Invite token is missing.");
+  const [error, setError] = useState(token ? "" : "This invite link is incomplete. Ask management for a new one.");
 
   useEffect(() => {
     if (!token) return;
@@ -22,7 +23,7 @@ function InviteAccept() {
         if (cancelled) return;
         if (!response.ok) {
           const body = await response.json().catch(() => null);
-          setError(body?.error || "Invite failed");
+          setError(body?.error || "Could not open this invite. Try again.");
           return;
         }
         const session = await fetch("/api/tech/session").then((row) => row.json()).catch(() => null);
@@ -37,7 +38,7 @@ function InviteAccept() {
         router.refresh();
       })
       .catch(() => {
-        if (!cancelled) setError("Invite failed");
+        if (!cancelled) setError("Could not open this invite. Try again.");
       });
     return () => {
       cancelled = true;
@@ -45,24 +46,21 @@ function InviteAccept() {
   }, [token, router]);
 
   return (
-    <div className="grid gap-3">
-      <Image
-        src="/brand/logo-color-transparent.png"
-        alt="Neighborhood Golf Carts"
-        width={80}
-        height={80}
-        className="h-20 w-20 object-contain"
-        priority
-      />
-      <h1 className="font-display text-3xl">Opening invite</h1>
-      <p className="mt-2 text-sm text-muted">{error || "Signing you in…"}</p>
-    </div>
+    <PlainPage title="Opening invite">
+      {error ? <ErrorNotice>{error}</ErrorNotice> : <Loading label="Signing you in…" rows={1} />}
+    </PlainPage>
   );
 }
 
 export default function TechInvitePage() {
   return (
-    <Suspense fallback={<p className="text-muted">Opening invite…</p>}>
+    <Suspense
+      fallback={
+        <div className="stock-frame stock-body stock-plain">
+          <Loading label="Opening invite…" rows={1} />
+        </div>
+      }
+    >
       <InviteAccept />
     </Suspense>
   );

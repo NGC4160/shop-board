@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Francois_One, Open_Sans, Saira } from "next/font/google";
+import { TechFrame } from "@/components/tech/tech-frame";
+import { ngcFontVariables } from "@/styles/ngc-fonts";
 import "./tech.css";
+import "@/styles/ngc-theme.css";
+import "@/app/stock/stock.css";
 
 const openSans = Open_Sans({
   variable: "--font-open-sans",
@@ -37,8 +41,11 @@ export const viewport: Viewport = {
 
 export default function TechLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`tech-app ${openSans.variable} ${saira.variable} ${francois.variable}`}>
-      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-8 pt-4">{children}</div>
-    </div>
+    <TechFrame
+      techClass={`tech-app ${openSans.variable} ${saira.variable} ${francois.variable}`}
+      houseClass={`ngc-theme stock-app ${ngcFontVariables}`}
+    >
+      {children}
+    </TechFrame>
   );
 }

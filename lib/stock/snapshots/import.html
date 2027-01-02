@@ -1,0 +1,22 @@
+<main id="stock-main" class="stock-main">
+<div class="stock-form stock-stack">
+<p class="stock-intro">Paste rows copied from a spreadsheet, or a CSV. The sample rows below are only an example. Do not paste the real year-end sheet until management says to.</p>
+<div class="stock-segment" role="group" aria-label="Kind of list">
+<button type="button" aria-pressed="true" class="stock-nav-link">Parts</button>
+<button type="button" aria-pressed="false" class="stock-nav-link">Supplies</button>
+</div>
+<div class="stock-field">
+<label for="import-csv" class="stock-label">Paste the list</label>
+<textarea id="import-csv" class="stock-input stock-textarea" spellCheck="false">Location,Item Description,Original Qty,New Count,Min Order,Min On-hand,Part Number,Vendor,Unit Landed Cost,Notes
+Aisle 3 / Bay A / Level 1,SAMPLE imported brake pad,0,7,4,2,SMP-BRK-1,Sample Brakes,6.50,Test import only
+Aisle 3 / Bay A / Level 1,O&#x27;Brien SAMPLE clip,0,12,10,4,OB-CLIP,O&#x27;Brien Supply,0.40,Unicode import
+</textarea>
+</div>
+<button type="button" class="stock-btn stock-btn-secondary">Preview changes</button>
+<div class="stock-empty">
+<svg class="lucide lucide-inbox stock-empty-icon"/>
+<p class="stock-strong">Nothing to review yet.</p>
+<p class="stock-muted">Tap Preview changes to see what this list will add or update.</p>
+</div>
+</div>
+</main>

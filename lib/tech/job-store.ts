@@ -1,3 +1,5 @@
+import { getBlobBytes, getBlobText, putBlob, usesBlob, withWriteRetry } from "@/lib/blob-store";
+import { assertWritableStorage, isReadOnlyStorage, READ_ONLY_MESSAGE } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { emptyJobRecord, type TechJobRecord, type TechPhotoMeta } from "@/lib/tech/phase2";
@@ -16,17 +18,11 @@ function photoFile(id: string) {
   return path.join(process.cwd(), ".data", "ngc-tech-photos", id);
 }
 
-function hasBlobToken() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
-}
-
 async function readDoc(): Promise<JobDocument> {
-  if (hasBlobToken()) {
-    const { get } = await import("@vercel/blob");
-    const result = await get(BLOB_PATH, { access: "private", useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return { jobs: {} };
-    const text = await new Response(result.stream).text();
-    if (!text.trim()) return { jobs: {} };
+  if (isReadOnlyStorage()) return { jobs: {} };
+  if (usesBlob()) {
+    const text = await getBlobText(BLOB_PATH);
+    if (text == null) return { jobs: {} };
     const parsed = JSON.parse(text) as JobDocument;
     return { jobs: parsed.jobs && typeof parsed.jobs === "object" ? parsed.jobs : {} };
   }
@@ -41,15 +37,10 @@ async function readDoc(): Promise<JobDocument> {
 }
 
 async function writeDoc(doc: JobDocument): Promise<void> {
+  assertWritableStorage();
   const body = JSON.stringify(doc);
-  if (hasBlobToken()) {
-    const { put } = await import("@vercel/blob");
-    await put(BLOB_PATH, body, {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType: "application/json",
-    });
+  if (usesBlob()) {
+    await putBlob(BLOB_PATH, body);
     return;
   }
   await mkdir(path.dirname(filePath()), { recursive: true });
@@ -69,7 +60,8 @@ export async function listTechJobRecords(): Promise<TechJobRecord[]> {
 let jobWriteChain: Promise<unknown> = Promise.resolve();
 
 function enqueueJobWrite<T>(task: () => Promise<T>): Promise<T> {
-  const run = jobWriteChain.then(task, task);
+  const attempt = () => withWriteRetry(task);
+  const run = jobWriteChain.then(attempt, attempt);
   jobWriteChain = run.then(
     () => undefined,
     () => undefined,
@@ -81,6 +73,7 @@ export async function updateTechJobRecord(
   jobNumber: string,
   mutate: (record: TechJobRecord) => TechJobRecord | string,
 ): Promise<{ ok: true; record: TechJobRecord } | { ok: false; error: string }> {
+  if (isReadOnlyStorage()) return { ok: false, error: READ_ONLY_MESSAGE };
   return enqueueJobWrite(async () => {
     const doc = await readDoc();
     const current = doc.jobs[jobNumber] ?? emptyJobRecord(jobNumber);
@@ -100,14 +93,9 @@ export async function updateTechJobRecord(
 }
 
 export async function saveTechPhoto(meta: TechPhotoMeta, bytes: Buffer): Promise<void> {
-  if (hasBlobToken()) {
-    const { put } = await import("@vercel/blob");
-    await put(`ngc-tech-photos/${meta.id}`, bytes, {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType: meta.contentType,
-    });
+  assertWritableStorage();
+  if (usesBlob()) {
+    await putBlob(`ngc-tech-photos/${meta.id}`, bytes, meta.contentType);
     return;
   }
   await mkdir(path.dirname(photoFile(meta.id)), { recursive: true });
@@ -115,11 +103,9 @@ export async function saveTechPhoto(meta: TechPhotoMeta, bytes: Buffer): Promise
 }
 
 export async function readTechPhoto(id: string): Promise<Buffer | null> {
-  if (hasBlobToken()) {
-    const { get } = await import("@vercel/blob");
-    const result = await get(`ngc-tech-photos/${id}`, { access: "private", useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return null;
-    return Buffer.from(await new Response(result.stream).arrayBuffer());
+  if (isReadOnlyStorage()) return null;
+  if (usesBlob()) {
+    return getBlobBytes(`ngc-tech-photos/${id}`);
   }
   try {
     return await readFile(photoFile(id));
@@ -129,10 +115,25 @@ export async function readTechPhoto(id: string): Promise<Buffer | null> {
   }
 }
 
+/** One read for a job's record and this person's open clock. */
+export async function readTechJobWithClock(jobNumber: string, personId: string) {
+  const doc = await readDoc();
+  return {
+    record: doc.jobs[jobNumber] ?? emptyJobRecord(jobNumber),
+    openClock: openClockIn(Object.values(doc.jobs), personId),
+  };
+}
+
 export async function findOpenClock(
   personId: string,
 ): Promise<{ jobNumber: string; startedAt: number } | null> {
-  const records = await listTechJobRecords();
+  return openClockIn(await listTechJobRecords(), personId);
+}
+
+function openClockIn(
+  records: TechJobRecord[],
+  personId: string,
+): { jobNumber: string; startedAt: number } | null {
   for (const record of records) {
     const open = record.clock.find((session) => session.personId === personId && session.endedAt == null);
     if (open) return { jobNumber: record.jobNumber, startedAt: open.startedAt };

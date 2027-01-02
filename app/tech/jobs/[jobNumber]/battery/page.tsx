@@ -14,6 +14,8 @@ type Reading = {
   irMilliOhm: string;
 };
 
+const FLAG_LABELS: Record<string, string> = { ok: "OK", watch: "Watch", fail: "Fail" };
+
 function emptyReading(index: number): Reading {
   return {
     label: `B${index + 1}`,
@@ -201,7 +203,7 @@ export default function BatteryTestPage() {
           <h2 className="font-display text-2xl">Flags</h2>
           {result.flags.map((flag) => (
             <p key={flag.message} className="mt-2 text-sm">
-              {flag.level}: {flag.message}
+              {FLAG_LABELS[flag.level] ?? flag.level}: {flag.message}
             </p>
           ))}
         </section>

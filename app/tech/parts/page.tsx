@@ -133,7 +133,7 @@ function PartsLookup() {
 
   return (
     <TechShell title="Parts">
-      {mock ? <p className="text-sm text-accent">Mock stock until Google Sheets credentials are set. Costs stay hidden.</p> : null}
+      {mock ? <p className="text-sm text-accent">Showing sample stock. The inventory sheet is not connected. Costs stay hidden.</p> : null}
       {loading ? <p className="text-sm text-muted">Loading stock…</p> : null}
       {loadError ? <p className="text-sm text-danger">{loadError}</p> : null}
       {!loading && !loadError && items.length === 0 ? <p className="text-sm text-muted">No matching stock.</p> : null}

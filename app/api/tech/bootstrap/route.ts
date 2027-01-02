@@ -1,4 +1,5 @@
 import { authorizeTechBootstrap, bootstrapAdminForEmail, bootstrapSecrets } from "@/lib/tech/bootstrap";
+import { readOnlyGuard } from "@/lib/storage-mode";
 import { issueFirstAdminInvite } from "@/lib/tech/invites";
 import { isTechSessionConfigured } from "@/lib/tech/session";
 
@@ -16,6 +17,8 @@ export async function POST(request: Request) {
   if (!authorizeTechBootstrap(request)) {
     return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
+  const readOnly = readOnlyGuard();
+  if (readOnly) return readOnly;
   if (!isTechSessionConfigured()) {
     return Response.json({ ok: false, error: "TECH_APP_SESSION_SECRET is not set" }, { status: 503 });
   }
@@ -27,7 +30,7 @@ export async function POST(request: Request) {
   const person = bootstrapAdminForEmail(email);
   if (!person) {
     return Response.json(
-      { ok: false, error: "Bootstrap is limited to the Ryan or Christine admin email" },
+      { ok: false, error: "Bootstrap is limited to an admin email" },
       { status: 403 },
     );
   }
@@ -38,7 +41,7 @@ export async function POST(request: Request) {
     const error =
       issued.reason === "admin-exists"
         ? "An admin has already signed in"
-        : "Bootstrap is limited to the Ryan or Christine admin email";
+        : "Bootstrap is limited to an admin email";
     return Response.json({ ok: false, error }, { status });
   }
 

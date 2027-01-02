@@ -1,0 +1,38 @@
+<main id="stock-main" class="stock-main">
+<p class="stock-intro">Pick the part.</p>
+<a class="stock-action stock-action-scan" href="/stock/scan?next=receive">
+<svg class="lucide lucide-scan-barcode stock-action-icon"/>
+<span class="stock-action-text">
+<strong>Scan instead</strong>
+<span>Use the camera if the part has a barcode</span>
+</span>
+</a>
+<div class="stock-field">
+<label for="pick-search" class="stock-label">Search name, NGC or vendor number</label>
+<span class="stock-search">
+<svg class="lucide lucide-search stock-search-icon"/>
+<input id="pick-search" type="search" class="stock-input" placeholder="Name, NGC or vendor number" value=""/>
+</span>
+</div>
+<div class="stock-loading" role="status" aria-live="polite">
+<p class="stock-muted">Loading parts…</p>
+<div class="stock-skeleton" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+</div>
+<div class="stock-skeleton" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+</div>
+<div class="stock-skeleton" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+</div>
+</div>
+</main>

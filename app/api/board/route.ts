@@ -1,3 +1,4 @@
+import { isReadOnlyStorage, READ_ONLY_MESSAGE } from "@/lib/storage-mode";
 import {
   parseSharedBoardDocument,
   toSharedBoardDocument,
@@ -19,7 +20,7 @@ function json(data: unknown, status = 200) {
 
 export async function GET() {
   if (!isSharedStoreConfigured()) {
-    return json({ ok: true, empty: true, configured: false });
+    return json({ ok: true, empty: true, configured: false, ...(isReadOnlyStorage() ? { readOnly: true } : {}) });
   }
   try {
     const doc = await readSharedBoard();
@@ -41,6 +42,7 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   if (!isSharedStoreConfigured()) {
+    if (isReadOnlyStorage()) return json({ ok: false, configured: false, readOnly: true, error: READ_ONLY_MESSAGE }, 403);
     return json(
       {
         ok: false,

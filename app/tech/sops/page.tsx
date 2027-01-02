@@ -41,7 +41,7 @@ export default function TechSopsPage() {
 
   return (
     <TechShell title="Procedures">
-      {mock ? <p className="text-sm text-accent">Mock SOP index until Drive credentials are set.</p> : null}
+      {mock ? <p className="text-sm text-accent">Showing sample procedures. Google Drive is not connected.</p> : null}
       {loading ? <p className="text-sm text-muted">Loading procedures…</p> : null}
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {!loading && !error && docs.length === 0 ? <p className="text-sm text-muted">No procedures match that search.</p> : null}

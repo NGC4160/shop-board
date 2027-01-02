@@ -1,0 +1,73 @@
+/*
+ * NGC internal house style tokens (approved January 1, 2027).
+ *
+ * This is the one place these values live. To adopt the style in another
+ * tool, import this file, add the `ngc-theme` class and `ngcFontVariables`
+ * from styles/ngc-fonts.ts to its root element, and read the variables.
+ * Nothing outside `.ngc-theme` is affected.
+ */
+.ngc-theme {
+  /* Brand */
+  --ngc-navy: #182b6d;
+  --ngc-navy-dark: #0f1d4a;
+  --ngc-navy-tint: #eef1f8;
+  --ngc-navy-border: #c7d2ec;
+  --ngc-green: #1e6b3a;
+  --ngc-green-dark: #17552e;
+  --ngc-green-tint: #ebf5ee;
+
+  /* Neutrals */
+  --ngc-ink: #1a202c;
+  --ngc-slate: #4a5568;
+  /* 4.0:1 on white. Borders and icons only, never body text. */
+  --ngc-slate-light: #718096;
+  --ngc-divider: #e2e8f0;
+  --ngc-surface: #f7fafc;
+  --ngc-white: #ffffff;
+
+  /* Status */
+  --ngc-ok-text: #166534;
+  --ngc-ok-bg: #e8f5ec;
+  --ngc-ok-border: #b7dfc5;
+  --ngc-warn-text: #92400e;
+  --ngc-warn-bg: #fef5e7;
+  --ngc-warn-border: #f5d09b;
+  --ngc-err-text: #991b1b;
+  --ngc-err-bg: #fdecec;
+  --ngc-err-border: #f3b7b7;
+  --ngc-info-text: var(--ngc-navy);
+  --ngc-info-bg: var(--ngc-navy-tint);
+  --ngc-info-border: var(--ngc-navy-border);
+
+  /* Type */
+  --ngc-font-sans: var(--ngc-font-inter, Inter), Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --ngc-font-mono: var(--ngc-font-jetbrains, "JetBrains Mono"), "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Long paragraphs in documents only. Never inside app screens or tables. */
+  --ngc-font-serif: var(--ngc-font-source-serif, "Source Serif 4"), "Source Serif 4", Georgia, serif;
+
+  --ngc-text-sm: 0.875rem;
+  --ngc-text-base: 1rem;
+  --ngc-text-md: 1.125rem;
+  --ngc-text-lg: 1.25rem;
+  --ngc-text-xl: 1.5rem;
+  --ngc-text-2xl: 1.875rem;
+  --ngc-text-3xl: 3rem;
+
+  /* Spacing */
+  --ngc-space-1: 4px;
+  --ngc-space-2: 8px;
+  --ngc-space-3: 12px;
+  --ngc-space-4: 16px;
+  --ngc-space-5: 24px;
+  --ngc-space-6: 32px;
+
+  /* Shape and touch */
+  --ngc-radius-sm: 6px;
+  --ngc-radius-md: 8px;
+  --ngc-radius-lg: 12px;
+  --ngc-radius-pill: 999px;
+  --ngc-shadow: 0 1px 2px rgb(26 32 44 / 0.06), 0 1px 3px rgb(26 32 44 / 0.06);
+  --ngc-tap-min: 44px;
+  --ngc-tap: 48px;
+  --ngc-tap-lg: 56px;
+}

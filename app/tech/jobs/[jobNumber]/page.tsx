@@ -347,7 +347,7 @@ export default function TechJobPage() {
           ))}
           {job.checklist.length === 0 ? <li className="text-sm text-muted">No checklist on this job.</li> : null}
         </ul>
-        <p className="mt-2 text-xs text-muted">HCP does not let this app tick native boxes. Answers go back as a job note.</p>
+        <p className="mt-2 text-xs text-muted">This app cannot check off boxes in HCP. Answers go back as a job note.</p>
       </section>
       <section className="rounded-xl border border-border bg-surface p-4">
         <h2 className="font-display text-2xl">Parts ETAs</h2>
@@ -358,7 +358,7 @@ export default function TechJobPage() {
               {part.expectedDate ? ` · ${part.expectedDate}` : ""}
             </li>
           ))}
-          {parts.length === 0 ? <li className="text-sm text-muted">No board lines for this job yet.</li> : null}
+          {parts.length === 0 ? <li className="text-sm text-muted">No parts on the parts board for this job yet.</li> : null}
         </ul>
       </section>
       <div className="grid grid-cols-2 gap-2">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { roleName } from "@/lib/plain-copy";
 import { TechShell } from "@/components/tech/tech-shell";
 
 type Person = { id: string; name: string; role: string; emailSet: boolean };
@@ -51,7 +52,7 @@ export default function TechAdminPage() {
   if (error === "Admin only") {
     return (
       <TechShell title="Admin">
-        <p className="text-sm text-danger">Invites are for Ryan or Christine. Ask them if you need a new link.</p>
+        <p className="text-sm text-danger">Invites are for admins. Ask management if you need a new link.</p>
       </TechShell>
     );
   }
@@ -59,7 +60,7 @@ export default function TechAdminPage() {
   return (
     <TechShell title="Invites">
       <p className="text-sm text-muted">
-        Ryan or Christine issues a one-time link. The person opens it on their phone and is signed in. No password is stored.
+        An admin issues a one-time link. The person opens it on their phone and is signed in. No password is stored.
       </p>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <ul className="grid gap-2">
@@ -68,8 +69,8 @@ export default function TechAdminPage() {
             <div>
               <p className="font-semibold">{person.name}</p>
               <p className="text-xs text-muted">
-                {person.role}
-                {person.emailSet ? "" : " · email env not set"}
+                {roleName(person.role)}
+                {person.emailSet ? "" : " · no email on file"}
               </p>
             </div>
             <button

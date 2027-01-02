@@ -1,3 +1,5 @@
+import { getBlobText, putBlob, usesBlob, usesSupabase, withWriteRetry } from "@/lib/blob-store";
+import { assertWritableStorage, isReadOnlyStorage } from "@/lib/storage-mode";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -12,7 +14,7 @@ export type TechInvite = {
   bootstrap?: boolean;
 };
 
-type InviteDocument = {
+export type InviteDocument = {
   invites: TechInvite[];
   /** Admin ids that have already accepted an invite. Bootstrap stays closed after this. */
   signedInAdminIds: string[];
@@ -28,11 +30,7 @@ function filePath() {
   return path.join(root, BLOB_PATH);
 }
 
-function hasBlobToken() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
-}
-
-function normalizeDoc(parsed: Partial<InviteDocument> | null | undefined): InviteDocument {
+export function normalizeInviteDocument(parsed: Partial<InviteDocument> | null | undefined): InviteDocument {
   return {
     invites: Array.isArray(parsed?.invites) ? parsed.invites : [],
     signedInAdminIds: Array.isArray(parsed?.signedInAdminIds)
@@ -42,37 +40,43 @@ function normalizeDoc(parsed: Partial<InviteDocument> | null | undefined): Invit
 }
 
 async function readInvites(): Promise<InviteDocument> {
-  if (hasBlobToken()) {
-    const { get } = await import("@vercel/blob");
-    const result = await get(BLOB_PATH, { access: "private", useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return normalizeDoc(null);
-    const text = await new Response(result.stream).text();
-    if (!text.trim()) return normalizeDoc(null);
-    return normalizeDoc(JSON.parse(text) as Partial<InviteDocument>);
+  if (isReadOnlyStorage()) return normalizeInviteDocument(null);
+  if (usesBlob()) {
+    const text = await getBlobText(BLOB_PATH);
+    if (text == null) return normalizeInviteDocument(null);
+    const doc = normalizeInviteDocument(JSON.parse(text) as Partial<InviteDocument>);
+    if (usesSupabase()) doc.invites = doc.invites.filter(isUsableInvite);
+    return doc;
   }
   try {
     const raw = await readFile(filePath(), "utf8");
-    return normalizeDoc(JSON.parse(raw) as Partial<InviteDocument>);
+    return normalizeInviteDocument(JSON.parse(raw) as Partial<InviteDocument>);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return normalizeDoc(null);
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return normalizeInviteDocument(null);
     throw error;
   }
 }
 
 async function writeInvites(doc: InviteDocument): Promise<void> {
+  assertWritableStorage();
   const body = JSON.stringify(doc);
-  if (hasBlobToken()) {
-    const { put } = await import("@vercel/blob");
-    await put(BLOB_PATH, body, {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType: "application/json",
-    });
+  if (usesBlob()) {
+    await putBlob(BLOB_PATH, body);
     return;
   }
   await mkdir(path.dirname(filePath()), { recursive: true });
   await writeFile(filePath(), body, "utf8");
+}
+
+/** A stored invite that can be matched. Rows without a token are ignored. */
+export function isUsableInvite(row: unknown): row is TechInvite {
+  if (!row || typeof row !== "object") return false;
+  const invite = row as Partial<TechInvite>;
+  return typeof invite.token === "string" && invite.token !== "" && typeof invite.personId === "string";
+}
+
+export function isInviteAdmin(personId: string): boolean {
+  return ADMIN_IDS.has(personId);
 }
 
 export function adminHasSignedIn(doc: Pick<InviteDocument, "invites" | "signedInAdminIds">): boolean {
@@ -96,7 +100,12 @@ function newInvite(personId: string, now: number, ttlMs: number, bootstrap = fal
   };
 }
 
-export async function issueInvite(personId: string, now = Date.now()): Promise<TechInvite> {
+export function issueInvite(personId: string, now = Date.now()): Promise<TechInvite> {
+  return withWriteRetry(() => issueInviteOnce(personId, now));
+}
+
+async function issueInviteOnce(personId: string, now: number): Promise<TechInvite> {
+  assertWritableStorage();
   const doc = await readInvites();
   const invite = newInvite(personId, now, INVITE_TTL_MS);
   doc.invites = doc.invites.filter((row) => row.personId !== personId || row.usedAt != null);
@@ -105,17 +114,33 @@ export async function issueInvite(personId: string, now = Date.now()): Promise<T
   return invite;
 }
 
+type FirstAdminResult = { ok: true; invite: TechInvite } | { ok: false; reason: "admin-exists" | "not-admin" };
+
+/**
+ * Whether bootstrap is closed. Signing in always leaves a used invite behind,
+ * so on Supabase a document with no invites at all never blocks an admin.
+ */
+export function bootstrapClosed(doc: InviteDocument, supabase = usesSupabase()): boolean {
+  if (supabase && doc.invites.length === 0) return false;
+  return adminHasSignedIn(doc);
+}
+
 /**
  * First-admin bootstrap invite. Refuses once Ryan or Christine has accepted any invite.
  * A later call before that replaces the unused bootstrap link for the same admin.
  */
-export async function issueFirstAdminInvite(
-  personId: string,
-  now = Date.now(),
-): Promise<{ ok: true; invite: TechInvite } | { ok: false; reason: "admin-exists" | "not-admin" }> {
+
+export function issueFirstAdminInvite(personId: string, now = Date.now()): Promise<FirstAdminResult> {
+  return withWriteRetry(() => issueFirstAdminInviteOnce(personId, now));
+}
+
+async function issueFirstAdminInviteOnce(personId: string, now: number): Promise<FirstAdminResult> {
   if (!ADMIN_IDS.has(personId)) return { ok: false, reason: "not-admin" };
+  assertWritableStorage();
   const doc = await readInvites();
-  if (adminHasSignedIn(doc)) return { ok: false, reason: "admin-exists" };
+  if (bootstrapClosed(doc)) return { ok: false, reason: "admin-exists" };
+  // Drop stale markers so the link issued here can be used.
+  if (usesSupabase()) doc.signedInAdminIds = doc.signedInAdminIds.filter((id) => !ADMIN_IDS.has(id));
   const invite = newInvite(personId, now, BOOTSTRAP_INVITE_TTL_MS, true);
   doc.invites = doc.invites.filter((row) => row.personId !== personId || row.usedAt != null);
   doc.invites.push(invite);
@@ -123,7 +148,11 @@ export async function issueFirstAdminInvite(
   return { ok: true, invite };
 }
 
-export async function consumeInvite(token: string, now = Date.now()): Promise<TechInvite | null> {
+export function consumeInvite(token: string, now = Date.now()): Promise<TechInvite | null> {
+  return withWriteRetry(() => consumeInviteOnce(token, now));
+}
+
+async function consumeInviteOnce(token: string, now: number): Promise<TechInvite | null> {
   const doc = await readInvites();
   const invite = doc.invites.find((row) => row.token === token) ?? null;
   if (!invite || invite.usedAt != null || invite.expiresAt < now) return null;
